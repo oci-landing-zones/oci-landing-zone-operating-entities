@@ -44,9 +44,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '0.6.2',
     date: '2026-11-13',
-    title: 'No more DRG attachment drift',
-    prs: [274],
+    title: 'OCI Bastion and DRG attachment drift fix',
+    prs: [216, 274],
     changes: [
+      { kind: 'added', text: 'Configure OCI Bastion in Foundation, include it in deployment files, and preview Bastion access paths from the operator workstation in the network diagram.' },
       { kind: 'fixed', text: 'Generated network configurations no longer cause recurring DRG attachment-type drift on re-apply: attachments matched by ID omit the attachment type.' },
     ],
   },
