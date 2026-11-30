@@ -32,9 +32,8 @@ export function foundationGraph(foundation: FoundationConfig, byRegion: Foundati
     const height = Math.max(168, 84 + rows * 92);
     const node: DiagramNode = { id, kind: 'region', label: `${roles.join(' · ')}\n${region}`,
       parentId: 'foundation-tenancy', x: 24, y, width, height,
-      deploymentStack: stacks.includes('home') && roles.includes('Home region') ? 'home'
-        : stacks.includes('primary') && roles.includes('Primary region') ? 'primary'
-        : stacks.includes('secondary') && roles.includes('Secondary region') ? 'secondary' : undefined };
+      deploymentStack: stacks.includes('secondary') && roles.includes('Secondary region') ? 'secondary'
+        : stacks.includes('primary') && (roles.includes('Primary region') || roles.includes('Home region')) ? 'primary' : undefined };
     regionNodes.push(node);
     for (const role of roles) roleNodes.set(role, node);
     resources.forEach((resource, index) => resourceNodes.push({

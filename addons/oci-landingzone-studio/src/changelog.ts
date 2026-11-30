@@ -42,6 +42,22 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 /** Newest first. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.0',
+    date: '2026-11-30',
+    title: 'FinOps governance, security controls and regional deployments',
+    changes: [
+      { kind: 'added', text: 'Optional FinOps governance with six cost tags, customer Owner validation, Cost Center-to-Business Unit mappings, tag scope previews and tag-based budgets. New designs start with FinOps tags disabled.' },
+      { kind: 'added', text: 'Dedicated IAM, Security and Observability steps, with environment Security Zone controls and independent Cloud Guard and Vulnerability Scanning switches.' },
+      { kind: 'added', text: 'One complete Primary deployment package, including global resources automatically deployed in the tenancy Home region. An optional linked Secondary deployment adds a second stack, even when all three regions differ.' },
+      { kind: 'added', text: 'Custom hub subnets and optional management subnets, with Bastion settings following the available management networks.' },
+      { kind: 'changed', text: 'Foundation separates Home, Primary and Secondary regions; deployment diagrams show stack ownership and resources from the generated files.' },
+      { kind: 'changed', text: 'Remote peering network autocompletion and linked Secondary updates simplify regional configuration. Secondary designs inherit shared IAM, security and FinOps settings from their primary design.' },
+      { kind: 'changed', text: 'Review explains deployment phases and flags outdated generated files after configuration changes, prompting regeneration and review of affected stacks.' },
+      { kind: 'fixed', text: 'FinOps settings and customer mappings survive imports and linked DR updates. Designs without FinOps settings keep tags disabled, and older imports with ambiguous activation require an explicit choice.' },
+      { kind: 'fixed', text: 'Cost Center selections affected by removed environments or projects require review instead of silently expanding their scope; Home-owned governance stays out of regional DR deployments.' },
+    ],
+  },
+  {
     version: '0.6.2',
     date: '2026-11-13',
     title: 'No more DRG attachment drift',

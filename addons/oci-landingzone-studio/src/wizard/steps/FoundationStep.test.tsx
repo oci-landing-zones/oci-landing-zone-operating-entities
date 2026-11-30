@@ -36,9 +36,9 @@ afterEach(() => { vi.restoreAllMocks(); fields.clear(); });
 describe('foundation fields', () => {
   it.each([
     ['eu-frankfurt-1', undefined, 1, 1],
-    ['eu-madrid-1', undefined, 1, 2],
+    ['eu-madrid-1', undefined, 1, 1],
     ['eu-frankfurt-1', 'eu-amsterdam-1', 2, 2],
-    ['eu-madrid-1', 'eu-amsterdam-1', 2, 3],
+    ['eu-madrid-1', 'eu-amsterdam-1', 2, 2],
   ] as const)('summarizes Home=%s and Secondary=%s as %i configurations and %i stacks', (home, secondary, configurations, stacks) => {
     const model = emptyLzModel();
     Object.assign(model.foundation, { tenancyHomeRegion: home, drRegion: secondary,
@@ -180,6 +180,8 @@ describe('foundation fields', () => {
     expect(complete).toContain('Only Primary</option>');
     expect(complete).toMatch(/<select[^>]*id="lz-deployment-type"/);
     expect(complete).toContain('Configure Home and Primary in this Studio configuration.');
+    expect(complete).toContain('One Primary deployment stack creates global resources in Home and regional resources in Primary, even when the regions differ.');
+    expect(complete).not.toContain('one or two deployment stacks');
     expect(complete).not.toContain('id="lz-dr-source"');
     expect(complete).not.toContain('Description');
     const model = emptyLzModel();

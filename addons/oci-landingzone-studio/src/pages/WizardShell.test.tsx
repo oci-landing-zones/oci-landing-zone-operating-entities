@@ -43,17 +43,20 @@ describe('diagram layout error recovery', () => {
     expect(html).not.toContain('Updating diagram');
   });
   it.each([
-    ['home-primary', 'eu-madrid-1', undefined, 'Stack Home', 'Stack Primary'],
-    ['primary-secondary', 'eu-frankfurt-1', 'eu-amsterdam-1', 'Stack Primary', 'Stack Secondary'],
-  ])('shows the %s deployment legend', (_name, tenancyHomeRegion, drRegion, first, second) => {
+    ['home-primary', 'eu-madrid-1', undefined, 1],
+    ['primary-secondary', 'eu-frankfurt-1', 'eu-amsterdam-1', 2],
+    ['three-regions', 'eu-madrid-1', 'eu-amsterdam-1', 2],
+    ['home-secondary', 'eu-amsterdam-1', 'eu-amsterdam-1', 2],
+  ] as const)('shows the %s deployment legend', (_name, tenancyHomeRegion, drRegion, stacks) => {
     const model = emptyLzModel();
     Object.assign(model.foundation, { tenancyHomeRegion, drRegion });
     vi.mocked(getLZ).mockReturnValue({ id: 'test', name: 'Design', createdAt: '', updatedAt: '', model });
     const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test']}><Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes></MemoryRouter>);
     expect(html).toContain('aria-label="Deployment stacks"');
-    expect(html).toContain(first);
-    expect(html).toContain(second);
-    if (tenancyHomeRegion === model.foundation.region) expect(html).toContain('Global &amp; Regional resources');
+    expect(html).toContain('Stack Primary');
+    expect(html).not.toContain('Stack Home');
+    expect(html.includes('Stack Secondary')).toBe(stacks === 2);
+    expect(html).toContain('Global &amp; Regional resources');
   });
   it.each(['environment', 'project'] as const)('keeps the wizard editable with a deleted cost-center %s filter', (dimension) => {
     const model = emptyLzModel();

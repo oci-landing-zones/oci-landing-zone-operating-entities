@@ -15,7 +15,16 @@ export const DEPLOYMENT_UPDATE_NOTICE = 'Regenerate the deployment files for the
 export const PRIVATE_SOURCE_STEP = 'Unzip the download and review the generated JSON files. Replace any required placeholders, then upload the JSON files to your private Object Storage bucket.';
 export const APPLY_STEP = 'Select Create without running an apply. From the stack details page, select Plan, review the changes and policy impact, then select Apply. Wait for a successful apply before starting phase 2.';
 export const UPDATE_STEP = 'Save the updated variables. Run Plan, review the changes, then Apply in the same stack. Wait for a successful apply.';
-export const EXISTING_DEPLOYMENT_STEP = 'Use the existing stack and Terraform state. Retain the complete desired configuration, including resources already managed by that stack.';
+export const EXISTING_DEPLOYMENT_STEP = 'Use the existing stack and Terraform state. Retain the complete desired configuration, including resources already managed by that stack. If Home and Primary were previously managed in separate states, review a state migration before using the combined Primary package; regenerating files does not migrate existing resources or state.';
+
+export function deploymentRegionInstructions(config: LzConfig): string[] {
+  if (config.stack_scope === 'regional') return [
+    `Create the Secondary stack in ${config.region} and set \`region = "${config.region}"\`. Keep its stack and Terraform state separate from Primary. Secondary reuses the global resources managed by Primary.`,
+  ];
+  return [
+    `Create one Primary stack in ${config.region} and set \`region = "${config.region}"\`. The Orchestrator automatically detects the tenancy's actual Home region${config.tenancy_home_region ? ` (configured in this design as ${config.tenancy_home_region})` : ''} and deploys IAM and global tag resources there using the same stack and Terraform state. Home and Primary can be different regions; no separate Home stack is required.`,
+  ];
+}
 
 export function completionNetwork(config: LzConfig): 'network.json' | 'network_backends.json' {
   return config.hub.kind === 'hub_c' ? 'network_backends.json' : 'network.json';
@@ -54,12 +63,14 @@ export function deploymentPrerequisites(config: LzConfig): string[] {
   const peers = Object.values(config.remote_peering_connections ?? {});
   const tunnels = Object.values(config.hybrid_connectivity?.ipsecs ?? {}).flatMap((vpn) => Object.values(vpn.tunnels_management));
   return [
+    ...(config.stack_scope !== 'regional' && config.enable_cloud_guard !== false
+      ? [`Cloud Guard is managed in the Primary region (${config.region}) by this Orchestrator version. If already enabled, its reporting region must match. Otherwise, select externally managed Cloud Guard in Security and confirm that it is already enabled; this deployment does not move its reporting region automatically.`] : []),
     ...(config.stack_scope !== 'regional' && config.enable_cloud_guard === false
       ? ['Cloud Guard must already be enabled and managed externally before deploying Security Zones. This package excludes Cloud Guard configuration and its dedicated event rule and notification topic.'] : []),
     ...(regional ? [
       'Deploy the primary deployment stack first with matching compartments, project and platform IAM, and governance.'
-        + (config.cis_level === 2 ? ' Select this DR region in Home to grant Object Storage access to its encryption keys.' : ''),
-      'Set `save_output = true` on the prerequisite stacks. Complete Home for `compartments_output.json` and Primary for `network_output.json`; when Home and Primary share a stack, both files come from that stack. These runtime outputs are not included in the Studio download.',
+        + (config.cis_level === 2 ? ' Select this DR region in Primary to grant Object Storage access to its encryption keys.' : ''),
+      'Set `save_output = true` on Primary. Retain both `compartments_output.json` and `network_output.json` from that completed Primary stack. These runtime outputs are not included in the Studio download.',
     ] : []),
     ...(peers.length ? [
       ...(peers.some((peer) => peer.peer_id) ? ['RPC requester: deploy the acceptor first. Use its RPC OCID or the RPC resource key from its `network_output.json` as the peer ID.'] : []),
@@ -85,7 +96,7 @@ export function deploymentSettings(config: LzConfig): string[] {
   const dependencies = dependencyFiles(config);
   const names = dependencies.map((file) => '`' + file + '`').join(' and ');
   return [
-    ...(dependencies.length ? [`Copy ${names} from the completed ${config.stack_scope === 'regional' ? 'Home (compartments_output.json) and Primary (network_output.json)' : 'RPC acceptor'} deployment to this stack's private configuration bucket. Set \`oci_dependency_objects\` to ${names}. Keep these files out of \`oci_configuration_objects\`.`] : []),
+    ...(dependencies.length ? [`Copy ${names} from the completed ${config.stack_scope === 'regional' ? 'Primary' : 'RPC acceptor'} deployment to this stack's private configuration bucket. Set \`oci_dependency_objects\` to ${names}. Keep these files out of \`oci_configuration_objects\`.`] : []),
     ...(outputFiles(config).length ? [`Set \`save_output = true\` to write runtime outputs for the ${config.dr_region ? 'DR stack' : 'RPC requester'}.`] : []),
   ];
 }
@@ -93,7 +104,9 @@ export function deploymentSettings(config: LzConfig): string[] {
 export function deploymentOutputs(config: LzConfig): string[] {
   const outputs = outputFiles(config);
   const names = outputs.map((file) => '`' + file + '`').join(' and ');
-  return outputs.length ? [`Retain ${names} from this stack's configuration bucket for the separate ${config.dr_region ? 'DR stack' : 'RPC requester'}.`] : [];
+  return outputs.length ? [`Retain ${names} from this stack's configuration bucket for the separate ${config.dr_region ? 'DR stack' : 'RPC requester'}.`,
+    ...(config.dr_region ? [`Deploy Secondary (${config.dr_region}) second using its separate linked Studio configuration and download, after Primary completes. Both runtime dependencies come from Primary; Home does not require another stack.`] : []),
+  ] : [];
 }
 
 export const HUB_C_BACKEND_STEPS = [
@@ -125,7 +138,7 @@ export function deploymentCliSteps(config: LzConfig, hasSecondStage = plannedDep
   return [
     `Download and extract Orchestrator ${ORCHESTRATOR_VERSION}. Use \`rms-facade\` as the working directory, with your approved OCI authentication and Terraform state. Keep the generated JSON files locally instead of uploading them to a bucket.`,
     'In a private `deployment.tfvars` file, set `configuration_source = "file"`, `tenancy_ocid` and `region`. Set `local_config_file_paths` to absolute paths for the ' + (hasSecondStage ? 'phase 1' : 'deployment') + ' files listed above.',
-    ...(dependencies.length ? [`Set \`local_dependency_file_paths\` to the absolute paths of ${dependencyNames} from the completed ${config.stack_scope === 'regional' ? 'Home (compartments_output.json) and Primary (network_output.json)' : 'RPC acceptor'} deployment.`] : []),
+    ...(dependencies.length ? [`Set \`local_dependency_file_paths\` to the absolute paths of ${dependencyNames} from the completed ${config.stack_scope === 'regional' ? 'Primary' : 'RPC acceptor'} deployment.`] : []),
     ...(outputs.length ? [`Set \`save_output = true\`. Retain ${outputNames} written locally for the separate ${config.dr_region ? 'DR stack' : 'RPC requester'}.`] : []),
     'Run `terraform init`, then `terraform plan -var-file=deployment.tfvars -out=deployment.tfplan`. Review the plan, then run `terraform apply deployment.tfplan`.',
     ...(hasSecondStage ? [`After phase 1 succeeds, ${config.hub.kind === 'hub_c' ? 'prepare the firewall backends and edit `network_backends.json` as described above. Then ' : ''}replace \`local_config_file_paths\` with the phase 2 list. Save \`deployment.tfvars\`, then plan, review and apply again using the same commands and state.`] : []),
@@ -149,6 +162,7 @@ export function deploymentReadme(config: LzConfig, files: string[]): string {
     'Upload only the generated deployment JSON files; do not mix them with published blueprint files.',
     '',
     second ? '2. Create and apply phase 1' : '2. Create and apply',
+    ...deploymentRegionInstructions(config),
     first.description,
     `Open ${DEPLOY_TO_OCI_URL} and select rms-facade as the working directory.`,
     'Confirm configuration_source = "ocibucket". Enter your bucket in oci_configuration_bucket and set oci_configuration_objects to exactly these ' + (second ? 'phase 1' : 'deployment') + ' files:',

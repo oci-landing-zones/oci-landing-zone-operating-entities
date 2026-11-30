@@ -129,7 +129,7 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
         <option value="">Select secondary deployment region</option>
         {getRegionsForRealm(selectedPrimary.realm).filter((region) => region.id !== selectedPrimary.region).map((region) => <option key={region.id} value={region.id}>{region.id}</option>)}
       </select>
-      <p style={s.help}>Studio updates the Home and Primary Studio configuration for this Secondary region. If its deployment stacks already exist, review and apply the updated deployment files before deploying Secondary.</p>
+      <p style={s.help}>Studio updates the Home and Primary Studio configuration for this Secondary region. If its Primary deployment stack already exists, review and apply the updated deployment files before deploying Secondary.</p>
     </>}
     {!primaryDesigns.length && <p style={s.help}>Create or import a Home and Primary Studio configuration first.</p>}
     <button type="button" style={{ ...form.addBtn, marginTop: 14 }} disabled={!primaryId || !selectedSecondaryRegion || !onUsePrimary} onClick={() => onUsePrimary?.(primaryId, selectedSecondaryRegion)}>Configure secondary deployment</button>
@@ -174,7 +174,7 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
             <p style={form.intro}>Review the deployment type, then choose the OCI location.</p>
             <div style={s.field}>
               <div className="studio-info-heading"><label style={s.label} htmlFor="lz-deployment-type">Deployment type</label>
-                <InfoButton title="Deployment type"><p>The <strong>Home and Primary Studio configuration</strong> defines compartments, IAM, governance and regional resources. Its deployment files support one or two deployment stacks, depending on whether Home and Primary share a region.</p><p>The <strong>Secondary (DR) Studio configuration</strong> defines recovery resources in another region and reuses the compartments, IAM and governance from Home and Primary. Use matching environment names. Review lists the deployment files and runtime dependencies required by the Secondary deployment stack.</p><p>Choose Only Primary to configure Home and Primary, or Primary + Secondary to add a linked Secondary (DR) Studio configuration.</p></InfoButton>
+                <InfoButton title="Deployment type"><p>The <strong>Home and Primary Studio configuration</strong> defines compartments, IAM, governance and regional resources. One Primary deployment stack creates global resources in Home and regional resources in Primary, even when the regions differ.</p><p>The <strong>Secondary (DR) Studio configuration</strong> defines recovery resources in another region and reuses the compartments, IAM and governance from Home and Primary. Use matching environment names. Review lists the deployment files and runtime dependencies required by the Secondary deployment stack.</p><p>Choose Only Primary to configure Home and Primary, or Primary + Secondary to add a linked Secondary (DR) Studio configuration.</p></InfoButton>
               </div>
               {deploymentSelector}
               <div id="lz-deployment-type-help" style={{ ...s.help, marginTop: 6 }}>{regional
@@ -227,8 +227,8 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
               <strong>{deploymentSummary}</strong>
             </p>}
             <p id="lz-region-help" style={s.help}>
-              <strong>Home region:</strong> Your tenancy's Home region, where global resources are managed.<br />
-              <strong>Primary region:</strong> The region where this landing zone's regional resources are deployed. Home and Primary may be the same region.
+              <strong>Home region:</strong> Your tenancy's Home region, where global resources are managed. Terraform automatically detects the tenancy's actual Home region during deployment.<br />
+              <strong>Primary region:</strong> The region where this landing zone's regional resources are deployed. Home and Primary may be the same region. Create and run the Primary deployment stack in this region.
               {(regional || deploymentType === 'primary-secondary') && <><br /><strong>Secondary region:</strong> The region where disaster recovery resources are deployed. It must be different from the Primary region.</>}
             </p>
           {!regional && deploymentType === 'primary-secondary' && (

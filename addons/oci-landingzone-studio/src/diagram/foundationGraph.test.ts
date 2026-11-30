@@ -6,10 +6,10 @@ const HOME = ['iam', 'governance', 'budgets', 'cloudguard'] as const;
 const PRIMARY = ['networking', 'securityzones', 'scanning', 'events', 'notifications', 'logging', 'alarms', 'serviceconnectors', 'buckets'] as const;
 
 describe('Foundation regions', () => {
-  it('shows two independent stacks when Home and Primary are different deployment regions', () => {
+  it('shows Home and Primary regions within the same Primary stack', () => {
     const graph = foundationGraph({ ...emptyLzModel().foundation, tenancyHomeRegion: 'eu-frankfurt-1', region: 'eu-amsterdam-1', regionShortName: 'ams' }, { 'eu-frankfurt-1': [...HOME], 'eu-amsterdam-1': [...PRIMARY] });
     const regions = graph.nodes.filter((node) => node.kind === 'region');
-    expect(regions.map((node) => node.deploymentStack)).toEqual(['home', 'primary']);
+    expect(regions.map((node) => node.deploymentStack)).toEqual(['primary', 'primary']);
     expect(graph.nodes.filter((node) => !node.foundationResource)).toHaveLength(3);
     for (const region of regions) {
       expect(graph.nodes.some((node) => node.foundationResource && node.parentId === region.id)).toBe(true);
@@ -40,9 +40,9 @@ describe('Foundation regions', () => {
     }
   });
 
-  it('distinguishes three stacks when Home, Primary and Secondary are different regions', () => {
+  it('keeps two stacks when Home, Primary and Secondary are different regions', () => {
     const graph = foundationGraph({ ...emptyLzModel().foundation, tenancyHomeRegion: 'eu-madrid-1', drRegion: 'eu-amsterdam-1' });
-    expect(graph.nodes.filter((node) => node.kind === 'region').map((node) => node.deploymentStack)).toEqual(['home', 'primary', 'secondary']);
+    expect(graph.nodes.filter((node) => node.kind === 'region').map((node) => node.deploymentStack)).toEqual(['primary', 'primary', 'secondary']);
   });
 
   it('places global and regional resource icons inside their selected region boxes', () => {

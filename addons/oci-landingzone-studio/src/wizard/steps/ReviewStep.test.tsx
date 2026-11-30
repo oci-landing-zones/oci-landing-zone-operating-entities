@@ -14,56 +14,44 @@ vi.mock('../../services/lzStore', async (original) => ({ ...await original<typeo
 beforeEach(() => { stored.outputs = {}; });
 
 describe('Resource Manager deployment link', () => {
-  it('shows Home before Primary as separate stacks and hands off only compartment dependencies', () => {
+  it('shows a single Primary stack when tenancy Home differs and keeps all generated inputs', () => {
     const model = emptyLzModel();
     Object.assign(model.foundation, { tenancyHomeRegion: 'eu-frankfurt-1', region: 'eu-amsterdam-1', regionShortName: 'ams', deploymentMode: 'primary-only' });
-    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Two stacks" generatedFiles={['iam.json', 'governance.json', 'network.json', 'security_cis1_pre.json', 'security_cis1.json', 'future_workload.json']} /></WizardProvider></MemoryRouter>);
-    expect(html).toContain('Home + Primary (two stacks)');
-    expect(html).toContain('home_fra/');
-    expect(html).toContain('primary_ams/');
-    expect(html.indexOf('1. Deploy Home')).toBeLessThan(html.indexOf('2. Deploy Primary'));
-    const home = html.slice(html.indexOf('aria-label="Home stack deployment"'), html.indexOf('aria-label="Primary stack deployment"'));
-    expect(home).toContain('iam.json');
-    expect(home).toContain('governance.json');
-    expect(home).not.toContain('network.json');
-    const primary = html.slice(html.indexOf('aria-label="Primary stack deployment"'));
-    expect(primary).toContain('network.json');
-    expect(primary).toContain('future_workload.json');
-    expect(primary).toContain('security_cis1.json');
-    expect(primary).not.toContain('security_cis1_pre.json');
-    expect(primary).toContain('local_dependency_file_paths');
-    expect(primary).toContain('oci_dependency_objects');
-    expect(html).toContain('compartments_output.json');
-    expect(html).not.toContain('network_output.json');
-    expect(html).not.toContain('Follow these steps in order, using the same stack for both phases.');
-    expect(html).toContain('new installation');
-    expect(html).toContain('oci.home');
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Primary" generatedFiles={['iam.json', 'governance.json', 'network.json', 'security_cis1_pre.json', 'security_cis1.json', 'future_workload.json']} /></WizardProvider></MemoryRouter>);
+    expect(html).toContain('Primary deployment (one stack)');
+    expect(html).toContain('eu-amsterdam-1');
+    expect(html).toContain('eu-frankfurt-1');
+    expect(html).toContain('automatically detects');
+    expect(html).not.toContain('home_fra/');
+    expect(html).not.toContain('primary_ams/');
+    for (const file of ['iam.json', 'governance.json', 'network.json', 'security_cis1.json', 'future_workload.json']) expect(html).toContain(file);
+    expect(html).not.toContain('security_cis1_pre.json');
+    expect(html).not.toContain('oci_dependency_objects');
+    expect(html).not.toContain('compartments_output.json');
   });
 
-  it('describes a third Secondary stack with compartment and network outputs from their actual owners', () => {
+  it('describes a second Secondary stack with both runtime outputs coming from Primary', () => {
     const model = emptyLzModel();
     Object.assign(model.foundation, { tenancyHomeRegion: 'eu-frankfurt-1', region: 'eu-amsterdam-1', regionShortName: 'ams', deploymentMode: 'primary-secondary', drRegion: 'eu-madrid-1' });
-    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Three stacks" /></WizardProvider></MemoryRouter>);
-    expect(html).toContain('Home + Primary + Secondary (three stacks)');
-    expect(html).toContain('3. Deploy Secondary');
-    expect(html.indexOf('2. Deploy Primary')).toBeLessThan(html.indexOf('3. Deploy Secondary'));
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Two stacks" /></WizardProvider></MemoryRouter>);
+    expect(html).toContain('Primary + Secondary (two stacks)');
+    expect(html).toContain('Deploy Secondary (eu-madrid-1) second');
     expect(html).toContain('network_output.json');
-    expect(html).toContain('separate linked design and ZIP');
-    expect(html).toContain('for Secondary');
-    const home = html.slice(html.indexOf('aria-label="Home stack deployment"'), html.indexOf('aria-label="Primary stack deployment"'));
-    expect(home).not.toContain('network_output.json');
+    expect(html).toContain('compartments_output.json');
+    expect(html).toContain('Both runtime dependencies come from Primary');
+    expect(html).not.toContain('three stacks');
   });
 
-  it.each(['requester', 'acceptor'] as const)('shows Primary RPC %s runtime settings in the split deployment guide', (role) => {
+  it.each(['requester', 'acceptor'] as const)('shows RPC %s runtime settings without splitting the Primary stack', (role) => {
     const model = emptyLzModel();
     Object.assign(model.foundation, { tenancyHomeRegion: 'eu-frankfurt-1', region: 'eu-amsterdam-1', regionShortName: 'ams' });
     model.remotePeeringConnections = [{ id: 'peer', name: 'peer', role, ...(role === 'requester' ? { peerId: 'RPC-REMOTE-KEY' } : {}), peerRegionName: 'eu-madrid-1', remoteCidrs: ['172.20.0.0/16'] }];
-    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="RPC stacks" /></WizardProvider></MemoryRouter>);
-    const primary = html.slice(html.indexOf('aria-label="Primary stack deployment"'));
-    expect(primary).toContain('network_output.json');
-    expect(primary).toContain(role === 'requester' ? 'external RPC acceptor' : 'for RPC requesters');
-    if (role === 'requester') expect(primary).toContain('local_dependency_file_paths');
-    else expect(primary).toContain('save_output');
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="RPC stack" /></WizardProvider></MemoryRouter>);
+    expect(html).toContain('network_output.json');
+    expect(html).toContain(role === 'requester' ? 'RPC acceptor' : 'RPC requester');
+    if (role === 'requester') expect(html).toContain('local_dependency_file_paths');
+    else expect(html).toContain('save_output');
+    expect(html).not.toContain('Home stack deployment');
   });
 
   it('shows a recoverable cost-center error and blocks download after an environment is deleted', () => {

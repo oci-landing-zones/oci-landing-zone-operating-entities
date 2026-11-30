@@ -75,24 +75,22 @@ describe('DR file generation', () => {
     expect(files['DR/README.txt']).toContain('oci_dependency_objects');
   }, 60000);
 
-  it('packages three stacks when tenancy Home, Primary and DR all differ', async () => {
+  it('keeps two stacks when tenancy Home, Primary and DR all differ', async () => {
     const { model, draft } = design();
     model.foundation.tenancyHomeRegion = 'eu-madrid-1';
     const files = await generateDrFileBundle(model, draft);
-    expect(files['Home/home_mad/iam.json']).toBeDefined();
-    expect(files['Home/home_mad/network.json']).toBeUndefined();
-    expect(files['Home/primary_fra/network.json']).toBeDefined();
-    expect(files['Home/primary_fra/iam.json']).toBeUndefined();
+    expect(files['Home/iam.json']).toBeDefined();
+    expect(files['Home/network.json']).toBeDefined();
+    expect(Object.keys(files).some((path) => path.startsWith('Home/home_') || path.startsWith('Home/primary_'))).toBe(false);
     expect(files['DR/network.json']).toBeDefined();
-    expect(files['README.txt']).toContain('Three stacks');
-    expect(files['DR/README.txt']).toContain('Primary (network_output.json)');
-    expect(JSON.parse(files['Home/home_mad/config.jsonnet']).dr_region).toBe(draft.region);
+    expect(files['README.txt']).toContain('Two stacks');
+    expect(files['DR/README.txt']).toContain('compartments_output.json and network_output.json from the completed Primary');
+    expect(JSON.parse(files['Home/config.jsonnet']).dr_region).toBe(draft.region);
   }, 60000);
 
   it('keeps customer FinOps labels in the regional bundle with only selected scope rules', async () => {
     const { model, draft } = design();
     const [prod, preprod] = model.environments;
-    const project = model.projects[0];
     Object.assign(model.foundation.costGovernance!, {
       ownerEmail: 'owner@customer.test',
       tagValueLists: { 'tag-lz-cost-center': 'SHARED, WORKLOAD, HOME_ONLY', 'tag-lz-business-unit': 'Operations' },
@@ -100,7 +98,7 @@ describe('DR file generation', () => {
       costCenterFilters: {
         SHARED: { platform: null, environment: ['shared'], project: null },
         WORKLOAD: { platform: null, environment: [`environment:${prod.id}`], project: null },
-        HOME_ONLY: { platform: null, environment: [`environment:${preprod.id}`], project: [`project:${project.id}`] },
+        HOME_ONLY: { platform: null, environment: [`environment:${preprod.id}`], project: null },
       },
     });
     const files = await generateDrFileBundle(model, draft);

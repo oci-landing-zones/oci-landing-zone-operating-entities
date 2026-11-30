@@ -527,7 +527,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                   <div className="studio-stack-legend" aria-label="Deployment stacks">
                     {foundationDeploymentStacks(model.foundation).map((stack) => <span key={stack}>
                       <i aria-hidden="true" style={{ background: DEPLOYMENT_STACK_COLORS[stack].fill, borderColor: DEPLOYMENT_STACK_COLORS[stack].stroke }} />
-                      <span><strong>Stack {stack === 'home' ? 'Home' : stack === 'primary' ? 'Primary' : 'Secondary'}</strong> · {stack === 'home' ? 'Global resources' : (stack === 'primary' && model.foundation.tenancyHomeRegion === (model.foundation.stackScope === 'regional' ? model.foundation.homeRegion : model.foundation.region)) || (stack === 'secondary' && model.foundation.tenancyHomeRegion === (model.foundation.stackScope === 'regional' ? model.foundation.region : model.foundation.drRegion)) ? 'Global & Regional resources' : 'Regional resources'}</span>
+                      <span><strong>Stack {stack === 'primary' ? 'Primary' : 'Secondary'}</strong> · {stack === 'primary' ? 'Global & Regional resources' : 'Regional resources'}</span>
                     </span>)}
                   </div>
                 )}

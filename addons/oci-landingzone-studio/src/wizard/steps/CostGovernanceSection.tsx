@@ -300,6 +300,7 @@ export default function CostGovernanceSection({ model, regional = model.foundati
       {regional && <p style={form.intro}>Tags and budgets are managed by the primary deployment. DR does not create budgets.</p>}
       <fieldset aria-labelledby="cost-budgets-title" disabled={regional} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <p style={{ ...form.help, margin: '0 0 12px' }}>{tagsEnabled ? 'Monthly budgets inherited from One-OE, plus one for each additional project assigned to an environment. Editing a name does not change its target compartment or tags.' : 'The blueprint includes a compartment-based budget by default. Set its monthly amount and alert threshold below.'}</p>
+        <p style={{ ...form.help, margin: '0 0 12px' }}>Budget amounts use the currency of your OCI contract.</p>
         {activeKeys.length === 0 && <p style={form.help}>No budgets selected for this design.</p>}
         {activeKeys.map((key) => {
           const budget = cfg.additionalBudgets?.[key] ?? cfg.budgets[key] ?? defaults.budgets[key];
