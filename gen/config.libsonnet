@@ -6,6 +6,7 @@ local collections = import 'lib/collections.libsonnet';
 local subnet_utils = import 'lib/subnets.libsonnet';
 local validation = import 'lib/validation.libsonnet';
 local cost_governance = import 'lib/cost_governance.libsonnet';
+local identity_domain = import 'lib/identity_domain.libsonnet';
 local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet';
 local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
 
@@ -148,6 +149,9 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
 
   normalize(config)::
     local hub = validation.required_object(config, 'hub', 'config.hub');
+    local identity_domains = identity_domain.normalize(std.get(config, 'identity_domains', {}));
+    // Validate the domain settings even when a regional stack skips IAM.
+    assert std.objectHas(identity_domains, 'common');
     local hub_kind = validation.required(hub, 'kind', 'config.hub.kind');
     assert std.member(supported_hub_kinds, hub_kind) :
            'config.hub.kind must be one of: %s' % std.join(', ', supported_hub_kinds);
@@ -481,6 +485,7 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
     );
 
     config {
+      [if std.objectHas(config, 'identity_domains') then 'identity_domains']: identity_domains,
       [if std.objectHas(config, 'cost_governance') then 'cost_governance']:
         cost_governance.normalize(config.cost_governance, projects=cost_governance.project_names({ environments: norm_envs })),
       bastion: bastion_contract.normalize(if std.objectHas(config, 'bastion') then config.bastion else null),

@@ -18,16 +18,18 @@ describe('Resource Manager deployment link', () => {
     model.foundation.stackScope = 'regional';
     model.network.hubKind = 'hub_c';
     stored.outputs.dr = { config: serializeConfig(model), files: { 'network_backends.json': '{}', 'obsolete_workload.json': '{}' } };
-    const files = ['network.json', 'network_backends.json', 'security_cis2_pre.json', 'security_cis2.json', 'future_workload.json'];
+    const files = ['network.json', 'network_backends.json', 'security_cis2.json', 'observability_cis2.json', 'future_workload.json'];
     const markup = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="DR" generatedFiles={files} /></WizardProvider></MemoryRouter>);
     const first = markup.slice(markup.indexOf('2. Create and apply phase 1'), markup.indexOf('3. Update and apply phase 2'));
     const second = markup.slice(markup.indexOf('3. Update and apply phase 2'));
     expect(first).toContain('network.json');
-    expect(first).toContain('security_cis2_pre.json');
+    expect(first).toContain('security_cis2.json');
+    expect(first).toContain('observability_cis2.json');
     expect(first).not.toContain('future_workload.json');
     expect(second).toContain('network_backends.json');
     expect(second).toContain('future_workload.json');
-    expect(second).not.toContain('security_cis2_pre.json');
+    expect(second).toContain('security_cis2.json');
+    expect(second).toContain('observability_cis2.json');
     expect(markup).not.toContain('obsolete_workload.json');
   });
 
@@ -39,6 +41,20 @@ describe('Resource Manager deployment link', () => {
     expect(markup).toContain('href="/studio/lz/home?step=review"');
     expect(markup.indexOf('Open Home Region Review')).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
     expect(markup.indexOf('Open Home Region Review')).toBeLessThan(markup.indexOf('2. Create and apply phase 1'));
+    expect(markup).not.toContain('Deploy optional environment Security Zones');
+  });
+
+  it('guides selected environment zones separately from the Hub C deployment preview', () => {
+    const model = emptyLzModel();
+    model.network.hubKind = 'hub_c';
+    const markup = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
+    const [base, separate] = markup.split('Deploy optional environment Security Zones');
+    expect(base).toContain('network_backends.json');
+    expect(base).toContain('compartments_output.json');
+    expect(base).not.toContain('security_zones_environment_cis2.json');
+    expect(separate).toContain('security_zones_environment_cis2.json');
+    expect(separate).toContain('separate Security Zones stack and state');
+    expect(separate).toContain('addons/oci-security-zones/README.md');
   });
 
   it('summarizes enabled Bastion access and blocks downloads for an invalid client allowlist', () => {
@@ -150,13 +166,15 @@ it('lists the Hub C backend network in phase 2 and identifies preliminary file l
 });
 
 it('shows each phase input list before its apply action and keeps unrelated alternatives out of Home', () => {
-  const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={emptyLzModel()}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
+  const model = emptyLzModel();
+  model.environments.forEach((environment) => { environment.securityZone = false; });
+  const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
   const prepare = html.indexOf('1. Prepare the files');
   const create = html.indexOf('2. Create and apply phase 1');
-  const firstInputs = html.indexOf('>security_cis2_pre.json</code>');
+  const firstInputs = html.indexOf('>security_cis2.json</code>');
   const firstApply = html.indexOf('Select Create');
   const update = html.indexOf('3. Update and apply phase 2');
-  const finalInputs = html.indexOf('>security_cis2.json</code>');
+  const finalInputs = html.indexOf('>security_cis2.json</code>', update);
   const finalApply = html.indexOf('Save the updated variables');
   expect(prepare).toBeGreaterThan(-1);
   expect(create).toBeGreaterThan(prepare);
@@ -168,6 +186,7 @@ it('shows each phase input list before its apply action and keeps unrelated alte
   expect(html).not.toContain('compartments_output.json');
   expect(html).not.toContain('local_dependency_file_paths');
   expect(html).not.toContain('Complete external setup');
+  expect(html).not.toContain('Deploy optional environment Security Zones');
   expect(html).not.toContain('Hub C firewall');
   expect(html).not.toContain('README.txt');
 });

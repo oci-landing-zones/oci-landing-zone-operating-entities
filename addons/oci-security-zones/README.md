@@ -31,7 +31,9 @@ The example illustrates Recipe 02 applied to production. Select the environments
 
 ## 2. Security Zone Configuration
 
-Choose the production example matching the landing zone's CIS level. Each example creates one Recipe 02 in the security compartment (`cmp_lz_security`) and one Security Zone protecting production (`cmp_lz_prod`).
+Choose the production example matching the landing zone's CIS level. Each example creates one Recipe 02 in the security compartment and one Security Zone protecting production.
+
+Blueprint Factory users can set `security_targets` in the complete source configuration to generate one add-on file for all selected environments. The generated filename is `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json`, matching the baseline CIS level. Deploy it through this add-on stack with the complete stack's `compartments_output.json` dependency.
 
 | Scope | CIS Level 1 | CIS Level 2 | Existing target compartment |
 |---|---|---|---|
@@ -101,7 +103,9 @@ Before deploying this add-on, check whether your existing One-OE or workload-ext
 
 If the existing stack already manages these resources, do not deploy another copy through the add-on stack. Moving existing resources between stacks requires a planned Terraform state migration, which this add-on does not perform. Simply removing their configuration from the original stack and adding it to the add-on stack can cause Terraform to propose deleting and recreating them.
 
-Before updating an existing deployment, confirm which stack manages each recipe and zone, check the resource keys used in the configuration, and review the Terraform or ORM plan for unintended deletions, replacements or duplicate resources.
+Before updating an existing deployment, confirm which stack manages each recipe and zone. Older Factory and workload configurations can contain environment zones in the main stack, under Recipe 03 resource keys. Back up the states and plan the transfer or import of retained recipes and zones using their existing OCI resource IDs. Account for the new Recipe 02 configuration keys. Review both stacks' plans for deletion or replacement of retained resources and verify the resulting compartment associations and policies.
+
+Older configurations can also include a shared-network zone. The environment add-on targets environment compartments only. Plan that zone's ownership and any change to its protection separately. Verify whether shared networking inherits Recipe 01 before approving removal of its dedicated zone.
 
 
 > [!IMPORTANT]

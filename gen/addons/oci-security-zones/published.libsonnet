@@ -1,6 +1,7 @@
 // function(profile) -> one Recipe 02 and zone for an existing environment compartment.
-function(profile)
+function(profile, landing_zone_config={})
   local constants = import '../../constants.libsonnet';
+  local cost_tags = import '../../lib/cost_tags.libsonnet';
   local non_empty(value) = std.type(value) == 'string' && std.length(std.stripChars(value, ' \t\r\n')) > 0;
   local compartment(value) = non_empty(value) && value != 'TENANCY-ROOT' && !std.startsWith(value, 'ocid1.tenancy.');
   assert std.type(profile) == 'object' : 'Security Zones profile must be an object';
@@ -29,6 +30,7 @@ function(profile)
   local target_segments = [profile.environment_name, 'ENVIRONMENT'];
   local recipe_key = n.key_global('SZ-RCP', recipe_segments);
   local target_key = n.key_global('SZ-TGT', target_segments);
+  local tags = cost_tags.field(landing_zone_config, 'security', profile.environment_name);
   {
     security_zones_configuration: {
       reporting_region: profile.reporting_region,
@@ -39,14 +41,14 @@ function(profile)
           compartment_id: profile.recipe_compartment_id,
           cis_level: std.toString(profile.cis_level),
           security_policies_ocids: constants[realm].security_zone_policy_ocids.environment,
-        },
+        } + tags,
       },
       security_zones: {
         [target_key]: {
           name: n.display_global('sz-tgt', target_segments),
           compartment_id: profile.target_compartment_id,
           recipe_key: recipe_key,
-        },
+        } + tags,
       },
     },
   }

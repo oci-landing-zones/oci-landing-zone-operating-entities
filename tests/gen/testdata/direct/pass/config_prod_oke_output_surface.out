@@ -25,10 +25,8 @@
     "iam.json",
     "network.json",
     "observability_cis2.json",
-    "observability_cis2_pre.json",
     "oke.json",
-    "security_cis2.json",
-    "security_cis2_pre.json"
+    "security_cis2.json"
   ],
   "service_lb_subnet_ids": [
     "SN-FRA-LZ-PROD-PLATFORM-OKE-INT-LB-KEY"

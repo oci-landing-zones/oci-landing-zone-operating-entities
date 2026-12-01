@@ -1,9 +1,9 @@
 // function(profiles) -> one Orchestrator configuration containing the selected environment zones.
-function(profiles)
+function(profiles, landing_zone_config={})
   assert std.type(profiles) == 'array' && std.length(profiles) > 0 :
          'Combined Security Zones require a non-empty array of environment profiles';
   local render = import './published.libsonnet';
-  local configs = [render(profile).security_zones_configuration for profile in profiles];
+  local configs = [render(profile, landing_zone_config).security_zones_configuration for profile in profiles];
   local zone_keys = [std.objectFields(config.security_zones)[0] for config in configs];
   local targets = [std.objectValues(config.security_zones)[0].compartment_id for config in configs];
   assert std.length(std.set(zone_keys)) == std.length(zone_keys) :

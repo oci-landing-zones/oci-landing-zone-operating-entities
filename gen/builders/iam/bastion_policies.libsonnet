@@ -1,8 +1,10 @@
 local cost_tags = import '../../lib/cost_tags.libsonnet';
+local identity_domain = import '../../lib/identity_domain.libsonnet';
 
 function(bastion, n, group_names, key_segments=[], environment='shared', config={})
   if bastion == null || std.length(group_names) == 0 then {} else
-    local groups = std.join(', ', ["'id_lz_common'/'%s'" % name for name in std.set(group_names)]);
+    local domain = identity_domain.common_name(config);
+    local groups = std.join(', ', [identity_domain.group(domain, name) for name in std.set(group_names)]);
     local allow = 'allow group %s' % groups;
     local security = n.compartment_path(['security']);
     local network = n.compartment_path(['network']);

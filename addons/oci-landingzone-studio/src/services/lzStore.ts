@@ -30,6 +30,8 @@ import { containsInlineSecrets, stripInlineSecrets } from './hybridConnectivity'
 const INDEX_KEY = 'lzng.lz.index';
 const recordKey = (id: string) => `lzng.lz.${id}`;
 const outputsKey = (id: string) => `lzng.lz.${id}.outputs`;
+// Bump when deployment artifacts change in a way that requires regeneration.
+const OUTPUT_BUNDLE_VERSION = 2;
 
 export interface LzMeta {
   id: string;
@@ -63,6 +65,8 @@ export interface LzOutputs {
   files: Record<string, string>;
   generatedAt: string;
 }
+
+type StoredLzOutputs = LzOutputs & { bundleVersion: number };
 
 function now(): string {
   return new Date().toISOString();
@@ -316,7 +320,7 @@ export function saveOutputs(id: string, outputs: Omit<LzOutputs, 'generatedAt'>)
       window.localStorage.removeItem(outputsKey(id));
       return { ok: true };
     }
-    const payload: LzOutputs = { ...outputs, generatedAt: now() };
+    const payload: StoredLzOutputs = { ...outputs, generatedAt: now(), bundleVersion: OUTPUT_BUNDLE_VERSION };
     const packed = gzipSync(strToU8(JSON.stringify(payload)));
     window.localStorage.setItem(outputsKey(id), strFromU8(packed, true));
     return { ok: true };
@@ -329,8 +333,8 @@ export function getOutputs(id: string): LzOutputs | null {
   try {
     const raw = window.localStorage.getItem(outputsKey(id));
     if (!raw) return null;
-    const parsed = JSON.parse(strFromU8(gunzipSync(strToU8(raw, true)))) as LzOutputs;
-    return parsed.files && parsed.config ? parsed : null;
+    const { bundleVersion, ...parsed } = JSON.parse(strFromU8(gunzipSync(strToU8(raw, true)))) as StoredLzOutputs;
+    return bundleVersion === OUTPUT_BUNDLE_VERSION && parsed.files && parsed.config ? parsed : null;
   } catch {
     return null; // corrupt or written by an older format — treat as "not generated"
   }

@@ -4,6 +4,7 @@ local base_config = {
   region: 'eu-frankfurt-2',
   region_short_name: 'str',
   realm: 'oc19',
+  security_targets: ['prod'],
   hub: { kind: 'hub_e', network: { vcn: '10.0.0.0/21' } },
   environments: {
     prod: {
@@ -19,7 +20,7 @@ local service_policy =
 local cost_policy =
   outputs['iam.json'].policies_configuration.supplied_policies['PCY-COST-ADMIN-KEY'];
 local security_recipes =
-  outputs['security_cis1.json'].security_zones_configuration.recipes;
+  outputs['security_zones_environment_cis1.json'].security_zones_configuration.recipes;
 local observability_bucket =
   outputs['observability_cis1.json'].service_connectors_configuration.buckets['BKT-LZ-SERVICE-CONNECTOR-KEY'];
 local cis2_vault_key =
@@ -37,6 +38,6 @@ local cis2_vault_key =
        std.length(std.findSubstr('service osmh', statement)) > 0
   ],
   services_key_policy_statement: service_policy.statements[std.length(service_policy.statements) - 1],
-  shared_network_policy_ocid:
-    security_recipes['SZ-RCP-LZ-02-SHARED-NETWORK-KEY'].security_policies_ocids[0],
+  environment_policy_ocid:
+    security_recipes['SZ-RCP-LZ-02-PROD-ENVIRONMENT-KEY'].security_policies_ocids[0],
 }
