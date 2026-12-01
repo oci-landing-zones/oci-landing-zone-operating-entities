@@ -13,6 +13,7 @@ local hub_builders = {
   render(config)::
     local ctx = render_context.from_raw_config(config);
     local hub = hub_builders[ctx.config.hub.kind]({
+      config: ctx.config,
       naming: ctx.n,
       hub_config: ctx.config.hub,
       vcn_list: [

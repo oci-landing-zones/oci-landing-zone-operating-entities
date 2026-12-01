@@ -1,11 +1,19 @@
+local cost_tags = import '../../../lib/cost_tags.libsonnet';
 local peering = import './oke_peering.libsonnet';
 // One CIS OKE 0.3.0 deployment per generated cluster identity.
 local public_lb = import './oke_public_load_balancer.libsonnet';
 
 function(ctx) {
+  local workload_tags = cost_tags.field(ctx.params.config, 'oke', environment=ctx.scope.scope_name),
+  local load_balancer_tags = cost_tags.field(
+    ctx.params.config,
+    'network',
+    environment=ctx.scope.scope_name,
+    explicit={ [public_lb.platform_tag]: ctx.platform_tag_value }
+  ),
   oke_configuration+: {
     [ctx.cluster_key]: {
-      cluster_configuration: {
+      cluster_configuration: workload_tags + {
         name: ctx.cluster_name,
         cis_level: '%d' % ctx.cis_level,
         compartment_id: ctx.cmp_key,
@@ -21,9 +29,8 @@ function(ctx) {
         options: {
           kubernetes_network_config: { services_cidr: ctx.services_cidr } +
             ctx.optional_cluster_kubernetes_network_config,
-          service_lb_config: {
-            defined_tags: { [public_lb.platform_tag]: ctx.platform_tag_value },
-          },
+          service_lb_config: load_balancer_tags,
+          [if std.length(workload_tags) > 0 then 'persistent_volume_config']: workload_tags,
         },
       } + (if ctx.cis_level == 2 then {
         encryption: { kube_secret_kms_key_id: ctx.kube_secret_key },
@@ -31,7 +38,12 @@ function(ctx) {
     } + (if ctx.create_node_pools then {
       workers_configuration: {
         worker_pools: {
-          [ctx.node_pool_key]: {
+          [ctx.node_pool_key]: workload_tags + cost_tags.field(
+            ctx.params.config,
+            'oke',
+            environment=ctx.scope.scope_name,
+            field='node_defined_tags'
+          ) + {
             name: ctx.node_pool_name,
             mode: 'node-pool',
             size: 1,

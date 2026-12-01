@@ -6,7 +6,7 @@
 //
 // Exports:
 //   _lb_nsg(n)                      — NSG for LB (TCP egress, HTTP/HTTPS ingress from 0.0.0.0/0)
-//   _l7_load_balancer(n, backends, env_name='prod') — L7 LB with routing policies and backend sets
+//   _l7_load_balancer(n, backends, env_name='prod', tag_fields={}) — L7 LB with routing policies and backend sets
 //
 // Architecture notes:
 //   All hubs share the same LB components. Hub-specific NSG rules for
@@ -16,8 +16,8 @@ local common = import 'hub_common.libsonnet';
 {
   // --- LB NSG ---
 
-  _lb_nsg(n, ingress_cidr='0.0.0.0/0', stateless=false):: {
-    [n.key('NSG', ['HUB', 'LB'])]: {
+  _lb_nsg(n, ingress_cidr='0.0.0.0/0', stateless=false, tag_fields={}):: {
+    [n.key('NSG', ['HUB', 'LB'])]: tag_fields + {
       display_name: n.display('nsg', ['hub', 'lb']),
 
       egress_rules:
@@ -52,12 +52,12 @@ local common = import 'hub_common.libsonnet';
   // backends: required object { backend1_ip, backend2_ip }.
   // Callers must decide whether to provide subnet-derived examples or explicit placeholders.
 
-  _l7_load_balancer(n, backends, env_name='prod')::
+  _l7_load_balancer(n, backends, env_name='prod', tag_fields={})::
     assert backends != null : 'L7 load balancer backends must be provided explicitly';
     local be = backends;
     local env = if env_name == null then 'prod' else env_name;
     {
-      [n.key('LB', [env, '01'])]: {
+      [n.key('LB', [env, '01'])]: tag_fields + {
         display_name: n.display('lb', [env, '01']),
         ip_mode: 'IPV4',
         is_private: false,

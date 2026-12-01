@@ -1,3 +1,4 @@
+local cost_tags = import '../../../lib/cost_tags.libsonnet';
 // Consolidated OKE policies for scopes outside an OKE platform compartment.
 //
 // Policies and statement counts stay constant as platforms are added. Generated
@@ -10,6 +11,8 @@ local contract = import './oke_public_load_balancer.libsonnet';
 
 function(contexts)
   local n = contexts[0].n;
+  local config = contexts[0].params.config;
+  local shared_tags = cost_tags.field(config, 'iam');
   local permission_conditions(permissions) = [
     "request.permission = '%s'" % permission
     for permission in permissions
@@ -73,7 +76,7 @@ function(contexts)
   local scope_label(ctx) = ctx.env;
   local scope_compartment_name(ctx) = n.display_global('cmp', [ctx.env, 'network']);
   local network_policies = {
-    [n.key_global('PCY', [scope_label(first), 'OKE', 'SERVICE', 'NETWORK'])]: {
+    [n.key_global('PCY', [scope_label(first), 'OKE', 'SERVICE', 'NETWORK'])]: cost_tags.field(config, 'iam', environment=first.scope.scope_name) + {
       name: n.display_global('pcy', [scope_label(first), 'oke', 'service', 'network']),
       description: desc.policy.grants(
         'OKE cluster resource principals',
@@ -132,7 +135,7 @@ function(contexts)
   local public_contexts = [ctx for ctx in contexts if ctx.public_load_balancer];
   local public_source = platform_source(public_contexts);
   local hub_policy = if std.length(public_contexts) == 0 then {} else {
-    [n.key_global('PCY', ['OKE', 'SERVICE', 'PUBLIC-LB', 'HUB'])]: {
+    [n.key_global('PCY', ['OKE', 'SERVICE', 'PUBLIC-LB', 'HUB'])]: shared_tags + {
       name: n.display_global('pcy', ['oke', 'service', 'public-lb', 'hub']),
       description: desc.policy.grants(
         'OKE cluster resource principals',
@@ -163,7 +166,7 @@ function(contexts)
     },
   };
   local tagging_policy = {
-    [n.key_global('PCY', ['OKE', 'SERVICE', 'TAGGING'])]: {
+    [n.key_global('PCY', ['OKE', 'SERVICE', 'TAGGING'])]: shared_tags + {
       name: n.display_global('pcy', ['oke', 'service', 'tagging']),
       description: desc.policy.grants(
         'OKE clusters',

@@ -249,6 +249,7 @@ local extension_components = import 'lib/extension_components.libsonnet';
 
   _render_params(inputs, pe, resolved_subnets, routing, ext_meta)::
     {
+      config: if std.objectHas(inputs, 'config') then inputs.config else {},
       config_params: pe.platform_config.extension.params,
       platform_config: pe.platform_config,
       cis_level: inputs.cis_level,

@@ -1,11 +1,14 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
 local desc = import '../../descriptions.libsonnet';
 local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
 
 function(ctx) {
   local n = ctx.n,
+  local tags = cost_tags.field(ctx.params.config, 'iam', environment=ctx.scope.scope_name),
   local group_name = n.display_global('grp', ctx.display_segments + ['admins']),
   local policy_name = n.display_global('pcy', ctx.display_segments + ['admins']),
 
+  // Orchestrator can create classic groups before the defined tag namespace.
   groups_configuration+: {
     groups+: {
       [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: {
@@ -20,9 +23,11 @@ function(ctx) {
       if std.objectHas(ctx.params, 'bastion') then ctx.params.bastion else null,
       n,
       [group_name],
-      ctx.scope.key_segments + ['PLATFORM', ctx.plat]
+      ctx.scope.key_segments + ['PLATFORM', ctx.plat],
+      environment=ctx.scope.scope_name,
+      config=ctx.params.config
     ) + {
-      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: {
+      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: tags + {
         name: policy_name,
         description: desc.policy.grants(
           group_name,

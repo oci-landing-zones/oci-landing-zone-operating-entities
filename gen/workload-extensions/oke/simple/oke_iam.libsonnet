@@ -1,3 +1,4 @@
+local cost_tags = import '../../../lib/cost_tags.libsonnet';
 // OKE identity output builder.
 
 local desc = import '../../../descriptions.libsonnet';
@@ -5,6 +6,7 @@ local bastion_policies = import '../../../builders/iam/bastion_policies.libsonne
 
 function(ctx) {
   local n = ctx.n,
+  local tags = cost_tags.field(ctx.params.config, 'iam', environment=ctx.scope.scope_name),
   // Do not derive names through `self`: this object is merged across OKE
   // platforms, and self can resolve to a later platform's context.
   local group_names = {
@@ -27,6 +29,7 @@ function(ctx) {
     "request.principal.type = 'nodepool'",
     'request.principal.compartment.id = target.compartment.id',
   ],
+  // Orchestrator can create classic groups before the defined tag namespace.
   groups_configuration+: {
     groups+: {
       [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: {
@@ -49,9 +52,11 @@ function(ctx) {
       if std.objectHas(ctx.params, 'bastion') then ctx.params.bastion else null,
       n,
       [group_names.admins],
-      ctx.key_segments
+      ctx.key_segments,
+      environment=ctx.scope.scope_name,
+      config=ctx.params.config
     ) + {
-      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: {
+      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: tags + {
         name: n.display_global('pcy', ctx.display_segments + ['admins']),
         description: desc.policy.grants(
           group_names.admins,
@@ -75,7 +80,7 @@ function(ctx) {
         ],
       },
 
-      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'RBAC-ROLE'])]: {
+      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'RBAC-ROLE'])]: tags + {
         name: n.display_global('pcy', ctx.display_segments + ['rbac-roles']),
         description: desc.policy.grants(
           'OKE RBAC administrator and viewer groups',
@@ -92,7 +97,7 @@ function(ctx) {
 
     } + {
 
-      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'SERVICE', 'COMPUTE'])]: {
+      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'SERVICE', 'COMPUTE'])]: tags + {
         name: n.display_global('pcy', ctx.display_segments + ['service', 'compute']),
         description: desc.policy.grants(
           'OKE service, clusters, and node pools',
@@ -119,7 +124,7 @@ function(ctx) {
       },
 
     } + (if ctx.public_load_balancer || ctx.cis_level == 2 then {
-      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'SERVICE', 'SECURITY'])]: {
+      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'SERVICE', 'SECURITY'])]: tags + {
         name: n.display_global('pcy', ctx.display_segments + ['service', 'security']),
         description: desc.policy.grants(
           'security administrators and the OKE platform resource principals',
@@ -161,7 +166,7 @@ function(ctx) {
       },
     } else {}) + {
 
-      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'SERVICE', 'STORAGE'])]: {
+      [n.key_global('PCY', [ctx.env, 'PLATFORM', ctx.plat, 'SERVICE', 'STORAGE'])]: tags + {
         name: n.display_global('pcy', ctx.display_segments + ['service', 'storage']),
         description: desc.policy.grants(
           'OKE clusters',

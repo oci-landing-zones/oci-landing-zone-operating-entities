@@ -1,5 +1,6 @@
 // gen/builders/iam/context.libsonnet
 // Shared context and helpers for IAM subdomain builders.
+local cost_tags = import '../../lib/cost_tags.libsonnet';
 
 function(config, n, realm_constants, topo)
   local labels = import '../../labels.libsonnet';
@@ -18,6 +19,8 @@ function(config, n, realm_constants, topo)
     desc:: desc,
 
     env_entries:: topology.ordered_env_entries(),
+    tags(environment='shared', project='notapplicable')::
+      cost_tags.field(config_input, 'iam', environment, project),
 
     // --- Display-name helpers ---
     env_desc(env_name):: topology.env_display_long(env_name),

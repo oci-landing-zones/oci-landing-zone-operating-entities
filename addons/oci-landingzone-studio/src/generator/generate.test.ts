@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { evaluate, setAssetLoader } from './jsonnetVm';
-import { GeneratorError, generateFromUpstreamDefaults, generateOutputs } from './generate';
+import { GeneratorError, generateFromConfigCode, generateFromUpstreamDefaults, generateOutputs } from './generate';
 import { buildVirtualFs } from './virtualFs';
 import { emptyLzModel, envNetworkDefaults } from '../model/defaults';
 import { applyPlatformPatch, newPlatform, newSharedPlatform, okeNetworkProfilePatch, platformEnvInstances } from '../services/platforms';
@@ -358,9 +358,14 @@ describe('generator (go-jsonnet wasm)', () => {
   }, 60_000);
 
   // Booting the wasm engine and evaluating the full generator takes a second or two.
-  it('reproduces upstream\'s checked-in hub_a blueprints byte-for-byte', async () => {
-    const files = await generateFromUpstreamDefaults('hub_a');
-    expect(JSON.parse(files['network.json'])).toEqual(fixture('oneoe_network_hub_a.json'));
+  it('reproduces the published Hub A network and keeps generic defaults untagged', async () => {
+    const published = await generateFromConfigCode(
+      "(import 'blueprints/one-oe/runtime/one-stack/profiles.libsonnet').hub_a.config",
+    );
+    expect(JSON.parse(published['network.json'])).toEqual(fixture('oneoe_network_hub_a.json'));
+
+    const defaults = await generateFromUpstreamDefaults('hub_a');
+    expect(defaults['network.json']).not.toContain('tagns-lz-cost-governance.');
   }, 60_000);
 
   it('emits the full artifact set for a default wizard model', async () => {

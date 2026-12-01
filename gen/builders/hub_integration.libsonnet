@@ -5,6 +5,7 @@
 // function(params) -> { pre, post }
 
 local common = import '../hub/hub_common.libsonnet';
+local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(params)
   local n = params.naming;
@@ -19,7 +20,7 @@ function(params)
 
   // --- 1. DRG Spoke/Platform Attachments ---
   local drg_spoke_attachments = {
-    [e.drg_att_key]: {
+    [e.drg_att_key]: cost_tags.field(params.config, 'network', environment=e.environment) + {
       display_name: e.drg_att_display,
       drg_route_table_key: n.key('DRGRT', ['SPOKES']),
       network_details: {

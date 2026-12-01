@@ -1,3 +1,4 @@
+local cost_tags = import 'lib/cost_tags.libsonnet';
 local common = import 'hub/hub_common.libsonnet';
 
 {
@@ -112,6 +113,7 @@ local common = import 'hub/hub_common.libsonnet';
       function(i, s)
         local route_desc = 'Route to VCN %s Projects' % std.join(' ', s.entry.display_segments);
         {
+          environment: s.entry.env_name,
           name: s.entry.qualified_name,
           display: std.join(' ', s.entry.display_segments),
           vcn: s.env.project_network.network.vcn,
@@ -136,6 +138,7 @@ local common = import 'hub/hub_common.libsonnet';
         local route_desc = 'Route to VCN %s' % label.display;
         local route_segments = pe.scope.key_segments + ['PLATFORM', pe.scope.platform_name];
         {
+          environment: pe.scope.scope_name,
           name: label.raw_name,
           display: label.display,
           vcn: pe.platform_config.network.vcn,
@@ -196,6 +199,7 @@ local common = import 'hub/hub_common.libsonnet';
       if std.objectHas(inputs, 'hub_has_spoke_natgw') then inputs.hub_has_spoke_natgw
       else false;
     local scope = pe.scope;
+    local tag_fields = cost_tags.field(inputs.config, 'network', environment=scope.scope_name);
     local plat = scope.platform_name;
     local display_segments = scope.name_segments + [plat];
     local route_segments = scope.key_segments + ['PLATFORM', plat];
@@ -249,7 +253,7 @@ local common = import 'hub/hub_common.libsonnet';
     {
       category_compartment_id: scope.network_compartment_key,
       vcns: {
-        [vcn_key]: {
+        [vcn_key]: tag_fields + {
           display_name: n.display('vcn', display_segments),
           cidr_blocks: [vcn_cidr],
           dns_label: n.dns_label(['vcn', n.region, 'lz'] + scope.dns_segments + [plat]),
@@ -258,15 +262,15 @@ local common = import 'hub/hub_common.libsonnet';
           is_create_igw: false,
           is_ipv6enabled: false,
           is_oracle_gua_allocation_enabled: false,
-          default_security_list: { egress_rules: [], ingress_rules: [] },
+          default_security_list: tag_fields + { egress_rules: [], ingress_rules: [] },
           route_tables: {
-            [rt_key]: {
+            [rt_key]: tag_fields + {
               display_name: n.display('rt', display_segments + ['generic']),
               route_rules: route_rules,
             },
           },
           security_lists: {
-            [sl_key]: {
+            [sl_key]: tag_fields + {
               display_name: n.display('sl', display_segments + ['generic']),
               egress_rules: [
                 {
@@ -281,7 +285,7 @@ local common = import 'hub/hub_common.libsonnet';
             },
           },
           subnets: {
-            [n.key('SN', route_segments + [sn_name])]: {
+            [n.key('SN', route_segments + [sn_name])]: tag_fields + {
               display_name: n.display('sn', display_segments + [sn_name]),
               cidr_block: plat_subnets[sn_name],
               dhcp_options_key: 'default_dhcp_options',
@@ -294,13 +298,13 @@ local common = import 'hub/hub_common.libsonnet';
           },
           vcn_specific_gateways: {
             [if hub_has_spoke_natgw then 'nat_gateways']: {
-              [ngw_key]: {
+              [ngw_key]: tag_fields + {
                 display_name: n.display('ngw', display_segments),
                 block_traffic: false,
               },
             },
             service_gateways: {
-              [sgw_key]: {
+              [sgw_key]: tag_fields + {
                 display_name: n.display('sgw', display_segments),
                 services: 'all-services',
               },

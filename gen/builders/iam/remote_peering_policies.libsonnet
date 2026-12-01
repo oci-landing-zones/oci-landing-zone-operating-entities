@@ -33,7 +33,7 @@ function(ctx)
             'Define tenancy Requestor as %s' % connection.peer_tenancy_ocid,
             'Admit group requestorGroup of tenancy Requestor to manage remote-peering-to in compartment cmp-landingzone:cmp-lz-network',
           ],
-      }
+      } + ctx.tags()
     for connection_name in std.objectFields(connections)
     if connections[connection_name].peer_tenancy_ocid != null
   }

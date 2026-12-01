@@ -4,10 +4,10 @@
   key(ctx):: ctx.n.key('NSG', ctx.key_segments + ['PEERING']),
   worker_ids(ctx):: if ctx.worker_spoke_access && std.length(self.cidrs(ctx)) > 0 then [self.key(ctx)] else [],
   pod_ids(ctx):: if !ctx.is_overlay_network && ctx.pod_spoke_access && std.length(self.cidrs(ctx)) > 0 then [self.key(ctx)] else [],
-  resources(ctx)::
+  resources(ctx, tag_fields={})::
     local cidrs = self.cidrs(ctx);
     if std.length(self.worker_ids(ctx) + self.pod_ids(ctx)) == 0 then {} else {
-      [self.key(ctx)]: {
+      [self.key(ctx)]: tag_fields + {
         display_name: ctx.n.display('nsg', ctx.display_segments + ['peering']),
         ingress_rules: {
           ['peer-%d' % i]: {

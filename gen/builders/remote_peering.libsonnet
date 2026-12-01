@@ -8,7 +8,10 @@
 // params.local_vcn_entries: routed local VCN entries from platforms.libsonnet
 // params.hub_has_spoke_natgw: true for Hub E direct routing, false for firewall hubs
 
+local cost_tags = import '../lib/cost_tags.libsonnet';
+
 function(params)
+  local tag_fields = cost_tags.field(params.config, 'network');
   local n = params.naming;
   local connections =
     if std.objectHas(params, 'connections') && params.connections != null then params.connections
@@ -76,7 +79,7 @@ function(params)
   ]);
 
   local remote_peering_connections = {
-    [entry.rpc_key]: {
+    [entry.rpc_key]: tag_fields + {
       display_name: entry.rpc_display_name,
       peer_region_name: entry.peer_region_name,
     } + peer_fields(entry)
@@ -84,7 +87,7 @@ function(params)
   };
 
   local drg_attachments = {
-    [entry.drg_att_key]: {
+    [entry.drg_att_key]: tag_fields + {
       display_name: entry.drg_att_display_name,
       drg_route_table_key: entry.drg_route_table_key,
       network_details: {
@@ -152,7 +155,7 @@ function(params)
 
   local rpc_route_distributions =
     if hub_has_spoke_natgw then {
-      [entry.drg_route_distribution_key]: {
+      [entry.drg_route_distribution_key]: tag_fields + {
         display_name: entry.drg_route_distribution_display_name,
         distribution_type: 'IMPORT',
         statements: rpc_route_distribution_statements(entry),
@@ -162,12 +165,12 @@ function(params)
 
   local rpc_route_tables = {
     [entry.drg_route_table_key]:
-      if hub_has_spoke_natgw then {
+      if hub_has_spoke_natgw then tag_fields + {
         display_name: entry.drg_route_table_display_name,
         import_drg_route_distribution_key: entry.drg_route_distribution_key,
         is_ecmp_enabled: false,
         route_rules: {},
-      } else {
+      } else tag_fields + {
         display_name: entry.drg_route_table_display_name,
         is_ecmp_enabled: false,
         route_rules: {

@@ -10,17 +10,17 @@
 //   _nsg_egress_tcp_only            — stateful NSG egress: TCP only to 0.0.0.0/0
 //   _nsg_egress_tcp_stateless       — stateless NSG egress: TCP only to 0.0.0.0/0
 //   _tcp_return_ingress_rule(...)   — stateless TCP return rule to ephemeral ports
-//   _mgmt_security_list(n, hub_vcn_cidr, bastion_ip) — MGMT SL with ICMP + SSH from bastion
+//   _mgmt_security_list(n, hub_vcn_cidr, bastion_ip, tag_fields={}) — MGMT SL with ICMP + SSH from bastion
 //   _empty_default_security_list    — Empty default SL (egress=[], ingress=[])
-//   _hub_vcn(n, hub_vcn_cidr, subnets, extra_subnets={}) — Base hub VCN with common subnets
-//   _internet_gateway(n, segments, route_table_key=null) — IGW (key via naming)
-//   _nat_gateway(n, segments, route_table_key=null)      — NAT GW (key via naming)
-//   _service_gateway(n, segments)   — Service GW (key via naming)
+//   _hub_vcn(n, hub_vcn_cidr, subnets, extra_subnets={}, tag_fields={}) — Base hub VCN with common subnets
+//   _internet_gateway(n, segments, route_table_key=null, tag_fields={}) — IGW (key via naming)
+//   _nat_gateway(n, segments, route_table_key=null, tag_fields={})      — NAT GW (key via naming)
+//   _service_gateway(n, segments, tag_fields={})   — Service GW (key via naming)
 //   _services_route_via_sgw(n)      — Route rule to Oracle Services via SGW
 //   _internet_route_via_natgw(n)    — Route rule to 0.0.0.0/0 via NAT GW
 //   _internet_route_via_igw(n)      — Route rule to 0.0.0.0/0 via IGW
 //   _hub_output(n, spec)            — Standard hub builder return envelope
-//   _firewall_hub_drg(n)            — DRG for firewall hubs (A, B, C)
+//   _firewall_hub_drg(n, tag_fields={}) — DRG for firewall hubs (A, B, C)
 //   _icmp_sl(...)                   — parameterized ICMP-only security list (key via naming)
 //   _natgw_firewall_routes(n, subnets, entity_id, fw_desc) — NATGW routes through firewall
 //
@@ -151,8 +151,8 @@
 
   // --- Security lists ---
 
-  _mgmt_security_list(n, hub_vcn_cidr, bastion_ip):: {
-    [n.key('SL', ['HUB', 'MGMT'])]: {
+  _mgmt_security_list(n, hub_vcn_cidr, bastion_ip, tag_fields={}):: {
+    [n.key('SL', ['HUB', 'MGMT'])]: tag_fields + {
       display_name: n.display('sl', ['hub', 'mgmt']),
 
       egress_rules: [
@@ -188,7 +188,7 @@
 
   // Base hub VCN with LB + MGMT/MON/DNS subnets merged with any hub-specific subnets.
   // n: naming object, hub_vcn_cidr: VCN CIDR string, subnets: { lb, mgmt, mon, dns, ... }
-  _hub_vcn(n, hub_vcn_cidr, subnets, extra_subnets={}):: {
+  _hub_vcn(n, hub_vcn_cidr, subnets, extra_subnets={}, tag_fields={}):: tag_fields + {
     display_name: n.display('vcn', ['hub']),
     cidr_blocks: [hub_vcn_cidr],
     dns_label: n.dns_label(['vcn', n.region, 'lz', 'hub']),
@@ -199,7 +199,7 @@
     is_oracle_gua_allocation_enabled: false,
 
     subnets: extra_subnets + {
-      [n.key('SN', ['HUB', 'LB'])]: {
+      [n.key('SN', ['HUB', 'LB'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'lb']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'lb']),
         cidr_block: subnets.lb,
@@ -210,7 +210,7 @@
         security_list_keys: [n.key('SL', ['HUB', 'LB'])],
       },
 
-      [n.key('SN', ['HUB', 'MGMT'])]: {
+      [n.key('SN', ['HUB', 'MGMT'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'mgmt']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'mgmt']),
         cidr_block: subnets.mgmt,
@@ -221,7 +221,7 @@
         security_list_keys: [n.key('SL', ['HUB', 'MGMT'])],
       },
 
-      [n.key('SN', ['HUB', 'MON'])]: {
+      [n.key('SN', ['HUB', 'MON'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'mon']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'mon']),
         cidr_block: subnets.mon,
@@ -233,7 +233,7 @@
       },
 
       // Fixed DNS subnet bug: was 'SN-FRA-LZ-HUB-DNS' (missing -KEY), now uses n.key()
-      [n.key('SN', ['HUB', 'DNS'])]: {
+      [n.key('SN', ['HUB', 'DNS'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'dns']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'dns']),
         cidr_block: subnets.dns,
@@ -248,18 +248,18 @@
 
   // --- Gateways ---
 
-  _internet_gateway(n, segments, route_table_key=null):: {
-    [n.key('IGW', segments)]: { display_name: n.display('igw', segments) }
+  _internet_gateway(n, segments, route_table_key=null, tag_fields={}):: {
+    [n.key('IGW', segments)]: tag_fields + { display_name: n.display('igw', segments) }
       + (if route_table_key != null then { route_table_key: route_table_key } else {}),
   },
 
-  _nat_gateway(n, segments, route_table_key=null):: {
-    [n.key('NGW', segments)]: { display_name: n.display('ngw', segments) }
+  _nat_gateway(n, segments, route_table_key=null, tag_fields={}):: {
+    [n.key('NGW', segments)]: tag_fields + { display_name: n.display('ngw', segments) }
       + (if route_table_key != null then { route_table_key: route_table_key } else {}),
   },
 
-  _service_gateway(n, segments):: {
-    [n.key('SGW', segments)]: { display_name: n.display('sgw', segments), services: 'all-services' },
+  _service_gateway(n, segments, tag_fields={}):: {
+    [n.key('SGW', segments)]: tag_fields + { display_name: n.display('sgw', segments), services: 'all-services' },
   },
 
   // --- Route rules ---
@@ -342,15 +342,15 @@
     post_route_entity_desc: spec.post_route_entity_desc,
   } + (if std.objectHas(spec, 'backends') then { backends: spec.backends } else {}),
 
-  _route_table_from_descriptor(n, d):: {
-    [n.key('RT', d.key_segments)]: {
+  _route_table_from_descriptor(n, d, tag_fields={}):: {
+    [n.key('RT', d.key_segments)]: tag_fields + {
       display_name: n.display('rt', d.display_segments),
       route_rules: d.route_rules,
     },
   },
 
-  _route_tables_from_descriptors(n, descriptors):: std.foldl(
-    function(acc, d) acc + $._route_table_from_descriptor(n, d),
+  _route_tables_from_descriptors(n, descriptors, tag_fields={}):: std.foldl(
+    function(acc, d) acc + $._route_table_from_descriptor(n, d, tag_fields=tag_fields),
     descriptors,
     {}
   ),
@@ -358,12 +358,12 @@
   // --- DRG ---
 
   // DRG structure for firewall hubs (A, B, C). Hub E has a different DRG (spoke distribution).
-  _firewall_hub_drg(n):: {
-    [n.key('DRG', ['HUB'])]: {
+  _firewall_hub_drg(n, tag_fields={}):: {
+    [n.key('DRG', ['HUB'])]: tag_fields + {
       display_name: n.display('drg', ['hub']),
 
       drg_attachments: {
-        [n.key('DRGATT', ['HUB', 'VCN'])]: {
+        [n.key('DRGATT', ['HUB', 'VCN'])]: tag_fields + {
           display_name: n.display('drgatt', ['hub']),
           drg_route_table_key: n.key('DRGRT', ['HUB']),
 
@@ -376,7 +376,7 @@
       },
 
       drg_route_distributions: {
-        [n.key('DRGRD', ['HUB'])]: {
+        [n.key('DRGRD', ['HUB'])]: tag_fields + {
           display_name: n.display('drgrd', ['hub']),
           distribution_type: 'IMPORT',
           statements: {},
@@ -384,14 +384,14 @@
       },
 
       drg_route_tables: {
-        [n.key('DRGRT', ['HUB'])]: {
+        [n.key('DRGRT', ['HUB'])]: tag_fields + {
           display_name: n.display('drgrt', ['hub']),
           import_drg_route_distribution_key: n.key('DRGRD', ['HUB']),
           is_ecmp_enabled: false,
           route_rules: {},
         },
 
-        [n.key('DRGRT', ['SPOKES'])]: {
+        [n.key('DRGRT', ['SPOKES'])]: tag_fields + {
           display_name: n.display('drgrt', ['spokes']),
           is_ecmp_enabled: false,
 
@@ -416,9 +416,10 @@
     hub_vcn_cidr,
     echo_cidr=null,
     echo_source_label=null,
-    egress_cidr=null
+    egress_cidr=null,
+    tag_fields={}
   ):: {
-    [n.key('SL', segments)]: {
+    [n.key('SL', segments)]: tag_fields + {
       display_name: n.display('sl', segments),
       egress_rules: if egress_cidr == null then [] else $._icmp_egress_rule(egress_cidr),
       ingress_rules: $._icmp_ingress_rules(

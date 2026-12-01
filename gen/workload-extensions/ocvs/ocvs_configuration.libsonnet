@@ -1,3 +1,5 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
+
 function(ctx) {
   local n = ctx.n,
   local c = ctx.cluster,
@@ -8,11 +10,16 @@ function(ctx) {
     for fn in ctx.vlan_functions
   },
 
-  ocvs_configuration: {
+  ocvs_configuration: cost_tags.field(
+    ctx.params.config,
+    'ocvs',
+    environment=ctx.scope.scope_name,
+    field='default_defined_tags'
+  ) + {
     default_compartment_id: ctx.cmp_key,
     default_ssh_authorized_keys: ctx.params.config_params.ssh_authorized_keys,
     ocvs_clusters: {
-      [ctx.cluster_key]: {
+      [ctx.cluster_key]: cost_tags.field(ctx.params.config, 'ocvs', environment=ctx.scope.scope_name) + {
         service_label:
           if std.objectHas(c, 'service_label') && c.service_label != null then c.service_label
           else n.display('ocvs', ctx.display_segments),

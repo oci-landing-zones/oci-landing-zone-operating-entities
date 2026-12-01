@@ -1,3 +1,4 @@
+local cost_tags = import '../../../lib/cost_tags.libsonnet';
 local extensions = import '../../../extensions.libsonnet';
 local lz = import '../../../landing_zone.libsonnet';
 local publication_network = import '../../../lib/publication_network.libsonnet';
@@ -124,6 +125,7 @@ local products = import '../../exadb/products.libsonnet';
     local platform_db_key(scope) =
       exadb_project_db.platform_db_key(product, n, scope);
     local platform_compartments = exadb_project_db.flat_platform_compartments({
+      config: ctx.config,
       product: product,
       naming: n,
       descriptions: descriptions,
@@ -131,6 +133,7 @@ local products = import '../../exadb/products.libsonnet';
       tag_key: tag_key,
     });
     local project_db_flat_compartments = exadb_project_db.flat_project_compartments({
+      config: ctx.config,
       product: product,
       naming: n,
       descriptions: descriptions,
@@ -149,19 +152,20 @@ local products = import '../../exadb/products.libsonnet';
       for entry in db_entries
       if entry.scope.scope_type == 'shared'
     ];
-    local default_alarm_compartment =
-      if std.length(shared_db_entries) > 0 then platform_db_key(shared_db_entries[0].scope)
-      else if std.length(db_entries) > 0 then platform_db_key(db_entries[0].scope)
-      else platform_db_key(exacs_entries[0].scope);
+    local alarm_scope =
+      if std.length(shared_db_entries) > 0 then shared_db_entries[0].scope
+      else if std.length(db_entries) > 0 then db_entries[0].scope
+      else exacs_entries[0].scope;
+    local defaults(environment='shared') = cost_tags.field(ctx.config, 'observability', environment, field='default_defined_tags');
     local security_compartment = n.key_global('CMP', ['SECURITY']);
     local extension_observability = extension_state.observability_cis1 {
-      alarms_configuration+: {
-        default_compartment_id: default_alarm_compartment,
+      alarms_configuration+: defaults(alarm_scope.scope_name) + {
+        default_compartment_id: platform_db_key(alarm_scope),
       },
-      events_configuration+: {
+      events_configuration+: defaults() + {
         default_compartment_id: security_compartment,
       },
-      notifications_configuration+: {
+      notifications_configuration+: defaults() + {
         default_compartment_id: security_compartment,
       },
     };
@@ -176,12 +180,12 @@ local products = import '../../exadb/products.libsonnet';
         local log_group_key =
           n.key_global('LGRP', segments + ['VCN', 'FLOW']);
         acc + {
-          [n.key_global('LOG', segments + ['SUBNET', 'FLOW'])]: {
+          [n.key_global('LOG', segments + ['SUBNET', 'FLOW'])]: cost_tags.field(ctx.config, 'observability', scope.scope_name) + {
             log_group_id: log_group_key,
             target_compartment_ids: [scope.network_compartment_key],
             target_resource_type: 'subnet',
           },
-          [n.key_global('LOG', segments + ['VCN', 'FLOW'])]: {
+          [n.key_global('LOG', segments + ['VCN', 'FLOW'])]: cost_tags.field(ctx.config, 'observability', scope.scope_name) + {
             log_group_id: log_group_key,
             target_compartment_ids: [scope.network_compartment_key],
             target_resource_type: 'vcn',
@@ -195,7 +199,7 @@ local products = import '../../exadb/products.libsonnet';
         local scope = spec.entry.scope;
         local segments = scope.key_segments + ['PLATFORM', scope.platform_name];
         acc + {
-          [n.key_global('LGRP', segments + ['VCN', 'FLOW'])]: {
+          [n.key_global('LGRP', segments + ['VCN', 'FLOW'])]: cost_tags.field(ctx.config, 'observability', scope.scope_name) + {
             name: n.display_global('lgrp', scope.name_segments + [scope.platform_name, 'vcn', 'flow']),
             compartment_id: security_compartment_for(scope),
           },
@@ -205,7 +209,7 @@ local products = import '../../exadb/products.libsonnet';
     );
     local flow_logging_overlay =
       if std.length(networked_specs) > 0 then {
-        logging_configuration+: {
+        logging_configuration+: defaults() + {
           default_compartment_id: security_compartment,
           flow_logs+: flow_logs,
           log_groups+: log_groups,
