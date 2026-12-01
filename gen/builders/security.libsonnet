@@ -5,9 +5,12 @@
 // Published One-OE entrypoints project only Recipe 01 and its landing-zone target.
 //
 // function(config, n, realm_constants, topo) → { cis1_pre, cis1, cis2_pre, cis2 }
+local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(config, n, realm_constants, topo)
   local security_target_env_names = topo.security_target_env_names();
+  local tags(environment='shared') = cost_tags.field(config, 'security', environment);
+  local default_tags = cost_tags.field(config, 'security', field='default_defined_tags');
   local szp = realm_constants.security_zone_policy_ocids;
   local cis_label(cis_level) = 'L%s' % cis_level;
   local cis_recipe_key(cis_level) = n.key_global('SZ-RCP', ['01', 'CIS', cis_label(cis_level)]);
@@ -19,7 +22,7 @@ function(config, n, realm_constants, topo)
       description: 'Recipe 01 CIS Level %s' % cis_level,
       compartment_id: n.key_global('CMP', ['SECURITY']),
       cis_level: '%s' % cis_level,
-    },
+    } + tags(),
 
     [shared_network_recipe_key]: {
       name: n.display_global('sz-rcp', ['02', 'shared', 'network']),
@@ -27,7 +30,7 @@ function(config, n, realm_constants, topo)
       compartment_id: n.key_global('CMP', ['SECURITY']),
       cis_level: '%s' % cis_level,
       security_policies_ocids: szp.shared_network,
-    },
+    } + tags(),
   } + {
     [environment_recipe_key(env_name)]: {
       name: n.display_global('sz-rcp', ['03', env_name, 'environment']),
@@ -35,7 +38,7 @@ function(config, n, realm_constants, topo)
       compartment_id: n.key_global('CMP', ['SECURITY']),
       cis_level: '%s' % cis_level,
       security_policies_ocids: szp.environment,
-    }
+    } + tags(env_name)
     for env_name in security_target_env_names
   };
 
@@ -53,9 +56,9 @@ function(config, n, realm_constants, topo)
           resource_id: 'TENANCY-ROOT',
           resource_type: 'COMPARTMENT',
           use_cloned_recipes: true,
-        },
+        } + tags(),
       },
-    },
+    } + default_tags,
 
     scanning_configuration: {
       default_compartment_id: n.key_global('CMP', ['SECURITY']),
@@ -82,7 +85,7 @@ function(config, n, realm_constants, topo)
             type: 'WEEKLY',
             day_of_week: 'SUNDAY',
           },
-        },
+        } + tags(),
       },
 
       host_targets: {
@@ -90,15 +93,15 @@ function(config, n, realm_constants, topo)
           name: n.display('vss-tgth', []),
           host_recipe_id: n.key('VSS-RCPH', []),
           target_compartment_id: 'CMP-LANDINGZONE-KEY',
-        },
+        } + tags(),
       },
-    },
+    } + default_tags,
 
     security_zones_configuration: {
       reporting_region: config.region,
       tenancy_ocid: 'TENANCY-ROOT',
       recipes: recipe_set(cis_level),
-    },
+    } + default_tags,
   } + (if config.bastion != null then {
     bastions_configuration: {
       bastions: {
@@ -112,7 +115,7 @@ function(config, n, realm_constants, topo)
           name: n.bastion_name(['HUB']),
         },
       },
-    },
+    } + default_tags,
   } else {});
 
   // --- CIS1 pre: base + CIS L1 zone only ---
@@ -123,7 +126,7 @@ function(config, n, realm_constants, topo)
           name: n.display_global('sz-tgt', ['cis', 'l1']),
           compartment_id: 'CMP-LANDINGZONE-KEY',
           recipe_key: cis_recipe_key(1),
-        },
+        } + tags(),
       },
     },
   };
@@ -136,13 +139,13 @@ function(config, n, realm_constants, topo)
       name: n.display_global('sz-tgt', ['shared', 'network']),
       compartment_id: n.key_global('CMP', ['NETWORK']),
       recipe_key: shared_network_recipe_key,
-    },
+    } + tags(),
   } + {
     [n.key_global('SZ-TGT', [env_name, 'ENVIRONMENT'])]: {
       name: n.display_global('sz-tgt', [env_name, 'environment']),
       compartment_id: n.key_global('CMP', [env_name]),
       recipe_key: environment_recipe_key(env_name),
-    }
+    } + tags(env_name)
     for env_name in security_target_env_names
   };
 
@@ -161,7 +164,7 @@ function(config, n, realm_constants, topo)
           name: n.display_global('sz-tgt', ['cis', 'l2']),
           compartment_id: 'CMP-LANDINGZONE-KEY',
           recipe_key: cis_recipe_key(2),
-        },
+        } + tags(),
       },
     },
 
@@ -171,7 +174,7 @@ function(config, n, realm_constants, topo)
       vaults: {
         [n.key_global('VLT', ['SHARED', 'SECURITY'])]: {
           name: n.display_global('vlt', ['shared', 'security']),
-        },
+        } + tags(),
       },
 
       keys: {
@@ -182,9 +185,9 @@ function(config, n, realm_constants, topo)
           service_grantees: [realm_constants.service_identifiers.objectstorage(config.region)],
           group_grantees: [n.display_global('grp', ['security', 'admin'])],
           versions: ['1', '2'],
-        },
+        } + tags(),
       },
-    },
+    } + default_tags,
   };
 
   // --- CIS2: cis2_pre + env-specific targets ---

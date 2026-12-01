@@ -12,3 +12,6 @@ private_subnet_id = ""
 
 #To create dynamic group and policy or not. Default is false
 create_policy = false
+
+# Enable after creating the cost governance namespace. Leave commented when using generated tag inputs.
+# enable_cost_governance_tags = true

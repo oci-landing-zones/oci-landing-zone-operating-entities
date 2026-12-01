@@ -8,6 +8,7 @@
 // hub_ctx.hub_config: { kind: 'hub_c', network: { vcn: '...', subnets: { untrust, trust, lb, mgmt, mon, dns } } }
 // hub_ctx.lb_backends: { backend1_ip: '10.0.64.10', backend2_ip: '10.0.64.20' } — example LB backend IPs
 // hub_ctx.lb_env_name: first ordered workload spoke name used for example LB naming
+local cost_tags = import '../lib/cost_tags.libsonnet';
 local common = import 'hub_common.libsonnet';
 local lb = import 'hub_lb.libsonnet';
 
@@ -29,8 +30,8 @@ local nlb_backends(n, zone, ip1=null, ip2=null) =
   if ip1 == null && ip2 == null then {}
   else nlb_backend(n, zone, '01', ip1) + nlb_backend(n, zone, '02', ip2);
 
-local nlb(n, zone, backends={}) = {
-  [n.key('NLB', ['HUB', std.asciiUpper(zone)])]: {
+local nlb(n, zone, backends={}, tag_fields={}) = {
+  [n.key('NLB', ['HUB', std.asciiUpper(zone)])]: tag_fields + {
     display_name: n.display('nlb', ['hub', zone]),
     enable_symmetric_hashing: true,
     is_preserve_source_destination: true,
@@ -60,6 +61,9 @@ local nlb(n, zone, backends={}) = {
 
 function(hub_ctx)
   local n = hub_ctx.naming;
+  local tag_fields =
+    if std.objectHas(hub_ctx, 'config') then cost_tags.field(hub_ctx.config, 'network')
+    else {};
   local hub_config = hub_ctx.hub_config;
   local create_l7_load_balancer =
     if std.objectHas(hub_ctx, 'create_l7_load_balancer') then hub_ctx.create_l7_load_balancer
@@ -103,11 +107,11 @@ function(hub_ctx)
       display_segments: ['hub', 'untrust'],
       route_rules: common._internet_route_via_igw(n),
     },
-  ]);
+  ], tag_fields=tag_fields);
 
   common._hub_output(n, {
-    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, {
-                [n.key('SN', ['HUB', 'UNTRUST'])]: {
+    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, extra_subnets={
+                [n.key('SN', ['HUB', 'UNTRUST'])]: tag_fields + {
                   display_name: n.display('sn', ['hub', 'untrust']),
                   dns_label: n.dns_label(['sn', n.region, 'hub', 'untrust']),
                   cidr_block: subnets.untrust,
@@ -118,7 +122,7 @@ function(hub_ctx)
                   security_list_keys: [n.key('SL', ['HUB', 'UNTRUST'])],
                 },
 
-                [n.key('SN', ['HUB', 'TRUST'])]: {
+                [n.key('SN', ['HUB', 'TRUST'])]: tag_fields + {
                   display_name: n.display('sn', ['hub', 'trust']),
                   dns_label: n.dns_label(['sn', n.region, 'hub', 'trust']),
                   cidr_block: subnets.trust,
@@ -128,20 +132,21 @@ function(hub_ctx)
                   route_table_key: n.key('RT', ['HUB', 'TRUST']),
                   security_list_keys: [n.key('SL', ['HUB', 'TRUST'])],
                 },
-              }) + {
+              }, tag_fields=tag_fields) + {
 
                 route_tables: hub_route_tables,
 
-                default_security_list: common._empty_default_security_list,
+                default_security_list: common._empty_default_security_list + tag_fields,
 
-                security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, egress_cidr=vcn_cidr)
+                security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, egress_cidr=vcn_cidr, tag_fields=tag_fields)
                   + common._icmp_sl(
                     n,
                     ['HUB', 'TRUST'],
                     vcn_cidr,
                     echo_cidr='0.0.0.0/0',
                     echo_source_label='0.0.0.0/0',
-                    egress_cidr='0.0.0.0/0'
+                    egress_cidr='0.0.0.0/0',
+                    tag_fields=tag_fields
                   )
                   + common._icmp_sl(
                     n,
@@ -149,12 +154,13 @@ function(hub_ctx)
                     vcn_cidr,
                     echo_cidr='0.0.0.0/0',
                     echo_source_label='0.0.0.0/0',
-                    egress_cidr='0.0.0.0/0'
+                    egress_cidr='0.0.0.0/0',
+                    tag_fields=tag_fields
                   )
-                  + common._mgmt_security_list(n, vcn_cidr, bastion_ip),
+                  + common._mgmt_security_list(n, vcn_cidr, bastion_ip, tag_fields=tag_fields),
 
-                network_security_groups: lb._lb_nsg(n, stateless=true) {
-                  [n.key('NSG', ['HUB', 'TRUST', 'FW'])]: {
+                network_security_groups: lb._lb_nsg(n, stateless=true, tag_fields=tag_fields) {
+                  [n.key('NSG', ['HUB', 'TRUST', 'FW'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'trust', 'fw']),
                     egress_rules: common._nsg_egress_tcp_stateless {
                       anywhere+: {
@@ -170,7 +176,7 @@ function(hub_ctx)
                     },
                   },
 
-                  [n.key('NSG', ['HUB', 'TRUST', 'NLB'])]: {
+                  [n.key('NSG', ['HUB', 'TRUST', 'NLB'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'trust', 'nlb']),
                     ingress_rules: {
                       from_hub: common._tcp_ingress_rule(
@@ -186,7 +192,7 @@ function(hub_ctx)
                     },
                   },
 
-                  [n.key('NSG', ['HUB', 'UNTRUST', 'FW'])]: {
+                  [n.key('NSG', ['HUB', 'UNTRUST', 'FW'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'untrust', 'fw']),
                     egress_rules: common._nsg_egress_tcp_stateless,
                     ingress_rules: {
@@ -220,7 +226,7 @@ function(hub_ctx)
                     },
                   },
 
-                  [n.key('NSG', ['HUB', 'UNTRUST', 'NLB'])]: {
+                  [n.key('NSG', ['HUB', 'UNTRUST', 'NLB'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'untrust', 'nlb']),
                     egress_rules: common._nsg_egress_tcp_stateless,
                     ingress_rules: {
@@ -246,22 +252,22 @@ function(hub_ctx)
                 },
 
                 vcn_specific_gateways: {
-                  internet_gateways: common._internet_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'IGW'])),
-                  service_gateways: common._service_gateway(n, ['HUB']),
+                  internet_gateways: common._internet_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'IGW']), tag_fields=tag_fields),
+                  service_gateways: common._service_gateway(n, ['HUB'], tag_fields=tag_fields),
                 },
               },
 
     non_vcn_specific_gateways: {
-              dynamic_routing_gateways: common._firewall_hub_drg(n),
+              dynamic_routing_gateways: common._firewall_hub_drg(n, tag_fields=tag_fields),
             } + (if create_l7_load_balancer then {
-              l7_load_balancers: lb._l7_load_balancer(n, lb_backends, lb_env_name),
+              l7_load_balancers: lb._l7_load_balancer(n, lb_backends, env_name=lb_env_name, tag_fields=tag_fields),
             } else {}),
 
     extra_pre: {
       nlb_configuration: {
         default_compartment_id: 'CMP-LZ-NETWORK-KEY',
 
-        nlbs: nlb(n, 'trust') + nlb(n, 'untrust'),
+        nlbs: nlb(n, 'trust', tag_fields=tag_fields) + nlb(n, 'untrust', tag_fields=tag_fields),
       },
     },
 
@@ -344,7 +350,7 @@ function(hub_ctx)
     // NLB backend builder for third-party firewall integration
     backends: {
       nlb_backends:: nlb_backends,
-      nlb:: nlb,
+      nlb(n, zone, backends={}):: nlb(n, zone, backends=backends, tag_fields=tag_fields),
       placeholder_targets:: {
         trust: [
           'NETWORK FIREWALL-1 PRIVATE IP OCID IN TRUST SUBNET, e.g. ocid1.privateip.oc1.eu-frankfurt-1.abtheljrr...',
@@ -359,8 +365,8 @@ function(hub_ctx)
       build(targets):: {
         nlb_configuration+: {
           nlbs:
-            nlb(n, 'trust', nlb_backends(n, 'trust', targets.trust[0], targets.trust[1]))
-            + nlb(n, 'untrust', nlb_backends(n, 'untrust', targets.untrust[0], targets.untrust[1])),
+            nlb(n, 'trust', backends=nlb_backends(n, 'trust', targets.trust[0], targets.trust[1]), tag_fields=tag_fields)
+            + nlb(n, 'untrust', backends=nlb_backends(n, 'untrust', targets.untrust[0], targets.untrust[1]), tag_fields=tag_fields),
         },
       },
 

@@ -1,6 +1,6 @@
 // OKE network output builder.
 
-function(ctx, overlay_output=false) {
+function(ctx, overlay_output=false, tag_fields={}) {
   local n = ctx.n,
   local resources = import './oke_network_resources.libsonnet',
 
@@ -10,12 +10,12 @@ function(ctx, overlay_output=false) {
         category_compartment_id: ctx.scope.network_compartment_key,
 
         vcns: {
-          [ctx.vcn_key]: {
+          [ctx.vcn_key]: tag_fields + {
             display_name: n.display('vcn', ctx.display_segments),
             cidr_blocks: [ctx.params.network.vcn],
             dns_label: n.dns_label(['vcn', n.region, 'lz', ctx.dns, ctx.dns + ctx.plat]),
             block_nat_traffic: false,
-            default_security_list: {
+            default_security_list: tag_fields + {
               egress_rules: [],
               ingress_rules: [],
             },
@@ -24,11 +24,11 @@ function(ctx, overlay_output=false) {
             is_ipv6enabled: false,
             is_oracle_gua_allocation_enabled: false,
 
-            subnets: resources.subnets(ctx),
-            route_tables: resources.route_tables(ctx, overlay_output),
-            security_lists: resources.security_lists(ctx),
-            network_security_groups: resources.network_security_groups(ctx),
-            vcn_specific_gateways: resources.vcn_specific_gateways(ctx, overlay_output),
+            subnets: resources.subnets(ctx, tag_fields=tag_fields),
+            route_tables: resources.route_tables(ctx, overlay_output=overlay_output, tag_fields=tag_fields),
+            security_lists: resources.security_lists(ctx, tag_fields=tag_fields),
+            network_security_groups: resources.network_security_groups(ctx, tag_fields=tag_fields),
+            vcn_specific_gateways: resources.vcn_specific_gateways(ctx, overlay_output=overlay_output, tag_fields=tag_fields),
           },
         },
       },
@@ -40,7 +40,7 @@ function(ctx, overlay_output=false) {
       '0-shared'+: {
         vcns+: {
           [ctx.hub_vcn_key]+: {
-            network_security_groups+: resources.public_lb_frontend_nsg(ctx),
+            network_security_groups+: resources.public_lb_frontend_nsg(ctx, tag_fields=tag_fields),
           },
         },
       },

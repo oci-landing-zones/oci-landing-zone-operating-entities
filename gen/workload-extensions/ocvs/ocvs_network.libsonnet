@@ -1,7 +1,9 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
 local common = import '../../hub/hub_common.libsonnet';
 
 function(ctx) {
   local n = ctx.n,
+  local tag_fields = cost_tags.field(ctx.params.config, 'network', environment=ctx.scope.scope_name),
   local routing = ctx.routing,
   local has_hub = routing != null && std.objectHas(routing, 'hub') && routing.hub != null,
   local drg_key = n.key('DRG', ['HUB']),
@@ -41,7 +43,7 @@ function(ctx) {
         [ctx.category_key]: {
           category_compartment_id: ctx.network_cmp_key,
           vcns: {
-            [ctx.vcn_key]: {
+            [ctx.vcn_key]: tag_fields + {
               display_name: n.display('vcn', ctx.display_segments),
               cidr_blocks: [ctx.params.network.vcn],
               dns_label: n.dns_label(['vcn', n.region, 'lz', ctx.dns, ctx.plat]),
@@ -50,9 +52,9 @@ function(ctx) {
               is_create_igw: false,
               is_ipv6enabled: false,
               is_oracle_gua_allocation_enabled: false,
-              default_security_list: { egress_rules: [], ingress_rules: [] },
+              default_security_list: tag_fields + { egress_rules: [], ingress_rules: [] },
               subnets: {
-                [ctx.provisioning_subnet_key]: {
+                [ctx.provisioning_subnet_key]: tag_fields + {
                   display_name: n.display('sn', ctx.display_segments + ['provisioning']),
                   dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, 'prov']),
                   cidr_block: ctx.params.network.subnets.provisioning,
@@ -64,14 +66,14 @@ function(ctx) {
                 },
               },
               route_tables: {
-                [rt_key(fn)]: {
+                [rt_key(fn)]: tag_fields + {
                   display_name: n.display('rt', ctx.display_segments + [function_suffix(fn)]),
                   route_rules: route_rules,
                 }
                 for fn in ctx.vlan_functions
               },
               security_lists: {
-                [ctx.provisioning_security_list_key]: {
+                [ctx.provisioning_security_list_key]: tag_fields + {
                   display_name: n.display('sl', ctx.display_segments + ['provisioning']),
                   egress_rules: [
                     {
@@ -96,7 +98,7 @@ function(ctx) {
                 },
               },
               network_security_groups: {
-                [nsg_key(fn)]: {
+                [nsg_key(fn)]: tag_fields + {
                   display_name: n.display('nsg', ctx.display_segments + [function_suffix(fn)]),
                   egress_rules: {
                     all: {
@@ -121,7 +123,7 @@ function(ctx) {
               },
               vcn_specific_gateways: {
                 service_gateways: {
-                  [ctx.sgw_key]: {
+                  [ctx.sgw_key]: tag_fields + {
                     display_name: n.display('sgw', ctx.display_segments),
                     services: 'all-services',
                   },

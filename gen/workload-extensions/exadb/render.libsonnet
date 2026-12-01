@@ -47,6 +47,7 @@ local notification_emails = import '../../lib/notification_emails.libsonnet';
     local platform_db_key = exadb_project_db.platform_db_key(product, n, scope);
     local platform_db_name = exadb_project_db.platform_db_name(product, scope);
     local iam = exadb_iam.render({
+      config: std.get(params, 'config', {}),
       product: product,
       naming: n,
       descriptions: descriptions,
@@ -63,6 +64,7 @@ local notification_emails = import '../../lib/notification_emails.libsonnet';
       shared_components: shared_components,
     });
     local observability = exadb_observability.render({
+      config: std.get(params, 'config', {}),
       product: product,
       naming: n,
       descriptions: descriptions,
@@ -80,6 +82,7 @@ local notification_emails = import '../../lib/notification_emails.libsonnet';
         compartments_configuration+: {
           compartments+:
             exadb_project_db.platform_compartment_overlay({
+              config: std.get(params, 'config', {}),
               product: product,
               naming: n,
               descriptions: descriptions,
@@ -88,6 +91,7 @@ local notification_emails = import '../../lib/notification_emails.libsonnet';
               components: components,
             })
             + exadb_project_db.project_compartment_overlay({
+              config: std.get(params, 'config', {}),
               product: product,
               naming: n,
               descriptions: descriptions,

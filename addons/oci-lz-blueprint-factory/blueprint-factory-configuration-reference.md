@@ -138,6 +138,7 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `cis_level` | number or string | No | `2` | CIS level to emit: `1` or `2`. |
 | `stack_scope` | `complete` or `regional` | No | `complete` | Declares which resource domains this source config owns. |
 | `security_targets` | array of strings | No | All environments | Environment names that receive Security Zone targeting. |
+| `cost_governance` | object | No | Omitted | Configures cost-tag definitions, Tag Defaults, budgets and optional resource labels. |
 | `notification_emails` | object of email arrays | No | Published example address | One-OE Cloud Guard, IAM, Network, and Security topic recipients. |
 
 *`region` and `region_short_name` must be supplied together or omitted together. Explicit `null` values are treated as omitted.
@@ -154,6 +155,40 @@ notification_emails: {
   network: ['network-ops@example.com'],
 },
 ```
+
+### Cost tags and inherited budgets
+
+Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions, their compartment Tag Defaults and monthly budgets. Omitting the object preserves the existing role-tag configuration. The published One-OE blueprint enables resource labels explicitly.
+
+```jsonnet
+cost_governance: {
+  enable_tags: true,
+  tag_resource_labels: true,
+  owner_email: 'owner@example.com',
+  cost_center_assignments: { CC12345: {} },
+  cost_center_business_units: { CC12345: 'IT' },
+  budget_recipients: 'finops@example.com',
+  budgets: {
+    'BUDGET-LANDINGZONE-KEY': {
+      amount: 12000,
+      alert_rule: { threshold_value: 90 },
+    },
+  },
+},
+```
+
+| Setting | Behavior |
+|---|---|
+| `enable_tags` | Defaults to `true` inside the object. Set to `false` for compartment budgets only. IAM role tags continue to control access. |
+| `tag_resource_labels` | Defaults to `false`. Set to `true` to assign cost tags to supported foundation and workload resources using their topology. |
+| `require_tag_values` | Defaults to `false`, so OCI supplies the Tag Defaults to new taggable resources. Set to `true` to require values at creation. |
+| `owner_email`, `cost_center_assignments`, `cost_center_business_units` | Supply the owner, a rule per cost center and the business unit for each center. A rule can restrict `platform`, `environment` and `project` to arrays of names. An empty rule matches all scopes. Each resource may match at most one center. |
+| `tag_value_lists` | Maps a tag name such as `tag-lz-business-unit` to its allowed values. The generator includes values needed for defaults and active budget targets. |
+| `budgets`, `exclude_budgets` | Override inherited budgets by key or omit listed keys. Each override can set `name`, `amount`, `alert_rule.threshold_value` and `alert_rule.recipients`. |
+| `budget_recipients` | Applies one comma-separated address string to all active budget alerts. Configure operational notifications separately with `notification_emails`. |
+| `additional_budgets` | Add a `BUDGET-CUSTOM-<ID>-KEY` entry with `name`, `amount`, `tag_name` and `tag_value`. For example, target `tag-lz-environment` with the value `qa`. OCI allows one active budget per tag target. To replace an inherited budget, list its key in `exclude_budgets`. |
+
+Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the inherited targets and the [FinOps add-on instructions](../oci-finops/finops-setup/README.md) show how to generate its inputs.
 
 ## 2. Hub
 

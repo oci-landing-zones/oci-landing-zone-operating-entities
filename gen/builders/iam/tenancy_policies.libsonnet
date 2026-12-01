@@ -25,6 +25,7 @@ function(ctx)
   local vol_deny = ctx.vol_deny;
   local obj_deny = ctx.obj_deny;
   local fs_deny = ctx.fs_deny;
+  local tags = ctx.tags();
   local bastion_users = [grp_network] + std.flattenArrays([
     [ctx.proj_grp_name(entry, project) for project in ctx.topo.project_names(entry)]
     for entry in ctx.env_entries
@@ -86,7 +87,7 @@ function(ctx)
           tenancy_allow(grp_auditors, 'read', 'serviceconnectors'),
           tenancy_allow_where(grp_auditors, 'use', 'ons-family', "where any {request.operation!=/Create*/, request.operation!=/Update*/, request.operation!=/Delete*/, request.operation!=/Change*/}"),
         ],
-      },
+      } + tags,
 
       [n.key_tenancy('PCY', ['COST', 'ADMIN'])]: {
         name: n.display_tenancy('PCY', ['COST', 'ADMIN']),
@@ -96,7 +97,7 @@ function(ctx)
           tenancy_allow(grp_cost, 'manage', 'usage-report'),
           tenancy_allow(grp_cost, 'manage', 'usage-budgets'),
         ],
-      },
+      } + tags,
 
       [n.key_tenancy('PCY', ['GENERIC', 'ADMIN'])]: {
         name: n.display_tenancy('PCY', ['GENERIC', 'ADMIN']),
@@ -110,7 +111,7 @@ function(ctx)
           '%s to read objectstorage-namespaces in tenancy' % generic_admin_stmt,
           "allow any-user to inspect tag-namespaces in tenancy where target.tag-namespace.name='tagns-lz-role'",
         ],
-      },
+      } + tags,
 
       [n.key_tenancy('PCY', ['IAM', 'ADMIN'])]: {
         name: n.display_tenancy('PCY', ['IAM', 'ADMIN']),
@@ -131,7 +132,7 @@ function(ctx)
           tenancy_allow(grp_iam, 'manage', 'orm-jobs'),
           tenancy_allow(grp_iam, 'manage', 'orm-config-source-providers'),
         ],
-      },
+      } + tags,
 
       [n.key_global('PCY', ['NETWORK', 'ADMIN'])]: {
         name: n.display_global('PCY', ['NETWORK', 'ADMIN']),
@@ -171,9 +172,9 @@ function(ctx)
           tbac_allow(grp_network, 'read', 'logging-family', cmp_lz, tag_security),
           'allow group %s to manage network-security-groups in compartment %s' % [domain_grp(grp_network), cmp_lz],
         ],
-      },
+      } + tags,
     } + project_policies(ctx) + remote_peering_policies(ctx)
-    + bastion_policies(ctx.bastion, n, bastion_users) + {
+    + bastion_policies(ctx.bastion, n, bastion_users, config=config) + {
       [n.key_global('PCY', ['SECURITY', 'ADMIN'])]: {
         name: n.display_global('PCY', ['SECURITY', 'ADMIN']),
         description: desc.policy.grants(
@@ -229,7 +230,7 @@ function(ctx)
             domain_grp(grp_security_lz), n.compartment_path(['security']),
           ],
         ] else []),
-      },
+      } + tags,
 
       [n.key_tenancy('PCY', ['SECURITY', 'ADMIN'])]: {
         name: n.display_tenancy('PCY', ['SECURITY', 'ADMIN']),
@@ -241,7 +242,7 @@ function(ctx)
           tenancy_allow(grp_security_tenancy, 'read', 'tenancies'),
           tenancy_allow(grp_security_tenancy, 'use', 'tag-namespaces'),
         ],
-      },
+      } + tags,
 
       [n.key_tenancy('PCY', ['SERVICES', 'ADMIN'])]: {
         name: n.display_tenancy('PCY', ['SERVICES', 'ADMIN']),
@@ -262,6 +263,6 @@ function(ctx)
           'allow service osmh to read instances in tenancy',
           'allow service %s to use keys in tenancy' % std.join(', ', key_services),
         ],
-      },
+      } + tags,
     },
   }

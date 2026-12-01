@@ -4,6 +4,7 @@
 // function(inputs) -> { categories }
 
 local common = import '../hub/hub_common.libsonnet';
+local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(inputs)
   local n = inputs.naming;
@@ -18,6 +19,8 @@ function(inputs)
 
   // Builds a complete VCN category for one environment's project network.
   local spoke_category(entry, env_config, direct_spoke_peers=[]) =
+    local tags(project='notapplicable') = cost_tags.field(inputs.config, 'network', environment=entry.env_name, project=project);
+    local environment_tags = tags();
     local key_segments = entry.key_segments;
     local name_segments = entry.name_segments;
     local dns_segments = entry.dns_segments;
@@ -34,7 +37,7 @@ function(inputs)
     local subnet_dns_suffix(suffix) = if is_qualified then suffix[0:2] else suffix;
 
     local shared_sn(subnet_name, subnet_index, cidr) = {
-      [n.key('SN', key_segments + [subnet_name])]: {
+      [n.key('SN', key_segments + [subnet_name])]: environment_tags + {
         display_name: n.display('sn', name_segments + [subnet_name]),
         cidr_block: cidr,
         // Preserve descriptive labels for the four defaults. Other shared
@@ -55,7 +58,7 @@ function(inputs)
     };
 
     local dedicated_sn(proj_name, project_index, subnet_name, subnet_index, cidr) = {
-      [n.key('SN', key_segments + [proj_name, subnet_name])]: {
+      [n.key('SN', key_segments + [proj_name, subnet_name])]: tags(project=proj_name) + {
         display_name: n.display('sn', name_segments + [proj_name, subnet_name]),
         cidr_block: cidr,
         // OCI DNS labels are limited to 15 characters. Stable sorted indexes
@@ -156,7 +159,7 @@ function(inputs)
         local db_nsg_key = n.key('NSG', key_segments + [proj_name, 'DB']);
         local proj_cmp = topo.env_project_compartment_key(entry, proj_name);
         acc {
-        [web_nsg_key]: {
+        [web_nsg_key]: tags(project=proj_name) + {
           compartment_id: proj_cmp,
           display_name: n.display('nsg', name_segments + [proj_name, 'web']),
           egress_rules: common._nsg_egress_all,
@@ -178,7 +181,7 @@ function(inputs)
             ),
           },
         },
-        [app_nsg_key]: {
+        [app_nsg_key]: tags(project=proj_name) + {
           compartment_id: proj_cmp,
           display_name: n.display('nsg', name_segments + [proj_name, 'app']),
           egress_rules: common._nsg_egress_all,
@@ -200,7 +203,7 @@ function(inputs)
             ),
           },
         },
-        [db_nsg_key]: {
+        [db_nsg_key]: tags(project=proj_name) + {
           compartment_id: proj_cmp,
           display_name: n.display('nsg', name_segments + [proj_name, 'db']),
           egress_rules: common._nsg_egress_all,
@@ -271,7 +274,7 @@ function(inputs)
     {
       category_compartment_id: topo.env_child_compartment_key(entry, 'NETWORK'),
       vcns: {
-        [vcn_key]: {
+        [vcn_key]: environment_tags + {
           display_name: n.display('vcn', name_segments + ['projects']),
           cidr_blocks: [vcn_cidr],
           dns_label: n.dns_label(['vcn', n.region, 'lz'] + dns_segments + [vcn_dns_suffix]),
@@ -280,19 +283,19 @@ function(inputs)
           is_create_igw: false,
           is_ipv6enabled: false,
           is_oracle_gua_allocation_enabled: false,
-          default_security_list: {
+          default_security_list: environment_tags + {
             egress_rules: [],
             ingress_rules: [],
           },
           network_security_groups: project_nsgs,
           route_tables: {
-            [rt_key]: {
+            [rt_key]: environment_tags + {
               display_name: n.display('rt', name_segments + ['proj', 'generic']),
               route_rules: route_rules,
             },
           },
           security_lists: {
-            [sl_key]: {
+            [sl_key]: environment_tags + {
               display_name: n.display('sl', name_segments + ['proj', 'generic']),
               egress_rules: [
                 {
@@ -316,14 +319,14 @@ function(inputs)
           subnets: shared_subnets + dedicated_subnets,
           vcn_specific_gateways: {
             service_gateways: {
-              [n.key('SGW', key_segments + ['PROJ'])]: {
+              [n.key('SGW', key_segments + ['PROJ'])]: environment_tags + {
                 display_name: n.display('sgw', name_segments + ['proj']),
                 services: 'all-services',
               },
             },
           } + if has_natgw then {
             nat_gateways: {
-              [n.key('NGW', key_segments + ['PROJ'])]: {
+              [n.key('NGW', key_segments + ['PROJ'])]: environment_tags + {
                 display_name: n.display('ngw', name_segments + ['proj']),
               },
             },

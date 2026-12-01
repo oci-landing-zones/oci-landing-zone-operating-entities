@@ -59,12 +59,14 @@ function(raw_config)
       config.remote_peering_connections
     else {};
   local remote_peering = remote_peering_builder({
+    config: config,
     naming: n,
     connections: remote_peering_connections,
     local_vcn_entries: all_vcn_entries,
     hub_has_spoke_natgw: config.hub.kind == 'hub_e',
   });
   local hybrid = hybrid_builder({
+    landing_zone_config: config,
     config: if std.objectHas(config, 'hybrid_connectivity') then config.hybrid_connectivity else hybrid_contract.normalize({}),
     naming: n, local_vcn_entries: all_vcn_entries, hub_kind: config.hub.kind, hub_cidr: config.hub.network.vcn,
   });
@@ -81,6 +83,7 @@ function(raw_config)
   );
   // Build hub with semantic VCN list for NFW policies and example LB backends.
   local hub = hub_builders[config.hub.kind]({
+    config: config,
     naming: n,
     hub_config: config.hub,
     vcn_list: [
@@ -93,6 +96,7 @@ function(raw_config)
   });
 
   local hub_integration = hub_integration_builder({
+    config: config,
     naming: n,
     hub: hub,
     all_vcn_entries: all_vcn_entries,
@@ -102,6 +106,7 @@ function(raw_config)
   local hub_integration_post = hub_integration.post;
 
   local spoke_network = network_spokes_builder({
+    config: config,
     naming: n,
     topology: topo,
     hub_network: config.hub.network,
@@ -117,6 +122,7 @@ function(raw_config)
       network_only_platforms[i].scope.platform_name,
     ]]:
       platforms.build_network_category({
+        config: config,
         platform_entry: network_only_platforms[i],
         naming: n,
         hub_vcn_cidr: hub_vcn_cidr,
@@ -127,6 +133,7 @@ function(raw_config)
   } else {};
 
   local extension_state = extensions.resolve({
+    config: config,
     bastion: config.bastion,
     extension_registry: extension_registry,
     extension_entries: extension_entries,

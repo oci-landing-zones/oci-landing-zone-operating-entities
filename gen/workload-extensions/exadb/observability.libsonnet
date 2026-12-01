@@ -1,7 +1,9 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
 local exadb_events = import './events.libsonnet';
 
 {
   render(inputs)::
+    local tags(environment, project='notapplicable') = cost_tags.field(inputs.config, 'observability', environment, project);
     local product = inputs.product;
     local n = inputs.naming;
     local descriptions = inputs.descriptions;
@@ -45,7 +47,7 @@ local exadb_events = import './events.libsonnet';
         project_environment_names + [model.scope_key]
       else project_environment_names;
     local project_topics = {
-      [env_topic_key(env_name)]: {
+      [env_topic_key(env_name)]: tags(env_scope(env_name).scope_name) + {
         name: n.display_global('nott', env_scope(env_name).name_segments + [product.code, 'projects']),
         description: descriptions.project_topic(env_scope(env_name)),
         compartment_id: n.key_global('CMP', env_scope(env_name).key_segments + ['SECURITY']),
@@ -57,7 +59,7 @@ local exadb_events = import './events.libsonnet';
     local topics =
       (if scope.scope_type == 'shared' then
         (if components.database then {
-        [db_topic_key]: {
+        [db_topic_key]: tags(scope.scope_name) + {
           name: n.display_global('nott', [product.code, 'db', 'workloads']),
           description: descriptions.shared_db_topic,
           compartment_id: n.key_global('CMP', ['SECURITY']),
@@ -65,7 +67,7 @@ local exadb_events = import './events.libsonnet';
         },
         } else {}) +
         (if components.infrastructure then {
-        [shared_infra_topic_key]: {
+        [shared_infra_topic_key]: tags(scope.scope_name) + {
           name: n.display_global('nott', [product.code, 'infra', 'workloads']),
           description: descriptions.shared_infra_topic,
           compartment_id: n.key_global('CMP', ['SECURITY']),
@@ -77,13 +79,13 @@ local exadb_events = import './events.libsonnet';
         local env_name = model.scope_key;
         local compartment = n.key_global('CMP', env_scope(env_name).key_segments + ['SECURITY']);
         {
-          [env_workload_topic_key(env_name, 'INFRA')]: {
+          [env_workload_topic_key(env_name, 'INFRA')]: tags(env_scope(env_name).scope_name) + {
             name: n.display_global('nott', env_scope(env_name).name_segments + [product.code, 'infra', 'workloads']),
             description: '%s infrastructure and VMC notifications.' % env_scope(env_name).scope_long_title,
             compartment_id: compartment,
             subscriptions: subscriptions('environment_infra', env_name),
           },
-          [env_workload_topic_key(env_name, 'DB')]: {
+          [env_workload_topic_key(env_name, 'DB')]: tags(env_scope(env_name).scope_name) + {
             name: n.display_global('nott', env_scope(env_name).name_segments + [product.code, 'db', 'workloads']),
             description: '%s database workload notifications.' % env_scope(env_name).scope_long_title,
             compartment_id: compartment,
@@ -112,7 +114,7 @@ local exadb_events = import './events.libsonnet';
       local project_names = model.by_environment[env_name];
       local scope = env_scope(env_name);
       {
-        [n.key_global('RUL', project_rule_segments(env_name, project_name, std.length(project_names)))]: {
+        [n.key_global('RUL', project_rule_segments(env_name, project_name, std.length(project_names)))]: tags(scope.scope_name, project_name) + {
           compartment_id: inputs.project_db_key(scope, project_name),
           destination_topic_ids: [env_topic_key(env_name)],
           event_display_name:
@@ -130,13 +132,13 @@ local exadb_events = import './events.libsonnet';
     local event_rules =
       if scope.scope_type == 'shared' then
         (if components.infrastructure then {
-        [n.key_global('RUL', shared_operator_rule_segments)]: {
+        [n.key_global('RUL', shared_operator_rule_segments)]: tags(scope.scope_name) + {
           compartment_id: n.key_global('CMP', ['SECURITY']),
           destination_topic_ids: [shared_infra_topic_key],
           event_display_name: n.display_global('rul', ['notify-on-opctl-events']),
           supplied_events: event_catalog.operator,
         },
-        [n.key_global('RUL', ['NOTIFICATION', 'PLATFORM', product_upper, 'INFRA'])]: {
+        [n.key_global('RUL', ['NOTIFICATION', 'PLATFORM', product_upper, 'INFRA'])]: tags(scope.scope_name) + {
           compartment_id: inputs.infra_key,
           destination_topic_ids: [shared_infra_topic_key],
           event_display_name: n.display_global('rul', ['notify-on-%s-infra-events' % product.code]),
@@ -144,13 +146,13 @@ local exadb_events = import './events.libsonnet';
         },
         } else {}) +
         (if components.database then {
-        [n.key_global('RUL', ['NOTIFICATION', 'PLATFORM', product_upper, 'DB'])]: {
+        [n.key_global('RUL', ['NOTIFICATION', 'PLATFORM', product_upper, 'DB'])]: tags(scope.scope_name) + {
           compartment_id: inputs.db_key,
           destination_topic_ids: [db_topic_key],
           event_display_name: n.display_global('rul', ['notify-on-%s-db-events' % product.code]),
           supplied_events: event_catalog.db,
         },
-        [n.key_global('RUL', ['NOTIFICATION', 'PLATFORM', product_upper, 'VMC'])]: {
+        [n.key_global('RUL', ['NOTIFICATION', 'PLATFORM', product_upper, 'VMC'])]: tags(scope.scope_name) + {
           compartment_id: inputs.db_key,
           destination_topic_ids: [if components.infrastructure then shared_infra_topic_key else db_topic_key],
           event_display_name: n.display_global('rul', ['notify-on-%s-vmc-events' % product.code]),
@@ -167,7 +169,7 @@ local exadb_events = import './events.libsonnet';
         local infra_topic = if split_environment_topics then env_workload_topic_key(model.scope_key, 'INFRA') else env_topic;
         local db_topic = if split_environment_topics then env_workload_topic_key(model.scope_key, 'DB') else env_topic;
         (if components.infrastructure then {
-        [n.key_global('RUL', scope.key_segments + ['NOTIFICATION', 'PLATFORM', product_upper, 'INFRA'])]: {
+        [n.key_global('RUL', scope.key_segments + ['NOTIFICATION', 'PLATFORM', product_upper, 'INFRA'])]: tags(scope.scope_name) + {
           compartment_id: inputs.infra_key,
           destination_topic_ids: [infra_topic],
           event_display_name: n.display_global('rul', scope.name_segments + ['notify-on-%s-infra-events' % product.code]),
@@ -175,13 +177,13 @@ local exadb_events = import './events.libsonnet';
         },
         } else {}) +
         (if components.database then {
-        [n.key_global('RUL', scope.key_segments + ['NOTIFICATION', 'PLATFORM', product_upper, 'DB'])]: {
+        [n.key_global('RUL', scope.key_segments + ['NOTIFICATION', 'PLATFORM', product_upper, 'DB'])]: tags(scope.scope_name) + {
           compartment_id: inputs.db_key,
           destination_topic_ids: [db_topic],
           event_display_name: n.display_global('rul', scope.name_segments + ['notify-on-%s-db-events' % product.code]),
           supplied_events: event_catalog.db,
         },
-        [n.key_global('RUL', scope.key_segments + ['NOTIFICATION', 'PLATFORM', product_upper, 'VMC'])]: {
+        [n.key_global('RUL', scope.key_segments + ['NOTIFICATION', 'PLATFORM', product_upper, 'VMC'])]: tags(scope.scope_name) + {
           compartment_id: inputs.db_key,
           destination_topic_ids: [infra_topic],
           event_display_name: n.display_global('rul', scope.name_segments + ['notify-on-%s-vmc-events' % product.code]),
@@ -193,7 +195,7 @@ local exadb_events = import './events.libsonnet';
         else {};
 
     local alarm(scope_segments, key_segments, display_segments, topic_key, namespace, query, severity='CRITICAL') = {
-      [n.key_global('AL', scope_segments + (if product.code == 'exacs' then [product_upper] else []) + key_segments)]: {
+      [n.key_global('AL', scope_segments + (if product.code == 'exacs' then [product_upper] else []) + key_segments)]: tags(scope.scope_name) + {
         display_name: n.display_global('al', display_segments),
         compartment_id: inputs.db_key,
         destination_topic_ids: [topic_key],

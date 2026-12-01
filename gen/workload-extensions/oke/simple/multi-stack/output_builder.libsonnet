@@ -1,3 +1,4 @@
+local cost_tags = import '../../../../lib/cost_tags.libsonnet';
 local extensions = import '../../../../extensions.libsonnet';
 local lz = import '../../../../landing_zone.libsonnet';
 local publication_network = import '../../../../lib/publication_network.libsonnet';
@@ -77,7 +78,7 @@ function(profile, env_name='prod', platform_name='oke') {
             drg_id: drg_key,
 
             drg_attachments+: {
-	              [n.key('DRGATT', route_segments)]: {
+	              [n.key('DRGATT', route_segments)]: cost_tags.field(ctx.config, 'network', environment=scope.scope_name) + {
 	                display_name: n.display('drgatt', scope.name_segments + [plat]),
                 drg_route_table_key: n.key('DRGRT', ['SPOKES']),
 
@@ -103,16 +104,20 @@ function(profile, env_name='prod', platform_name='oke') {
     compartments_configuration: {
       enable_delete: 'true',
       compartments: {
-        [iam_scope.compartment_key]: {
-          name: iam_scope.compartment_name,
-          description: iam_scope.compartment_description,
-          parent_id: iam_scope.parent_compartment_key,
-          defined_tags: {
+        [iam_scope.compartment_key]: cost_tags.field(
+          iam_ctx.config,
+          'oke',
+          environment=iam_scope.scope_name,
+          explicit={
             [public_lb.platform_tag]: public_lb.platform_tag_value(
               iam_scope.qualified_name,
               iam_scope.platform_name
             ),
-          },
+          }
+        ) + {
+          name: iam_scope.compartment_name,
+          description: iam_scope.compartment_description,
+          parent_id: iam_scope.parent_compartment_key,
         },
       },
     },

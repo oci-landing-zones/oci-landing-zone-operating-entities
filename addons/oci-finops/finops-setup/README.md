@@ -8,6 +8,35 @@ To deploy the OCI FinOps addon, it is recommended to start with an Oracle recomm
 
 ## Step 1: Setup One-OE Landing Zone with FinOps Platform
 
+The published IAM and network inputs use sample tags for the `prod` FinOps platform and its shared infrastructure. Deploy the `tagns-lz-cost-governance` namespace and its six definitions before applying them. To use your landing zone’s tag settings, generate all three inputs as described below.
+
+### Apply customer tag mappings consistently
+
+Use [`customize_tags.jsonnet`](customize_tags.jsonnet) to generate IAM, network and ADB inputs from the same `cost_governance` object used by the customer's design. This standalone command and the [published sample source](published_inputs.jsonnet) use the Hub E Frankfurt topology. Review its names, keys, compartment hierarchy, policies and CIDRs before deployment.
+
+From the repository root, with Jsonnet installed and a separate existing output directory:
+
+```sh
+jsonnet --multi /path/to/customer-finops-output/ \
+  --tla-code-file config=/path/to/customer-design.jsonnet \
+  --tla-str environment=qa \
+  addons/oci-finops/finops-setup/customize_tags.jsonnet
+```
+
+Choose a new output directory to avoid overwriting files. Set `environment` to a name present in the design, or use `shared` for a shared FinOps platform. The hub and common IAM resources use the `shared` scope. The FinOps VCN, its DRG attachment, the FinOps compartment and FinOps-specific IAM objects use the selected scope for cost attribution.
+
+The three outputs are:
+
+| File | Use |
+| --- | --- |
+| `finops_iam.auto.tfvars.json` | Reviewed copy of the Step 1 IAM input. |
+| `finops_network.auto.tfvars.json` | Reviewed copy of the Step 1 network input. |
+| `finops_adb.auto.tfvars.json` | Tag variables for the Step 2 Terraform configuration. Stage this file only with that Terraform root, not as an orchestrator input. Supply its other required variables separately. |
+
+When FinOps tags are enabled, provide `owner_email`, `cost_center_assignments` and `cost_center_business_units` under `cost_governance`. Reuse the design's existing business values. Assignments must cover both shared resources and the selected environment, including the `iam`, `network`, `security` and `finops` Platform values that apply there. Each scope must have an owner and a single cost center with an associated Business Unit. Configure separate platform rules to assign different cost centers to IAM, networking and ADB. Deploy the tag namespace and definitions through governance before deploying the add-on. [Blueprint Factory configuration reference](../../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md)
+
+Set `cost_governance.enable_tags: false` or `cost_governance.tag_resource_labels: false` to generate both Step 1 inputs without FinOps tags and set `enable_cost_governance_tags: false` for Step 2. To generate untagged inputs without a Factory design, pass `--tla-code 'config={ cost_governance: { enable_tags: false } }'` and `--tla-str environment=shared` in place of the config file and environment above.
+
 Follow the deployment sheet below to setup the FinOps platform in your tenancy on top of the [**One-OE Landing Zone**](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/blueprints/one-oe/runtime/one-stack) blueprint with IaC declarations.  This will not provision the ADB, but this is a reusable operation you can use to setup the FinOps platform in **any** Operating Entities Landing Zone blueprint.
 
 

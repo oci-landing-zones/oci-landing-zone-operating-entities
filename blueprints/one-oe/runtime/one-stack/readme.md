@@ -14,6 +14,10 @@ The deployment menu includes several Hub architectures, each with distinct netwo
 
 &nbsp; 
 
+### Cost governance
+
+The published blueprint includes six cost tags, compartment Tag Defaults and eight monthly budgets. Review the cost allocations and alert recipients before deploying. See the [One-OE cost governance guide](cost-governance.md).
+
 ### Security baseline and optional zones
 
 The published blueprint creates only **Security Zone Recipe 01**, applied to `cmp-landingzone` with the selected CIS level. Use `oneoe_security_cis1.json` or `oneoe_security_cis2.json` from the initial deployment onwards; retain it during subsequent updates. Cloud Guard, Vulnerability Scanning and CIS2 Vault resources remain part of that file.

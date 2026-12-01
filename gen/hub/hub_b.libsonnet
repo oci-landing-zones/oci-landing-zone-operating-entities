@@ -9,12 +9,16 @@
 // hub_ctx.vcn_list: [{name: 'prod', cidr: '10.0.64.0/21'}, ...] — spoke/platform VCN CIDRs for NFW policies
 // hub_ctx.lb_backends: { backend1_ip: '10.0.64.10', backend2_ip: '10.0.64.20' } — example LB backend IPs
 // hub_ctx.lb_env_name: first ordered workload spoke name used for example LB naming
+local cost_tags = import '../lib/cost_tags.libsonnet';
 local common = import 'hub_common.libsonnet';
 local lb = import 'hub_lb.libsonnet';
 local nfw = import 'hub_nfw.libsonnet';
 
 function(hub_ctx)
   local n = hub_ctx.naming;
+  local tag_fields =
+    if std.objectHas(hub_ctx, 'config') then cost_tags.field(hub_ctx.config, 'network')
+    else {};
   local hub_config = hub_ctx.hub_config;
   local vcn_list = if std.objectHas(hub_ctx, 'vcn_list') then hub_ctx.vcn_list else [];
   local create_l7_load_balancer =
@@ -61,11 +65,11 @@ function(hub_ctx)
       display_segments: ['hub', 'natgw'],
       route_rules: {},
     },
-  ]);
+  ], tag_fields=tag_fields);
 
   common._hub_output(n, {
-    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, {
-                [n.key('SN', ['HUB', 'FW'])]: {
+    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, extra_subnets={
+                [n.key('SN', ['HUB', 'FW'])]: tag_fields + {
                   display_name: n.display('sn', ['hub', 'fw']),
                   dns_label: n.dns_label(['sn', n.region, 'hub', 'fw']),
                   cidr_block: subnets.fw,
@@ -75,25 +79,26 @@ function(hub_ctx)
                   route_table_key: n.key('RT', ['HUB', 'FW']),
                   security_list_keys: [n.key('SL', ['HUB', 'FW'])],
                 },
-              }) + {
+              }, tag_fields=tag_fields) + {
 
                 route_tables: hub_route_tables,
 
-                default_security_list: common._empty_default_security_list,
+                default_security_list: common._empty_default_security_list + tag_fields,
 
-                security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, egress_cidr=vcn_cidr)
+                security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, egress_cidr=vcn_cidr, tag_fields=tag_fields)
                   + common._icmp_sl(
                     n,
                     ['HUB', 'FW'],
                     vcn_cidr,
                     echo_cidr='0.0.0.0/0',
                     echo_source_label='0.0.0.0/0',
-                    egress_cidr='0.0.0.0/0'
+                    egress_cidr='0.0.0.0/0',
+                    tag_fields=tag_fields
                   )
-                  + common._mgmt_security_list(n, vcn_cidr, bastion_ip),
+                  + common._mgmt_security_list(n, vcn_cidr, bastion_ip, tag_fields=tag_fields),
 
-                network_security_groups: lb._lb_nsg(n, stateless=true) {
-                  [n.key('NSG', ['HUB', 'FW'])]: {
+                network_security_groups: lb._lb_nsg(n, stateless=true, tag_fields=tag_fields) {
+                  [n.key('NSG', ['HUB', 'FW'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'fw']),
                     egress_rules: common._nsg_egress_tcp_stateless {
                       anywhere+: {
@@ -121,17 +126,17 @@ function(hub_ctx)
                 },
 
                 vcn_specific_gateways: {
-                  internet_gateways: common._internet_gateway(n, ['HUB']),
-                  nat_gateways: common._nat_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'NATGW'])),
-                  service_gateways: common._service_gateway(n, ['HUB']),
+                  internet_gateways: common._internet_gateway(n, ['HUB'], tag_fields=tag_fields),
+                  nat_gateways: common._nat_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'NATGW']), tag_fields=tag_fields),
+                  service_gateways: common._service_gateway(n, ['HUB'], tag_fields=tag_fields),
                 },
               },
 
     non_vcn_specific_gateways: {
-              dynamic_routing_gateways: common._firewall_hub_drg(n),
+              dynamic_routing_gateways: common._firewall_hub_drg(n, tag_fields=tag_fields),
             }
             + (if create_l7_load_balancer then {
-              l7_load_balancers: lb._l7_load_balancer(n, lb_backends, lb_env_name),
+              l7_load_balancers: lb._l7_load_balancer(n, lb_backends, env_name=lb_env_name, tag_fields=tag_fields),
             } else {})
             + {
               network_firewalls_configuration: {
@@ -154,10 +159,11 @@ function(hub_ctx)
                       addresses: [subnets.lb],
                     },
                   },
+                  tag_fields=tag_fields
                 ),
 
                 network_firewalls: {
-                  [n.key('NFW', ['HUB'])]: {
+                  [n.key('NFW', ['HUB'])]: tag_fields + {
                     display_name: n.display('nfw', ['hub']),
                     ipv4address: nfw_ip,
                     network_firewall_policy_key: n.key('NFW', ['POLICY', '01']),

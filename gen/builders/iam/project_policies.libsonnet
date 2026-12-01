@@ -41,6 +41,7 @@ function(ctx)
     local sec_cmp_key = topo.env_child_compartment_key(entry, 'SECURITY');
     local grp_name = ctx.proj_grp_name(entry, proj_name);
     local name_segments = [std.asciiLower(s) for s in entry.key_segments] + [std.asciiLower(proj_name)];
+    local tags = ctx.tags(env_name, proj_name);
     {
       [proj_key]: {
         name: 'pcy-lz-%s-admin' % std.join('-', name_segments),
@@ -82,7 +83,7 @@ function(ctx)
           '%s to manage autonomous-database-family in compartment %s' % [grp, proj_cmp],
           '%s to manage data-safe-family in compartment %s' % [grp, proj_cmp],
         ],
-      },
+      } + tags,
 
       [proj_net_key]: {
         name: 'pcy-lz-%s-admin-net' % std.join('-', name_segments),
@@ -98,7 +99,7 @@ function(ctx)
           '%s to use vnics in compartment %s' % [grp, net_cmp],
           '%s to manage private-ips in compartment %s' % [grp, net_cmp],
         ],
-      },
+      } + tags,
 
       [proj_sec_key]: {
         name: 'pcy-lz-%s-admin-sec' % std.join('-', name_segments),
@@ -115,7 +116,7 @@ function(ctx)
           '%s to use vss-family in compartment %s' % [grp, sec_cmp],
           '%s to read logging-family in compartment %s' % [grp, sec_cmp],
         ],
-      },
+      } + tags,
     };
 
   // Collect all per-env per-project policies
