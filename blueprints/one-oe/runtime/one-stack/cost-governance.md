@@ -38,7 +38,7 @@ The published blueprint explicitly selects these eight presets in `cost_governan
 
 Factory generates budgets from the keys you specify in `cost_governance.budgets`. An omitted or empty map generates no budgets. Select a preset with an empty object to use its defaults. For example, include `'BUDGET-PROJECT-DATA-KEY': {}` to select the preset for a configured `data` project. Use `tag: { name: 'tag-lz-environment', value: 'shared' }` to target shared resources. Tag budgets count matching resources across the tenancy, so their totals can overlap. Replace the sample recipients with the team responsible for each alert.
 
-For a step-by-step example that changes the production budget, creates a shared-services tag budget and checks the generated targets, see [Define a budget for a tag value](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#define-a-budget-for-a-tag-value).
+For supported tag names, budget targets and alert settings, see [Define a budget for a tag value](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#define-a-budget-for-a-tag-value).
 
 # License
 

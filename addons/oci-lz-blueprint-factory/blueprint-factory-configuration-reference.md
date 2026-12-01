@@ -194,82 +194,35 @@ A tag budget tracks actual spend across the tenancy for resources carrying one d
 2. Select a [preset key](../../blueprints/one-oe/runtime/one-stack/cost-governance.md#monthly-budgets) under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
 3. Set `amount` to a positive whole number in the tenancy's rate-card currency. The budget resets on the first of each month. The alert defaults to 80% of actual spending. Set `default_budget_recipent_emails` once for the teams that handle most alerts. A budget can set its own percentage with `threshold_value` and replace the default recipients with a comma-separated string in `recipients`.
 
-This example selects two budgets. It sets the production preset's amount and alert and adds a custom budget for shared resources such as the hub VCN. Save it as `tag-budgets.jsonnet` in the repository root.
-
-```jsonnet
-local base = import 'addons/oci-lz-blueprint-factory/examples/02-prod-preprod-projects.json';
-
-base + {
-  cost_governance: {
-    tags_enabled: true,
-    default_budget_recipent_emails: ['shared-ops@example.com', 'finops@example.com'],
-    budgets: {
-      'BUDGET-ENV-PROD-KEY': {
-        amount: 8000,
-        threshold_value: 90,
-        recipients: 'prod-ops@example.com',
-      },
-      'BUDGET-CUSTOM-SHARED-KEY': {
-        name: 'budget-shared-services',
-        tag: { name: 'tag-lz-environment', value: 'shared' },
-        amount: 4000,
-        threshold_value: 75,
-      },
-    },
-  },
-}
-```
-
-Generate the complete stack and inspect the shared budget before deployment.
-
-```sh
-./gen/generate.sh --config tag-budgets.jsonnet generated-tag-budgets
-jq '.budgets_configuration.budgets["BUDGET-CUSTOM-SHARED-KEY"] | {target, amount, alert_rule}' generated-tag-budgets/governance.json
-```
-
-The generated target has type `TAG` and value `tagns-lz-cost-governance.tag-lz-environment.shared`. At 3,000 of actual monthly spend (75% of 4,000), the shared alert goes to both addresses. Production spending has its own alert at 7,200 (90% of 8,000).
-
 #### Allocate costs across shared services and production projects
 
 This example extends the [production and preproduction blueprint](examples/02-prod-preprod-projects.json). The infrastructure team pays for production networking and security across all projects. The analytics team pays for IAM resources belonging to its production `data` project. Shared resources such as the hub VCN have a separate cost center.
 
-Save this file as `cost-allocation.jsonnet` in the repository root.
-
 ```jsonnet
-local base = import 'addons/oci-lz-blueprint-factory/examples/02-prod-preprod-projects.json';
-
-base + {
-  cost_governance: {
-    tags_enabled: true,
-    default_owner_email: 'cloud-ops@example.com',
-    cost_center_assignments: {
-      CC12345: { platform: ['network', 'security'], environment: ['prod'], project: null },
-      CC_DATA: { platform: ['iam'], environment: ['prod'], project: ['data'] },
-      CC_SHARED: { environment: ['shared'] },
+cost_governance: {
+  tags_enabled: true,
+  default_owner_email: 'cloud-ops@example.com',
+  cost_center_assignments: {
+    CC12345: { platform: ['network', 'security'], environment: ['prod'], project: null },
+    CC_DATA: { platform: ['iam'], environment: ['prod'], project: ['data'] },
+    CC_SHARED: { environment: ['shared'] },
+  },
+  cost_center_business_units: { CC12345: 'IT', CC_DATA: 'Analytics', CC_SHARED: 'IT' },
+  budgets: {
+    'BUDGET-COST-CENTER-CC12345-KEY': {
+      amount: 12000,
+      threshold_value: 90,
+      recipients: 'infrastructure@example.com',
     },
-    cost_center_business_units: { CC12345: 'IT', CC_DATA: 'Analytics', CC_SHARED: 'IT' },
-    budgets: {
-      'BUDGET-COST-CENTER-CC12345-KEY': {
-        amount: 12000,
-        threshold_value: 90,
-        recipients: 'infrastructure@example.com',
-      },
-      'BUDGET-CUSTOM-DATA-KEY': {
-        name: 'budget-analytics-iam',
-        amount: 2000,
-        tag: { name: 'tag-lz-cost-center', value: 'CC_DATA' },
-        threshold_value: 75,
-        recipients: 'analytics@example.com',
-      },
+    'BUDGET-CUSTOM-DATA-KEY': {
+      name: 'budget-analytics-iam',
+      amount: 2000,
+      tag: { name: 'tag-lz-cost-center', value: 'CC_DATA' },
+      threshold_value: 75,
+      recipients: 'analytics@example.com',
     },
   },
-}
-```
-
-Generate the configuration from the repository root into a dedicated output directory.
-
-```sh
-./gen/generate.sh --config cost-allocation.jsonnet generated-cost-example
+},
 ```
 
 | Generated resource | Cost center | Business unit |
@@ -443,12 +396,6 @@ platforms: {
 | `exacc` | Forbidden | [ExaDB-C@C generator guide](/gen/workload-extensions/exacc/AGENTS.md) |
 
 `params` is required whenever `extension` is present. Extension-specific validation applies after the general configuration is normalized. Do not add unregistered extension types or use a network where the extension contract forbids one.
-
-Generate into a separate directory and review every emitted file before deployment:
-
-```bash
-bash gen/generate.sh --config path/to/config.jsonnet generated
-```
 
 The factory always emits `network.json`, `iam.json`, `governance.json`, and the security and observability pair for the selected CIS level. `network_backends.json` and extension-specific files are emitted only when the selected configuration needs them.
 
