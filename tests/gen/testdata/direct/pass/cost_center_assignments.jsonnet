@@ -63,4 +63,10 @@ assert scoped_center('security', 'preprod', 'payments') == 'CC2';
 assert scoped_center('security', 'prod', 'research') == 'CC3';
 assert scoped_center('network', 'prod', 'payments', { [prefix + 'environment']: 'preprod' }) == 'CC2';
 assert scoped_center('network', 'prod', 'payments', { [prefix + 'cost-center']: 'OVERRIDE' }) == 'OVERRIDE';
+
+local many_scoped = render({
+  ['CC' + i]: { platform: ['network'], project: [if i == 1 then 'payments' else 'project-' + i] }
+  for i in std.range(1, 500)
+});
+assert center(payment_subnet(many_scoped, 'prod')) == 'CC1';
 { assignment_contracts: true }

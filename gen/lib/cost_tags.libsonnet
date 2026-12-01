@@ -34,23 +34,29 @@ local matching_centers(governance, values) =
   // Bucket each rule by its first restricted dimension. Later filters are
   // evaluated only for candidate rules, as in the original ordered match.
   assignment_buckets(assignments)::
-    std.foldl(
-      function(buckets, center)
+    local entries = [
+      { key: key, center: center }
+      for center in std.objectFields(assignments)
+      for key in
         local rule = assignments[center];
         local first(i=0) =
           if i == std.length(dimensions) then null
           else if unrestricted(std.get(rule, dimensions[i], null)) then first(i + 1)
           else dimensions[i];
         local dimension = first();
-        if dimension == null then buckets { ''+: [center] }
-        else std.foldl(
-          function(acc, value) acc { [bucket_key(dimension, value)]+: [center] },
-          rule[dimension],
-          buckets
-        ),
-      std.objectFields(assignments),
-      {}
-    ),
+        if dimension == null then [''] else [bucket_key(dimension, value) for value in rule[dimension]]
+    ];
+    local sorted = std.sort(entries, function(entry) entry.key);
+    // Build each bucket from a contiguous slice so large rule sets stay flat.
+    local boundaries = [
+      i
+      for i in std.range(0, std.length(sorted) - 1)
+      if i == 0 || sorted[i - 1].key != sorted[i].key
+    ] + [std.length(sorted)];
+    {
+      [sorted[boundaries[i]].key]: [entry.center for entry in sorted[boundaries[i]:boundaries[i + 1]]]
+      for i in std.range(0, std.length(boundaries) - 2)
+    },
 
   for_scope(config, platform, environment='shared', project='notapplicable', explicit={})::
     if !enabled(config) then explicit else
