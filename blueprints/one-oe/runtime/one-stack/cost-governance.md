@@ -36,7 +36,7 @@ The published blueprint includes these budgets in the tenancy's rate-card curren
 
 Factory adds a project budget for each additional configured project. Use `additional_budgets` for other environment targets. Tag budgets count matching resources across the tenancy, so their totals can overlap. Replace the sample recipients with the team responsible for each alert.
 
-See the [Blueprint Factory configuration reference](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-inherited-budgets) for tag mappings, exclusions and overrides, and the [FinOps add-on](../../../../addons/oci-finops/finops-setup/README.md) for standalone deployment.
+See the [Blueprint Factory configuration reference](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-inherited-budgets) for tag mappings, exclusions and overrides.
 
 # License
 

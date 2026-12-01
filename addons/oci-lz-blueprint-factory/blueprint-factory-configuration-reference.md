@@ -188,7 +188,7 @@ cost_governance: {
 | `budget_recipients` | Applies one comma-separated address string to all active budget alerts. Configure operational notifications separately with `notification_emails`. |
 | `additional_budgets` | Add a `BUDGET-CUSTOM-<ID>-KEY` entry with `name`, `amount`, `tag_name` and `tag_value`. For example, target `tag-lz-environment` with the value `qa`. OCI allows one active budget per tag target. To replace an inherited budget, list its key in `exclude_budgets`. |
 
-Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the inherited targets and the [FinOps add-on instructions](../oci-finops/finops-setup/README.md) show how to generate its inputs.
+Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the inherited targets.
 
 ## 2. Hub
 

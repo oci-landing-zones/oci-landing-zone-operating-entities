@@ -41,7 +41,6 @@ local observability = [
 local iam = import 'blueprints/one-oe/runtime/one-stack/oneoe_iam.json';
 local samples = networks + observability + [
   iam,
-  import 'addons/oci-finops/finops-setup/finops_network.auto.tfvars.json',
   import 'blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json',
   import 'blueprints/one-oe/runtime/one-stack/oneoe_security_cis2.json',
 ];
