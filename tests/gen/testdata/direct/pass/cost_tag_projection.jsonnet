@@ -25,8 +25,7 @@ local config = defaults.hub_e {
     },
   },
   cost_governance: {
-    enable_tags: true,
-    tag_resource_labels: true,
+    tags_enabled: true,
     cost_center_assignments: {
       NETWORK_PROJECT: { project: ['network'] },
       PROD_PROJECT: { environment: ['dev'], project: ['prod'] },

@@ -11,19 +11,17 @@ local oke_tag = 'tagns-lz-oke.platform';
 local namespace_key = 'TAGNS-LZ-COST-GOVERNANCE-KEY';
 local defaults = lz(profile);
 local enabled = lz(profile + {
-  cost_governance: { enable_tags: true, tag_resource_labels: true, owner_email: 'owner@example.com' },
+  cost_governance: { tags_enabled: true, default_owner_email: 'owner@example.com' },
 });
 local ocvs_enabled = lz(ocvs_profile + {
-  cost_governance: { tag_resource_labels: true },
+  cost_governance: { tags_enabled: true },
 });
 local disabled_config = profile + {
-  cost_governance: { enable_tags: false, tag_resource_labels: true },
+  cost_governance: { tags_enabled: false },
 };
 local disabled = lz(disabled_config);
 local published_disabled = published({ config: disabled_config });
-local governance_only = lz(profile + {
-  cost_governance: { enable_tags: true, tag_resource_labels: false },
-});
+local implicit = lz(profile + { cost_governance: {} });
 local deployment(rendered) = rendered.extra.oke.oke_configuration['CLR-FRA-LZ-PROD-OKE-KEY'];
 local cluster(rendered) = deployment(rendered).cluster_configuration;
 local pool(rendered) = deployment(rendered).workers_configuration.worker_pools['NDP-FRA-LZ-PROD-OKE-KEY'];
@@ -56,23 +54,23 @@ assert !std.objectHas(pool(disabled), 'defined_tags') && !std.objectHas(pool(dis
 assert pool(disabled).freeform_tags == pool(enabled).freeform_tags;
 assert pool(disabled).node_freeform_tags == pool(enabled).node_freeform_tags;
 assert network_compartment(disabled).defined_tags == { [role]: 'lz-network-admin' };
-assert cluster(governance_only) == cluster(disabled);
-assert network_compartment(governance_only) == network_compartment(disabled);
-assert std.objectHas(governance_only.governance.tags_configuration.namespaces, namespace_key);
-assert governance_only.governance.budgets_configuration.budgets['BUDGET-ENV-PROD-KEY'].target.values == [prefix + 'environment.prod'];
+assert cluster(implicit).defined_tags[prefix + 'platform'] == 'oke';
+assert network_compartment(implicit).defined_tags[prefix + 'environment'] == 'shared';
+assert std.objectHas(implicit.governance.tags_configuration.namespaces, namespace_key);
+assert !std.objectHas(implicit.governance, 'budgets_configuration');
 assert !std.objectHas(published_disabled.security_cis1.scanning_configuration, 'default_defined_tags');
 assert !std.objectHas(disabled.observability_cis1.notifications_configuration, 'default_defined_tags');
 assert !std.objectHas(governance.tags_configuration.namespaces, namespace_key);
 assert std.objectHas(governance.tags_configuration.namespaces, 'TAGNS-LZ-ROLE-KEY');
-assert std.objectFields(governance.budgets_configuration.budgets) == ['BUDGET-LANDINGZONE-KEY'];
+assert !std.objectHas(governance, 'budgets_configuration');
 local regional = multi({
   stack_scope: 'regional',
   region: 'eu-stockholm-1',
   region_short_name: 'arn',
   hub: { kind: 'hub_e', network: { vcn: '10.0.0.0/21' } },
   cost_governance: {
-    tag_resource_labels: true,
-    owner_email: 'owner@example.com',
+    tags_enabled: true,
+    default_owner_email: 'owner@example.com',
     cost_center_assignments: { CC_DR: {} },
     cost_center_business_units: { CC_DR: 'IT' },
   },

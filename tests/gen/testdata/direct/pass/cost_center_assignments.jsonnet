@@ -17,9 +17,10 @@ local config = {
   },
 };
 local tagging(assignments) = {
-  tag_resource_labels: true,
+  tags_enabled: true,
   cost_center_assignments: assignments,
   cost_center_business_units: { CC1: 'IT' },
+  budgets: { 'BUDGET-COST-CENTER-CC12345-KEY': {} },
 };
 local render(assignments) = lz(config + { cost_governance: tagging(assignments) });
 local scoped = render({ CC1: { platform: ['network'], environment: ['prod'], project: ['payments'] } });

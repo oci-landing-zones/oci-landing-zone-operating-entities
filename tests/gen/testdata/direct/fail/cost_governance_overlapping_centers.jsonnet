@@ -4,7 +4,7 @@ local lz = import 'gen/landing_zone.libsonnet';
 local config = {
   hub: { kind: 'hub_e', network: { vcn: '10.0.0.0/21' } },
   cost_governance: {
-    tag_resource_labels: true,
+    tags_enabled: true,
     cost_center_assignments: { CC1: {}, CC2: {} },
   },
 };

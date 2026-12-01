@@ -138,7 +138,7 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `cis_level` | number or string | No | `2` | CIS level to emit: `1` or `2`. |
 | `stack_scope` | `complete` or `regional` | No | `complete` | Declares which resource domains this source config owns. |
 | `security_targets` | array of strings | No | All environments | Environment names that receive Security Zone targeting. |
-| `cost_governance` | object | No | Omitted | Configures cost-tag definitions, Tag Defaults, budgets and optional resource labels. |
+| `cost_governance` | object | No | Omitted | Configures cost-tag definitions, Tag Defaults, budgets and resource labels. |
 | `notification_emails` | object of email arrays | No | Published example address | One-OE Cloud Guard, IAM, Network, and Security topic recipients. |
 
 *`region` and `region_short_name` must be supplied together or omitted together. Explicit `null` values are treated as omitted.
@@ -156,22 +156,21 @@ notification_emails: {
 },
 ```
 
-### Cost tags and inherited budgets
+### Cost tags and budgets
 
-Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions, their compartment Tag Defaults and monthly budgets. Omitting the object preserves the existing role-tag configuration. The published One-OE blueprint enables resource labels explicitly.
+Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions and their compartment Tag Defaults. List the monthly budgets you want in `cost_governance.budgets`. Omitting `cost_governance` preserves the existing role-tag configuration. The published One-OE blueprint sets `tags_enabled: true` and lists its eight budgets explicitly.
 
 ```jsonnet
 cost_governance: {
-  enable_tags: true,
-  tag_resource_labels: true,
-  owner_email: 'owner@example.com',
+  tags_enabled: true,
+  default_owner_email: 'owner@example.com',
   cost_center_assignments: { CC12345: {} },
   cost_center_business_units: { CC12345: 'IT' },
-  budget_recipients: 'finops@example.com',
+  default_budget_recipent_emails: ['finops@example.com', 'cloud-ops@example.com'],
   budgets: {
     'BUDGET-LANDINGZONE-KEY': {
       amount: 12000,
-      alert_rule: { threshold_value: 90 },
+      threshold_value: 90,
     },
   },
 },
@@ -179,16 +178,110 @@ cost_governance: {
 
 | Setting | Behavior |
 |---|---|
-| `enable_tags` | Defaults to `true` inside the object. Set to `false` for compartment budgets only. IAM role tags continue to control access. |
-| `tag_resource_labels` | Defaults to `false`. Set to `true` to assign cost tags to supported foundation and workload resources using their topology. |
-| `require_tag_values` | Defaults to `false`, so OCI supplies the Tag Defaults to new taggable resources. Set to `true` to require values at creation. |
-| `owner_email`, `cost_center_assignments`, `cost_center_business_units` | Supply the owner, a rule per cost center and the business unit for each center. A rule can restrict `platform`, `environment` and `project` to arrays of names. An empty rule matches all scopes. Each resource may match at most one center. |
+| `tags_enabled` | Defaults to `true` when `cost_governance` is supplied. Generates the cost-tag namespace, Tag Defaults and any selected tag budgets, and applies cost tags to supported resources. All six Tag Defaults require callers to supply a value when creating taggable resources in scope. Set to `false` for compartment budgets only. IAM role tags continue to control access. |
+| `default_owner_email`, `cost_center_assignments`, `cost_center_business_units` | Supply the default owner email, a rule per cost center and the business unit for each center. A rule can restrict `platform`, `environment` and `project` to arrays of names. An empty rule matches all scopes. Each resource may match at most one center. |
 | `tag_value_lists` | Maps a tag name such as `tag-lz-business-unit` to its allowed values. The generator includes values needed for defaults and active budget targets. |
-| `budgets`, `exclude_budgets` | Override inherited budgets by key or omit listed keys. Each override can set `name`, `amount`, `alert_rule.threshold_value` and `alert_rule.recipients`. |
-| `budget_recipients` | Applies one comma-separated address string to all active budget alerts. Configure operational notifications separately with `notification_emails`. |
-| `additional_budgets` | Add a `BUDGET-CUSTOM-<ID>-KEY` entry with `name`, `amount`, `tag_name` and `tag_value`. For example, target `tag-lz-environment` with the value `qa`. OCI allows one active budget per tag target. To replace an inherited budget, list its key in `exclude_budgets`. |
+| `budgets` | Select preset budgets by key or define new ones. Each entry can set `name`, `amount`, `threshold_value`, `recipients` and `tag`. An omitted or empty map generates no budgets. |
+| `default_budget_recipent_emails` | A non-empty array with one email address per entry. Budgets use these addresses unless the budget sets `recipients`. If both settings are omitted, the generated alert uses `email.address@example.com`. |
 
-Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the inherited targets.
+Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the presets selected by the published blueprint.
+
+#### Define a budget for a tag value
+
+A tag budget tracks actual spend across the tenancy for resources carrying one defined tag key and value. For example, separate budgets can track `tag-lz-environment=prod` and `tag-lz-environment=shared`. A resource with both an environment tag and a cost-center tag can contribute to budgets for both. Creating a budget does not assign its tag to resources.
+
+1. Choose the value as it appears on the resources you want to track. In the budget's `tag` object, set `name` to one of `tag-lz-cost-center`, `tag-lz-business-unit`, `tag-lz-owner`, `tag-lz-platform`, `tag-lz-environment` or `tag-lz-project`. Set `value` to a single string. Factory supplies the `tagns-lz-cost-governance` namespace.
+2. Select a [preset key](../../blueprints/one-oe/runtime/one-stack/cost-governance.md#monthly-budgets) under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
+3. Set `amount` to a positive whole number in the tenancy's rate-card currency. The budget resets on the first of each month. The alert defaults to 80% of actual spending. Set `default_budget_recipent_emails` once for the teams that handle most alerts. A budget can set its own percentage with `threshold_value` and replace the default recipients with a comma-separated string in `recipients`.
+
+This example selects two budgets. It sets the production preset's amount and alert and adds a custom budget for shared resources such as the hub VCN. Save it as `tag-budgets.jsonnet` in the repository root.
+
+```jsonnet
+local base = import 'addons/oci-lz-blueprint-factory/examples/02-prod-preprod-projects.json';
+
+base + {
+  cost_governance: {
+    tags_enabled: true,
+    default_budget_recipent_emails: ['shared-ops@example.com', 'finops@example.com'],
+    budgets: {
+      'BUDGET-ENV-PROD-KEY': {
+        amount: 8000,
+        threshold_value: 90,
+        recipients: 'prod-ops@example.com',
+      },
+      'BUDGET-CUSTOM-SHARED-KEY': {
+        name: 'budget-shared-services',
+        tag: { name: 'tag-lz-environment', value: 'shared' },
+        amount: 4000,
+        threshold_value: 75,
+      },
+    },
+  },
+}
+```
+
+Generate the complete stack and inspect the shared budget before deployment.
+
+```sh
+./gen/generate.sh --config tag-budgets.jsonnet generated-tag-budgets
+jq '.budgets_configuration.budgets["BUDGET-CUSTOM-SHARED-KEY"] | {target, amount, alert_rule}' generated-tag-budgets/governance.json
+```
+
+The generated target has type `TAG` and value `tagns-lz-cost-governance.tag-lz-environment.shared`. At 3,000 of actual monthly spend (75% of 4,000), the shared alert goes to both addresses. Production spending has its own alert at 7,200 (90% of 8,000).
+
+#### Allocate costs across shared services and production projects
+
+This example extends the [production and preproduction blueprint](examples/02-prod-preprod-projects.json). The infrastructure team pays for production networking and security across all projects. The analytics team pays for IAM resources belonging to its production `data` project. Shared resources such as the hub VCN have a separate cost center.
+
+Save this file as `cost-allocation.jsonnet` in the repository root.
+
+```jsonnet
+local base = import 'addons/oci-lz-blueprint-factory/examples/02-prod-preprod-projects.json';
+
+base + {
+  cost_governance: {
+    tags_enabled: true,
+    default_owner_email: 'cloud-ops@example.com',
+    cost_center_assignments: {
+      CC12345: { platform: ['network', 'security'], environment: ['prod'], project: null },
+      CC_DATA: { platform: ['iam'], environment: ['prod'], project: ['data'] },
+      CC_SHARED: { environment: ['shared'] },
+    },
+    cost_center_business_units: { CC12345: 'IT', CC_DATA: 'Analytics', CC_SHARED: 'IT' },
+    budgets: {
+      'BUDGET-COST-CENTER-CC12345-KEY': {
+        amount: 12000,
+        threshold_value: 90,
+        recipients: 'infrastructure@example.com',
+      },
+      'BUDGET-CUSTOM-DATA-KEY': {
+        name: 'budget-analytics-iam',
+        amount: 2000,
+        tag: { name: 'tag-lz-cost-center', value: 'CC_DATA' },
+        threshold_value: 75,
+        recipients: 'analytics@example.com',
+      },
+    },
+  },
+}
+```
+
+Generate the configuration from the repository root into a dedicated output directory.
+
+```sh
+./gen/generate.sh --config cost-allocation.jsonnet generated-cost-example
+```
+
+| Generated resource | Cost center | Business unit |
+|---|---|---|
+| Production project network's DRG attachment | `CC12345` | `IT` |
+| Production `data` project administrators group | `CC_DATA` | `Analytics` |
+| Shared hub VCN | `CC_SHARED` | `IT` |
+| Preproduction project network's DRG attachment | `tobedefined` | `tobedefined` |
+
+A resource must match every dimension in a rule. Within a dimension, any listed value matches. For `CC12345`, `project: null` allows every project. Omitting a dimension or supplying `[]` has the same effect. The preproduction attachment matches none of the three rules, so its cost center and business unit keep their defaults. Adding an empty catch-all rule would cause overlapping matches and generation would fail.
+
+The `CC12345` preset budget alerts the infrastructure team at 90% of 12,000 in monthly actual spend. The custom `CC_DATA` budget alerts analytics at 75% of 2,000. These are the two budgets generated, and each targets the corresponding cost-center tag value.
 
 ## 2. Hub
 

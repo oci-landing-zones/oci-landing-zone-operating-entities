@@ -1,14 +1,12 @@
 local prefix = 'tagns-lz-cost-governance.tag-lz-';
 local settings(config) = std.get(config, 'cost_governance', {});
-local enabled(config) = std.objectHas(config, 'cost_governance') && std.get(settings(config), 'enable_tags', true);
-local labels_enabled(config) = enabled(config) && std.get(settings(config), 'tag_resource_labels', false);
+local enabled(config) = std.objectHas(config, 'cost_governance') && std.get(settings(config), 'tags_enabled', true);
 
 {
   enabled:: enabled,
-  labels_enabled:: labels_enabled,
 
   for_scope(config, platform, environment='shared', project='notapplicable', explicit={})::
-    if !labels_enabled(config) then explicit else
+    if !enabled(config) then explicit else
     local governance = settings(config);
     local values = {
       [prefix + 'cost-center']: 'tobedefined',
@@ -34,10 +32,10 @@ local labels_enabled(config) = enabled(config) && std.get(settings(config), 'tag
     values + {
       [prefix + 'cost-center']: center,
       [if std.objectHas(units, center) then prefix + 'business-unit']: units[center],
-      [if std.objectHas(governance, 'owner_email') then prefix + 'owner']: governance.owner_email,
+      [if std.objectHas(governance, 'default_owner_email') then prefix + 'owner']: governance.default_owner_email,
     },
 
   field(config, platform, environment='shared', project='notapplicable', explicit={}, field='defined_tags')::
     local tags = self.for_scope(config, platform, environment, project, explicit);
-    if labels_enabled(config) || std.length(explicit) > 0 then { [field]: tags } else {},
+    if enabled(config) || std.length(explicit) > 0 then { [field]: tags } else {},
 }

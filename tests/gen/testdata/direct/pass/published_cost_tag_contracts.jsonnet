@@ -49,7 +49,7 @@ assert std.length(std.objectFields(definitions)) == 6;
 assert std.foldl(function(ok, key)
   local tag = definitions[key];
   local defaults = std.objectValues(tag.tag_defaults);
-  ok && std.length(defaults) == 1 && !defaults[0].is_user_required &&
+  ok && std.length(defaults) == 1 && defaults[0].is_user_required &&
     defaults[0].compartment_ids == ['CMP-LANDINGZONE-KEY'] &&
     defaults[0].default_value == (if key == 'TAG-LZ-PROJECT-KEY' then 'notapplicable' else 'tobedefined'),
   std.objectFields(definitions), true);

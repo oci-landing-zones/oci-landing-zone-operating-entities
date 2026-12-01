@@ -5,16 +5,9 @@ local cost_governance = import '../lib/cost_governance.libsonnet';
 function(config, n)
   local settings = std.get(config, 'cost_governance');
   local enabled = cost_tags.enabled(config);
-  local budgets = if settings == null then null else cost_budgets(
-    config=config,
-    overrides=settings.budgets,
-    recipients=std.get(settings, 'budget_recipients'),
-    excluded=settings.exclude_budgets,
-    projects=cost_governance.project_names(config),
-    additional=settings.additional_budgets,
-  );
+  local budgets = cost_budgets(config);
   local namespace = n.display_global('tagns', ['cost', 'governance']);
-  local owner = if settings == null then null else std.get(settings, 'owner_email');
+  local owner = if settings == null then null else std.get(settings, 'default_owner_email');
   local tag(parts, description, defaults, required_values=[], fallback='tobedefined') =
     local key = n.key_global('TAG', parts);
     local name = n.display_global('tag', parts);
@@ -40,7 +33,7 @@ function(config, n)
           [key + '-REQUIRED']: {
             compartment_ids: ['CMP-LANDINGZONE-KEY'],
             default_value: fallback,
-            is_user_required: settings.require_tag_values,
+            is_user_required: true,
           },
         },
       },
@@ -89,5 +82,5 @@ function(config, n)
         },
       },
     },
-    [if budgets != null then 'budgets_configuration']: budgets,
+    [if std.length(budgets.budgets) > 0 then 'budgets_configuration']: budgets,
   }

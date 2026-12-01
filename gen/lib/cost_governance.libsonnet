@@ -1,5 +1,4 @@
 local validation = import 'validation.libsonnet';
-local budgets = import 'cost_budgets.libsonnet';
 local tag_names = ['tag-lz-cost-center', 'tag-lz-business-unit', 'tag-lz-owner', 'tag-lz-platform', 'tag-lz-environment', 'tag-lz-project'];
 local letters = 'abcdefghijklmnopqrstuvwxyz';
 local alphanumeric = letters + '0123456789';
@@ -30,6 +29,28 @@ local name(value, label) =
     label + ' must contain letters, numbers, underscores or hyphens and must not start with a number';
   value;
 
+local budget_presets(projects) =
+  local definitions = {
+    'BUDGET-LANDINGZONE-KEY': { name: 'budget-landingzone', amount: 10000 },
+    'BUDGET-COST-CENTER-CC12345-KEY': { name: 'budget-cost-center-cc12345', tag: { name: 'tag-lz-cost-center', value: 'CC12345' }, amount: 5000 },
+    'BUDGET-BUSINESS-UNIT-IT-KEY': { name: 'budget-business-unit-it', tag: { name: 'tag-lz-business-unit', value: 'IT' }, amount: 5000 },
+    'BUDGET-BUSINESS-UNIT-FINANCE-KEY': { name: 'budget-business-unit-finance', tag: { name: 'tag-lz-business-unit', value: 'Finance' }, amount: 5000 },
+    'BUDGET-BUSINESS-UNIT-RETAIL-KEY': { name: 'budget-business-unit-retail', tag: { name: 'tag-lz-business-unit', value: 'Retail' }, amount: 5000 },
+    'BUDGET-ENV-PROD-KEY': { name: 'budget-env-prod', tag: { name: 'tag-lz-environment', value: 'prod' }, amount: 3000 },
+    'BUDGET-ENV-PREPROD-KEY': { name: 'budget-env-preprod', tag: { name: 'tag-lz-environment', value: 'preprod' }, amount: 2000 },
+    'BUDGET-PROJ1-KEY': { name: 'budget-proj1', tag: { name: 'tag-lz-project', value: 'proj1' }, amount: 500 },
+  };
+  local safe_project(project) = std.join('', [if std.length(std.findSubstr(std.asciiLower(char), 'abcdefghijklmnopqrstuvwxyz0123456789_-')) > 0 then char else '-' for char in std.stringChars(project)]);
+  definitions + {
+    ['BUDGET-PROJECT-' + std.asciiUpper(safe_project(project)) + '-KEY']: {
+      name: 'budget-' + safe_project(project),
+      tag: { name: 'tag-lz-project', value: project },
+      amount: definitions['BUDGET-PROJ1-KEY'].amount,
+    }
+    for project in std.set(projects)
+    if project != 'proj1'
+  };
+
 {
   project_names(config)::
     local envs = if std.objectHas(config, 'environments') then config.environments else {};
@@ -37,26 +58,16 @@ local name(value, label) =
 
   normalize(raw, projects=[])::
     local label = 'config.cost_governance';
-    local cfg = validation.allowed_keys(validation.object(raw, label), label, ['enable_tags', 'require_tag_values', 'owner_email', 'budget_recipients', 'budgets', 'exclude_budgets', 'additional_budgets', 'tag_value_lists', 'cost_center_assignments', 'tag_resource_labels', 'cost_center_business_units']);
-    local tags_enabled = if std.objectHas(cfg, 'enable_tags') then cfg.enable_tags else true;
-    assert std.type(tags_enabled) == 'boolean' : label + '.enable_tags must be a boolean';
+    local cfg = validation.allowed_keys(validation.object(raw, label), label, ['tags_enabled', 'default_owner_email', 'default_budget_recipent_emails', 'budgets', 'tag_value_lists', 'cost_center_assignments', 'cost_center_business_units']);
+    local tags_enabled = std.get(cfg, 'tags_enabled', true);
+    assert std.type(tags_enabled) == 'boolean' : label + '.tags_enabled must be a boolean';
     local assignments = validation.object(if std.objectHas(cfg, 'cost_center_assignments') then cfg.cost_center_assignments else {}, label + '.cost_center_assignments');
-    local label_resources = if std.objectHas(cfg, 'tag_resource_labels') then cfg.tag_resource_labels else false;
-    assert std.type(label_resources) == 'boolean' : label + '.tag_resource_labels must be a boolean';
     local raw_units = validation.object(if std.objectHas(cfg, 'cost_center_business_units') then cfg.cost_center_business_units else {}, label + '.cost_center_business_units');
-    local required = if std.objectHas(cfg, 'require_tag_values') then cfg.require_tag_values else false;
-    assert std.type(required) == 'boolean' : label + '.require_tag_values must be a boolean';
-    local excluded = validation.array(if std.objectHas(cfg, 'exclude_budgets') then cfg.exclude_budgets else [], label + '.exclude_budgets');
-    local inherited_keys = std.objectFields(budgets(projects=projects, config={ cost_governance: {} }).budgets);
-    local additional = validation.object(if std.objectHas(cfg, 'additional_budgets') then cfg.additional_budgets else {}, label + '.additional_budgets');
-    assert std.length([key for key in std.objectFields(additional) if !std.startsWith(key, 'BUDGET-CUSTOM-') || !std.endsWith(key, '-KEY') || !chars_in(key, alphanumeric + '_-') || std.length(key) <= 18]) == 0 : label + '.additional_budgets requires BUDGET-CUSTOM-<ID>-KEY keys';
-    local known_keys = inherited_keys + std.objectFields(additional);
+    local presets = budget_presets(projects);
+    local entries = validation.object(std.get(cfg, 'budgets', {}), label + '.budgets');
+    local new_keys = std.setDiff(std.objectFields(entries), std.objectFields(presets));
+    assert std.length([key for key in new_keys if !std.startsWith(key, 'BUDGET-CUSTOM-') || !std.endsWith(key, '-KEY') || !chars_in(key, alphanumeric + '_-') || std.length(key) <= 18]) == 0 : label + '.budgets requires BUDGET-CUSTOM-<ID>-KEY keys for new budgets';
     local lists = validation.allowed_keys(validation.object(if std.objectHas(cfg, 'tag_value_lists') then cfg.tag_value_lists else {}, label + '.tag_value_lists'), label + '.tag_value_lists', tag_names);
-    assert std.length([key for key in excluded if std.type(key) != 'string' || !std.member(known_keys, key)]) == 0 : label + '.exclude_budgets must contain known budget keys';
-    local overrides = validation.allowed_keys(
-      validation.object(if std.objectHas(cfg, 'budgets') then cfg.budgets else {}, label + '.budgets'),
-      label + '.budgets', inherited_keys
-    );
     local unit_assignments = {
       [center]:
         assert center != '' && center == std.stripChars(center, ' \t\n\r') : label + '.cost_center_business_units requires non-empty cost center keys';
@@ -68,19 +79,8 @@ local name(value, label) =
     };
     assert !std.objectHas(cfg, 'cost_center_business_units') || !std.objectHas(lists, 'tag-lz-business-unit') ||
       std.length([unit for unit in lists['tag-lz-business-unit'] if !std.member(std.objectValues(unit_assignments), unit)]) == 0 : label + ': each Business Unit must have at least one cost center';
-    local entries = overrides + {
-      [key]:
-        local entry = validation.allowed_keys(validation.object(additional[key], label + '.additional_budgets.' + key), label + '.additional_budgets.' + key, ['name', 'amount', 'alert_rule', 'tag_name', 'tag_value']);
-        assert std.objectHas(entry, 'name') && std.objectHas(entry, 'amount') : label + '.additional_budgets requires name and amount';
-        assert std.objectHas(entry, 'tag_name') && std.member(tag_names, entry.tag_name) : label + '.additional_budgets requires a known FinOps tag_name';
-        assert std.objectHas(entry, 'tag_value') && std.type(entry.tag_value) == 'string' && std.length(std.stripChars(entry.tag_value, ' \t\n\r')) > 0 : label + '.additional_budgets requires a non-empty tag_value';
-        { [field]: entry[field] for field in std.objectFields(entry) if !std.member(['tag_name', 'tag_value'], field) }
-      for key in std.objectFields(additional)
-    };
     {
-      enable_tags: tags_enabled,
-      require_tag_values: required,
-      tag_resource_labels: tags_enabled && label_resources,
+      tags_enabled: tags_enabled,
       cost_center_business_units: unit_assignments,
       cost_center_assignments: {
         [center]:
@@ -95,11 +95,14 @@ local name(value, label) =
           }
         for center in std.objectFields(assignments)
       },
-      [if std.objectHas(cfg, 'owner_email') then 'owner_email']:
-        assert std.type(cfg.owner_email) == 'string' && valid_email(cfg.owner_email) : label + '.owner_email must be one valid email address';
-        cfg.owner_email,
-      exclude_budgets: std.set(excluded),
-      [if std.objectHas(cfg, 'budget_recipients') then 'budget_recipients']: email_list(cfg.budget_recipients, label + '.budget_recipients'),
+      [if std.objectHas(cfg, 'default_owner_email') then 'default_owner_email']:
+        assert std.type(cfg.default_owner_email) == 'string' && valid_email(cfg.default_owner_email) : label + '.default_owner_email must be one valid email address';
+        cfg.default_owner_email,
+      [if std.objectHas(cfg, 'default_budget_recipent_emails') then 'default_budget_recipent_emails']:
+        local path = label + '.default_budget_recipent_emails';
+        local addresses = validation.array(cfg.default_budget_recipent_emails, path, require_non_empty=true);
+        assert std.all([std.type(address) == 'string' && valid_email(address) for address in addresses]) : path + ' must contain valid email addresses';
+        addresses,
       tag_value_lists: {
         [tag]:
           local values = validation.array(lists[tag], label + '.tag_value_lists.' + tag);
@@ -107,29 +110,29 @@ local name(value, label) =
           std.set(values)
         for tag in std.objectFields(lists)
       },
-      additional_budgets: {
-        [key]: { tag_name: additional[key].tag_name, tag_value: additional[key].tag_value }
-        for key in std.objectFields(additional)
-      },
       budgets: {
         [key]:
           local path = label + '.budgets.' + key;
-          local entry = validation.allowed_keys(validation.object(entries[key], path), path, ['name', 'amount', 'alert_rule']);
-          local alert = validation.allowed_keys(validation.object(if std.objectHas(entry, 'alert_rule') then entry.alert_rule else {}, path + '.alert_rule'), path + '.alert_rule', ['threshold_value', 'recipients']);
-          entry + {
+          local entry = validation.allowed_keys(validation.object(entries[key], path), path, ['name', 'amount', 'threshold_value', 'recipients', 'tag']);
+          assert !std.member(new_keys, key) || (std.objectHas(entry, 'name') && std.objectHas(entry, 'amount')) : path + ' requires name and amount';
+          std.get(presets, key, {}) + entry + {
+            [if std.objectHas(entry, 'tag') then 'tag']:
+              local tag = validation.allowed_keys(validation.object(entry.tag, path + '.tag'), path + '.tag', ['name', 'value']);
+              assert std.member(tag_names, std.get(tag, 'name')) : path + '.tag.name must be a known FinOps tag name';
+              assert std.type(std.get(tag, 'value')) == 'string' && std.length(std.stripChars(tag.value, ' \t\n\r')) > 0 : path + '.tag.value must be a non-empty string';
+              tag,
             [if std.objectHas(entry, 'name') then 'name']: name(entry.name, path + '.name'),
             [if std.objectHas(entry, 'amount') then 'amount']:
               assert std.type(entry.amount) == 'number' && entry.amount >= 1 && entry.amount <= 999999999999 && std.floor(entry.amount) == entry.amount :
                 path + '.amount must be an integer between 1 and 999999999999';
               entry.amount,
-            alert_rule: alert + {
-              [if std.objectHas(alert, 'threshold_value') then 'threshold_value']:
-                assert std.type(alert.threshold_value) == 'number' && alert.threshold_value > 0 && alert.threshold_value <= 10000 &&
-                       std.abs(alert.threshold_value * 100 - std.floor(alert.threshold_value * 100 + 0.5)) < 0.000001 :
-                  path + '.alert_rule.threshold_value must be greater than 0 and at most 10000, with up to two decimals';
-                alert.threshold_value,
-              [if std.objectHas(alert, 'recipients') then 'recipients']: email_list(alert.recipients, path + '.alert_rule.recipients'),
-            },
+            [if std.objectHas(entry, 'threshold_value') then 'threshold_value']:
+              local threshold = entry.threshold_value;
+              assert std.type(threshold) == 'number' && threshold > 0 && threshold <= 10000 &&
+                     std.abs(threshold * 100 - std.floor(threshold * 100 + 0.5)) < 0.000001 :
+                path + '.threshold_value must be greater than 0 and at most 10000, with up to two decimals';
+              threshold,
+            [if std.objectHas(entry, 'recipients') then 'recipients']: email_list(entry.recipients, path + '.recipients'),
           }
         for key in std.objectFields(entries)
       },
