@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { buildConfig, serializeConfig, okeExtension } from './lzConfig';
 import { emptyLzModel, envNetworkDefaults } from '../model/defaults';
+
+describe('cost governance configuration', () => {
+  it('omits FinOps tags by default but keeps the compartment budget recipient required', () => {
+    const config = buildConfig(emptyLzModel());
+    expect(config).toHaveProperty('cost_governance.tags_enabled', false);
+    expect(config.cost_governance).not.toHaveProperty('default_budget_recipent_emails');
+    expect(config).toHaveProperty('cost_governance.budgets.BUDGET-LANDINGZONE-KEY.amount', 10000);
+    expect(serializeConfig(emptyLzModel())).toContain('cost_governance:');
+  });
+  it('keeps cost governance in the Home stack', () => {
+    const model = emptyLzModel(); model.foundation.stackScope = 'regional';
+    expect(buildConfig(model)).toHaveProperty('cost_governance.tags_enabled', false);
+    model.foundation.costGovernance!.tagsEnabled = true;
+    expect(buildConfig(model).cost_governance).toMatchObject({ tags_enabled: true, budgets: {} });
+    expect(buildConfig(model).cost_governance).not.toHaveProperty('default_budget_recipent_emails');
+  });
+});
 import { newPlatform, newSharedPlatform } from './platforms';
 import { validatePlatformContracts } from './platformValidation';
 import type { Environment, LzModel, PlatformConfig } from '../model/types';
@@ -150,14 +167,14 @@ describe('serializeConfig', () => {
 
   it('renders the step 1 view in the one-field-per-line shape without the hub block', () => {
     const out = serializeConfig(model(), 1);
-    expect(out).toBe([
+    expect(out.split('\n').filter((line) => !line.trim().startsWith('cost_governance:')).join('\n')).toBe([
       '{',
       "  realm: 'oc1',",
       "  region: 'eu-frankfurt-1',",
       "  region_short_name: 'fra',",
       '  cis_level: 2,',
       '  environments: { prod: {}, preprod: {} },',
-      "  security_targets: ['prod'],",
+      '  security_targets: [],',
       '}',
       '',
     ].join('\n'));

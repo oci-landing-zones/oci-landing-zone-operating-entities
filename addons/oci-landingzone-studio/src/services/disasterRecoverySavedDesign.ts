@@ -11,5 +11,5 @@ export function isCurrentDrOutputSet(record: LzRecord, outputs: LzOutputs): bool
   return !!record.disasterRecovery
     && outputs.config === drDesignFingerprint(record.model, record.disasterRecovery.draft)
     && ['Home/config.jsonnet', 'Home/network.json', 'DR/config.jsonnet', 'DR/network.json'].every((path) => Object.hasOwn(outputs.files, path))
-    && !['Home/network_pre.json', 'DR/network_pre.json'].some((path) => Object.hasOwn(outputs.files, path));
+    && !Object.keys(outputs.files).some((path) => /^(Home|DR)\/(network|(?:security|observability)_cis[12])_pre\.json$/.test(path));
 }

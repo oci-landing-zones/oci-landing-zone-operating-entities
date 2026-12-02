@@ -26,6 +26,8 @@
  * config stays stable when the diagram-only naming context changes.
  */
 
+import { activeProjectNames, costGovernanceConfig } from './costGovernance';
+import { regionalCostGovernanceConfig } from './regionalCostGovernance';
 import type { HubKind, LzModel, PlatformConfig } from '../model/types';
 import { envNetworkDefaults } from '../model/defaults';
 import { platformSubnetsForEnv, platformVcnForEnv } from './platforms';
@@ -49,6 +51,8 @@ export interface EnvConfigEntry {
 }
 
 export interface LzConfig {
+  identity_domains?: { common: { display_name: string } };
+  cost_governance?: import('./costGovernance').CostGovernanceConfig;
   bastion?: { client_cidr_block_allow_list: string[]; max_session_ttl_in_seconds: number };
   stack_scope?: 'complete' | 'regional';
   dr_region?: string;
@@ -64,6 +68,9 @@ export interface LzConfig {
   region: string;
   region_short_name: string;
   cis_level: 1 | 2;
+  enable_cloud_guard?: boolean;
+  enable_landing_zone_security_zone?: boolean;
+  enable_vulnerability_scanning?: boolean;
   notification_emails?: Partial<Record<'default' | 'cloudguard' | 'iam' | 'network' | 'security', string[]>>;
   hub: {
     kind: HubKind;
@@ -142,6 +149,7 @@ export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
   const notification_emails: NonNullable<LzConfig['notification_emails']> = {};
   const singleRecipient = f.notifications?.useSingleRecipient ?? Boolean(f.notifications?.default);
   for (const topic of (singleRecipient ? ['default'] : ['cloudguard', 'iam', 'network', 'security']) as Array<keyof NonNullable<LzConfig['notification_emails']>>) {
+    if (topic === 'cloudguard' && (f.cloudGuardEnabled === false || f.stackScope === 'regional')) continue;
     const recipients = (f.notifications?.[topic] ?? '').split(/[,;\n]/).map((value) => value.trim()).filter(Boolean);
     if (recipients.length) notification_emails[topic] = recipients;
   }
@@ -152,7 +160,7 @@ export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
   model.environments.forEach((env, i) => {
     const name = env.name.trim();
     if (!name) return; // skip half-typed rows
-    if (env.securityZone) security_targets.push(name);
+    if (env.securityZone && f.stackScope !== 'regional') security_targets.push(name);
 
     const net = env.network ?? envNetworkDefaults(i);
     const envSubnets: Record<string, string> = {};
@@ -221,6 +229,11 @@ export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
     region: f.region,
     region_short_name: f.regionShortName,
     cis_level: f.cisLevel,
+    ...(f.identityDomainName === undefined ? {} : { identity_domains: { common: { display_name: f.identityDomainName } } }),
+    ...(f.cloudGuardEnabled === false && f.stackScope !== 'regional' ? { enable_cloud_guard: false } : {}),
+    ...(f.landingZoneSecurityZone === false && f.stackScope !== 'regional' ? { enable_landing_zone_security_zone: false } : {}),
+    ...(f.vulnerabilityScanningEnabled === false ? { enable_vulnerability_scanning: false } : {}),
+    cost_governance: f.stackScope === 'regional' ? regionalCostGovernanceConfig(model) : costGovernanceConfig(f.costGovernance, activeProjectNames(model), model),
     ...(Object.keys(notification_emails).length ? { notification_emails } : {}),
     hub: {
       kind: model.network.hubKind,
@@ -399,6 +412,11 @@ export function serializeConfig(model: LzModel, upToStep = Infinity, redactSecre
     `  region: ${quote(c.region)},`,
     `  region_short_name: ${quote(c.region_short_name)},`,
     `  cis_level: ${c.cis_level},`,
+    ...(c.identity_domains ? [`  identity_domains: ${jsonnetValue(c.identity_domains)},`] : []),
+    ...(c.enable_cloud_guard === false ? ['  enable_cloud_guard: false,'] : []),
+    ...(c.enable_landing_zone_security_zone === false ? ['  enable_landing_zone_security_zone: false,'] : []),
+    ...(c.enable_vulnerability_scanning === false ? ['  enable_vulnerability_scanning: false,'] : []),
+    ...(c.cost_governance ? [`  cost_governance: ${jsonnetValue(c.cost_governance)},`] : []),
     ...(c.stack_scope ? [`  stack_scope: ${quote(c.stack_scope)},`] : []),
     ...(c.dr_region ? [`  dr_region: ${quote(c.dr_region)},`] : []),
     ...(c.notification_emails ? [`  notification_emails: ${jsonnetValue(c.notification_emails)},`] : []),

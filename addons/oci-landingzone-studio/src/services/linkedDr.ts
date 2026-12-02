@@ -1,4 +1,5 @@
 import type { LzModel } from '../model/types';
+import { inheritRegionalCostGovernance } from './regionalCostGovernance';
 import { configuredVcnCidrs, reconcileExadata } from './exadata';
 import { platformInEnv, platformSubnetsForEnv, platformVcnForEnv, customDefaultSubnets } from './platforms';
 import { environmentPlatformCidr } from './oneOeCidrs';
@@ -18,7 +19,9 @@ export function syncDrEnvironments(dr: LzModel, home: LzModel): LzModel {
   const next: LzModel = {
     ...source,
     foundation: { ...source.foundation, stackScope: 'regional', realm: home.foundation.realm,
-      homeRegion: home.foundation.region, drRegion: undefined },
+      identityDomainName: home.foundation.identityDomainName,
+      homeRegion: home.foundation.region, drRegion: undefined, landingZoneSecurityZone: home.foundation.landingZoneSecurityZone !== false,
+      vulnerabilityScanningEnabled: home.foundation.vulnerabilityScanningEnabled !== false },
     environments,
     projects: source.projects.map((project) => project.environments === 'all' ? project : {
       ...project, environments: project.environments.filter((id) => ids.has(id)),
@@ -54,6 +57,7 @@ export function syncDrEnvironments(dr: LzModel, home: LzModel): LzModel {
         ...(platform.type === 'custom' ? { subnets: customDefaultSubnets(vcnCidr) } : {}) } };
     }
   }
-  const synced = reconcileExadata(next);
+  const reconciled = reconcileExadata(next);
+  const synced = { ...reconciled, foundation: { ...reconciled.foundation, costGovernance: inheritRegionalCostGovernance(home, reconciled) } };
   return JSON.stringify(synced) === JSON.stringify(dr) ? dr : synced;
 }

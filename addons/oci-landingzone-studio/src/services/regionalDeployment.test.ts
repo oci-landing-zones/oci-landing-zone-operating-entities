@@ -21,7 +21,9 @@ describe('regional designs in the standard model', () => {
     const config = buildConfig(model);
     model.foundation.stackScope = 'regional';
     expect(model).toEqual({ ...before, foundation: { ...before.foundation, stackScope: 'regional' } });
-    expect(buildConfig(model)).toEqual({ ...config, stack_scope: 'regional' });
+    const regionalConfig = { ...config, stack_scope: 'regional' as const, cost_governance: { tags_enabled: false, budgets: {} } };
+    expect(buildConfig(model)).toEqual(regionalConfig);
+    expect(buildConfig(model)).toHaveProperty('cost_governance.tags_enabled', false);
     expect(serializeConfig(model)).toContain("stack_scope: 'regional'");
     model.foundation.stackScope = 'complete';
     expect(model).toEqual({ ...before, foundation: { ...before.foundation, stackScope: 'complete' } });

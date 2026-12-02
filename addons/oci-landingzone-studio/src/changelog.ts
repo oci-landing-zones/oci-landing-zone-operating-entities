@@ -42,6 +42,25 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 /** Newest first. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.7.0',
+    date: '2026-12-02',
+    title: 'IAM, Security, Observability and Governance in the design wizard',
+    changes: [
+      { kind: 'added', text: 'Use Governance to enable the six FinOps tags, assign an owner, map cost centers to business units and configure budget alerts. The diagram shows which resources each tag covers.' },
+      { kind: 'added', text: 'Use Security to select a CIS level and configure Cloud Guard, Vulnerability Scanning and OCI Bastion. New Home designs enable only Recipe 01. Under Advanced, select individual environments for Recipe 02.' },
+      { kind: 'fixed', text: 'Importing a configuration without cost governance preserves its empty budget selection when the design is saved, reopened and exported.' },
+      { kind: 'added', text: 'Manage environments in Foundation. Use IAM to review the common identity domain. Open Advanced to edit its name and see the generated IAM groups. Linked DR designs inherit the domain name and environments from Home.' },
+      { kind: 'changed', text: 'In Hub Network, you can remove or restore the monitoring, management and DNS subnets independently in hubs A, B, C and E. OCI Bastion requires the management subnet.' },
+      { kind: 'added', text: 'Set notification recipients in Observability, immediately before Review. Use a shared email list or set recipients for each topic.' },
+      { kind: 'changed', text: 'Review uses the final security and observability files from the first deployment. A second phase appears only when the design requires it. Review and the ZIP guide list the separate environment Security Zones stack as step 3, or step 4 for two-phase deployments.' },
+      { kind: 'changed', text: 'Observability opens with the entire diagram centered. Zoom in to read individual resource names.' },
+      { kind: 'changed', text: 'Observability and Review show separate Events and Alarms boxes in each owning compartment. The security compartment lists resources on the left and alarms in a wider column on the right, including in the diagram export.' },
+      { kind: 'changed', text: 'Use Show network flows in Network or Review to trace the complete path across hubs, spokes and platforms. Closing flows in Network restores the hub view.' },
+      { kind: 'changed', text: 'IAM group icons line up in rows of up to four in the diagram and Draw.io export.' },
+      { kind: 'changed', text: 'Each diagram shows resources from its own and earlier tabs. Foundation shows each environment’s compartments in the order Network, Security, Platform and Projects, plus the tenancy’s Default identity domain with Administrators. IAM adds the configured domain and its groups. Security introduces security services and Security Zones.' },
+    ],
+  },
+  {
     version: '0.6.2',
     date: '2026-11-13',
     title: 'OCI Bastion and DRG attachment drift fix',

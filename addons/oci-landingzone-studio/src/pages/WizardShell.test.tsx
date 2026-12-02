@@ -6,6 +6,7 @@ import { getLZ } from '../services/lzStore';
 import { buildGraph } from '../diagram/buildGraph';
 import { useDiagramPreview } from '../wizard/useDiagramPreview';
 import WizardShell from './WizardShell';
+import { defaultCostGovernance } from '../services/costGovernance';
 
 vi.mock('../services/lzStore', async (original) => ({
   ...await original<typeof import('../services/lzStore')>(), getLZ: vi.fn(),
@@ -23,6 +24,30 @@ beforeEach(() => {
 });
 
 describe('diagram layout error recovery', () => {
+  it.each(['environment', 'project'] as const)('keeps the wizard editable with a deleted cost-center %s filter', (dimension) => {
+    const model = emptyLzModel();
+    model.foundation.costGovernance = { ...defaultCostGovernance(), costCenterFilters: {
+      CC12345: { platform: null, environment: null, project: null, [dimension]: [`${dimension}:deleted`] },
+    } };
+    vi.mocked(getLZ).mockReturnValue({ id: 'test', name: 'Preserved design', createdAt: '', updatedAt: '', model });
+    vi.mocked(buildGraph).mockReturnValue({ nodes: [], edges: [] });
+    const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test']}><Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes></MemoryRouter>);
+    expect(html).toContain('Preserved design');
+    expect(html).toContain('id="lz-region-short-name"');
+  });
+  it('leaves notification settings in Observability and tags and budgets in Governance', () => {
+    vi.mocked(buildGraph).mockReturnValue({ nodes: [], edges: [] });
+    const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test']}><Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes></MemoryRouter>);
+    expect(html).toContain('Governance');
+    expect(html).toContain('Foundation diagram');
+    expect(html).toContain('Continue to step 2: IAM');
+    expect(html).not.toContain('Identity domain name');
+    expect(buildGraph).toHaveBeenLastCalledWith(expect.anything(), 1, expect.objectContaining({ showIdentityDomains: false, showSecurityZones: false, showEventsAndAlarms: false }), undefined, [], expect.anything());
+    expect(html).toContain('Observability');
+    expect(html).not.toContain('id="lz-observability-default"');
+    expect(html).not.toContain('id="cost-budgets-title"');
+    expect(html).not.toContain('id="cost-governance-tags-title"');
+  });
   it('shows generation errors in the form while rendering the previous complete diagram', () => {
     const previous = emptyLzModel();
     vi.mocked(buildGraph).mockReturnValue({ nodes: [], edges: [] });
@@ -58,6 +83,9 @@ describe('diagram layout error recovery', () => {
       <Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes>
     </MemoryRouter>);
     expect(html).toContain('Review your landing zone');
+    expect(html).toContain('Review diagram');
+    expect(html).toContain('Back to step 8: Observability');
+    expect(html).not.toContain('Continue to step');
     expect(html).toContain('new_extension.json');
     expect(html).not.toContain('id="lz-region-short-name"');
   });
