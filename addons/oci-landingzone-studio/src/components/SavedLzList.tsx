@@ -7,7 +7,7 @@
  * `onCurrentDeleted`, since the wizard can't stay on a Landing Zone that's gone.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { oracle } from '../theme';
 import { createDrLZ, deleteLZ, getLZ, getOutputs, listLZs, saveOutputs, restoreCombinedDesign, type LzMeta } from '../services/lzStore';
@@ -17,6 +17,8 @@ import { CONFIG_FILENAME, isCurrentOutputSet } from '../generator/outputNames';
 import { bundleFilename, downloadBlob, zipTextFiles } from '../export/zip';
 import { drRegionOptions } from '../services/disasterRecoveryDesign';
 import { drDesignFingerprint, isCurrentDrOutputSet } from '../services/disasterRecoverySavedDesign';
+import { generateDeploymentFiles } from '../services/deploymentGeneration';
+import { containsInlineSecrets } from '../services/hybridConnectivity';
 import { ErrorNotice } from './FieldError';
 
 const FONT = '"Oracle Sans", "Helvetica Neue", system-ui, -apple-system, sans-serif';
@@ -107,6 +109,8 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
   const [records, setRecords] = useState<LzMeta[]>(() => listLZs());
   const [storageError, setStorageError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<{ id: string; scope?: 'Home' | 'DR' } | null>(null);
+  const generationRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => { generationRequest.current?.abort(); }, []);
 
   const reload = () => setRecords(listLZs());
   useEffect(() => {
@@ -135,22 +139,23 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
   const combinedDesigns = useMemo(() => new Set(records.filter((record) => getLZ(record.id)?.disasterRecovery).map((record) => record.id)), [records]);
 
   async function downloadConfig(id: string, scope?: 'Home' | 'DR') {
-    if (downloading) return;
+    if (generationRequest.current) return;
     const record = getLZ(id);
     if (!record || (scope && !record.disasterRecovery)) { setStorageError('This Landing Zone is no longer available.'); return; }
+    const controller = new AbortController();
+    generationRequest.current = controller;
     setDownloading({ id, scope });
     setStorageError(null);
     try {
-      let files: Record<string, string>;
-      let config: string;
-      if (record.disasterRecovery) {
-        const { generateDrFileBundle } = await import('../services/disasterRecoveryGeneration');
-        files = await generateDrFileBundle(record.model, record.disasterRecovery.draft);
-        config = drDesignFingerprint(record.model, record.disasterRecovery.draft);
-      } else {
-        const { generateOutputs } = await import('../generator/generate');
-        ({ config, files } = await generateOutputs(record.model));
-      }
+      const { config, files } = await generateDeploymentFiles(
+        { model: record.model, legacyDr: record.disasterRecovery?.draft }, controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      const current = getLZ(id);
+      const currentConfig = current?.disasterRecovery
+        ? drDesignFingerprint(current.model, current.disasterRecovery.draft)
+        : current && serializeConfig(current.model);
+      if (currentConfig !== config) throw new Error('The saved design changed while generating. Try downloading it again.');
       const persisted = saveOutputs(id, { config, files });
       const downloadable = scope ? Object.fromEntries(Object.entries(files)
         .filter(([path]) => path.startsWith(`${scope}/`) || (path === 'README.txt' && !Object.hasOwn(files, `${scope}/README.txt`)))
@@ -160,8 +165,15 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
       downloadBlob(bundleFilename(`${record.name}${scope ? `-${scope.toLowerCase()}` : ''}`), zipTextFiles(downloadable));
       setStorageError(persisted.ok ? null : persisted.message ?? 'The configuration was downloaded, but its files could not be retained in browser storage.');
       reload();
-    } catch (error) { setStorageError(error instanceof Error ? error.message : 'Could not generate the configuration. Open the design to review it.'); }
-    finally { setDownloading(null); }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setStorageError(!containsInlineSecrets(record.model.hybridConnectivity) && error instanceof Error
+          ? error.message : 'Could not generate the configuration. Open the design to review it.');
+      }
+    } finally {
+      generationRequest.current = null;
+      if (!controller.signal.aborted) setDownloading(null);
+    }
   }
 
   function handleCreateDr(id: string) {

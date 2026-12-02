@@ -105,6 +105,8 @@ local digit_map = {
     first.base_int <= second.end_int && second.base_int <= first.end_int,
 
   assert_non_overlapping(entries, label)::
+    // The pair order first encounters entry 0 on the left and every other entry on the right.
+    local ranges = std.mapWithIndex(function(i, entry) self.parse(if i == 0 then 'first CIDR' else 'second CIDR', entry.cidr), entries);
     local overlaps = if std.length(entries) < 2 then [] else [
       '%s (%s) overlaps %s (%s)' % [
         entries[i].label,
@@ -114,7 +116,7 @@ local digit_map = {
       ]
       for i in std.range(0, std.length(entries) - 2)
       for j in std.range(i + 1, std.length(entries) - 1)
-      if self.overlaps(entries[i].cidr, entries[j].cidr)
+      if ranges[i].base_int <= ranges[j].end_int && ranges[j].base_int <= ranges[i].end_int
     ];
     assert std.length(overlaps) == 0 :
       '%s contains overlapping CIDRs: %s' % [label, std.join('; ', overlaps)];

@@ -207,9 +207,6 @@ Note: Ensure that all required values, including IP addresses, OCIDs, naming con
 &nbsp;
 
 **Step 3**. Run the stack with the updated Network Configuration JSON, which now includes the Private DNS blocks.<br>
-For post-deployment steps, you can follow a similar sequence as outlined in [One-OE + Hub A: One-Stack Deployment – Step #2](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md#step-2).
-
-
 &nbsp; 
 
 #### License

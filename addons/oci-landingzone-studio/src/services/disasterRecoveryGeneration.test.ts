@@ -66,6 +66,7 @@ describe('DR file generation', () => {
 
   it('exports a two-directory bundle from the real generator with no DR IAM or governance', async () => {
     const { model, draft } = design();
+    model.environments[0].securityZone = true;
     const files = await generateDrFileBundle(model, draft);
     expect(files['Home/config.jsonnet']).toBeDefined();
     expect(files['DR/config.jsonnet']).toBeDefined();
@@ -77,6 +78,18 @@ describe('DR file generation', () => {
     expect(files['DR/network.json']).not.toContain('10.0.128.0/21');
     expect(files['DR/security_cis2.json']).not.toContain('cloud_guard_configuration');
     expect(files['DR/observability_cis2.json']).toContain('dr@example.com');
+    const optionalZones = 'security_zones_environment_cis2.json';
+    expect(files[`Home/${optionalZones}`]).toBeDefined();
+    expect(files[`DR/${optionalZones}`]).toBeUndefined();
+    expect(files['Home/README.txt'].split('Deploy optional environment Security Zones')[1]).toContain(optionalZones);
+    expect(files['DR/README.txt']).not.toContain('Deploy optional environment Security Zones');
+    for (const scope of ['Home', 'DR']) {
+      expect(Object.keys(files).filter((path) => path.startsWith(`${scope}/`) && /\/(?:security|observability)_cis/.test(path)).sort())
+        .toEqual([`${scope}/observability_cis2.json`, `${scope}/security_cis2.json`]);
+      const guide = files[`${scope}/README.txt`];
+      expect(guide.match(/^  security_cis2\.json$/gm)).toHaveLength(1);
+      expect(guide.match(/^  observability_cis2\.json$/gm)).toHaveLength(1);
+    }
     expect(files['README.txt']).toContain('Home');
     expect(files['Home/README.txt']).toContain('Home Region deployment');
     expect(files['Home/README.txt']).toContain('save_output = true');

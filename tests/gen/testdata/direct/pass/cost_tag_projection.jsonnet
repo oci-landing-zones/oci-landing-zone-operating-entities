@@ -80,14 +80,20 @@ local nlb = hub_c.nlb_configuration.nlbs['NLB-FRA-LZ-HUB-TRUST-KEY'];
 assert scope(nlb, 'shared', 'notapplicable') && value(nlb, 'platform') == 'network';
 assert !std.objectHas(nlb.listeners['NLBLSNR-FRA-LZ-HUB-TRUST-KEY'], 'defined_tags');
 local security = result.security_cis1.security_zones_configuration;
-assert scope(security.recipes['SZ-RCP-LZ-03-SANDBOX-ENVIRONMENT-KEY'], 'sandbox', 'notapplicable');
-assert scope(security.security_zones['SZ-TGT-LZ-SANDBOX-EU-ENVIRONMENT-KEY'], 'sandbox-eu', 'notapplicable');
+assert scope(security.recipes['SZ-RCP-LZ-01-CIS-L1-KEY'], 'shared', 'notapplicable');
+assert scope(security.security_zones['SZ-TGT-LZ-CIS-L1-KEY'], 'shared', 'notapplicable');
+assert security.default_defined_tags[prefix + 'platform'] == 'security';
+local environment_zones = result.security_zones_environment.security_zones_configuration;
+assert scope(environment_zones.recipes['SZ-RCP-LZ-02-SANDBOX-ENVIRONMENT-KEY'], 'sandbox', 'notapplicable');
+assert scope(environment_zones.security_zones['SZ-TGT-LZ-SANDBOX-EU-ENVIRONMENT-KEY'], 'sandbox-eu', 'notapplicable');
+assert environment_zones.recipes['SZ-RCP-LZ-02-SANDBOX-ENVIRONMENT-KEY'].defined_tags[prefix + 'platform'] == 'security';
+assert environment_zones.security_zones['SZ-TGT-LZ-SANDBOX-EU-ENVIRONMENT-KEY'].defined_tags[prefix + 'platform'] == 'security';
 local obs = result.observability_cis1;
 assert scope(obs.alarms_configuration.alarms['AL-LZ-SANDBOX-VNIC-CONNTRACK-WARNING-KEY'], 'sandbox', 'notapplicable');
 assert scope(obs.events_configuration.event_rules['RUL-LZ-SANDBOX-EU-NOTIFY-SECURITY-KEY'], 'sandbox-eu', 'notapplicable');
 assert scope(obs.logging_configuration.log_groups['LGRP-LZ-SANDBOX-VCN-FLOW-KEY'], 'sandbox', 'notapplicable');
-assert scope(obs.logging_configuration.flow_logs['LOG-LZ-DEV-SUBNET-FLOW-KEY'], 'dev', 'notapplicable');
-assert scope(obs.logging_configuration.flow_logs['LOG-LZ-VCN-FLOW-KEY'], 'shared', 'notapplicable');
+assert scope(obs.logging_configuration.service_logs['LOG-LZ-DEV-SUBNET-FLOW-KEY-SN-FRA-LZ-DEV-NETWORK-DATA-KEY'], 'dev', 'notapplicable');
+assert scope(obs.logging_configuration.service_logs['LOG-LZ-VCN-FLOW-KEY-VCN-FRA-LZ-HUB-KEY'], 'shared', 'notapplicable');
 assert std.all([
   !std.objectHas(subscription, 'defined_tags')
   for topic in std.objectValues(obs.notifications_configuration.topics)

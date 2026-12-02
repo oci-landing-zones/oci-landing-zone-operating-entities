@@ -25,9 +25,10 @@ describe('canonical diagram preview', () => {
     model.bastion = { ...defaultBastion(), enabled: true, clientCidrs: '203.0.113.10/32' };
     const generated = await generateOutputs(model);
     const outputs = Object.fromEntries(Object.entries(generated.files).map(([name, value]) => [name, JSON.parse(value)]));
-    const final = outputs[`security_cis${cisLevel}.json`].bastions_configuration;
+    const security = outputs[`security_cis${cisLevel}.json`].bastions_configuration;
     expect(outputs[`security_cis${cisLevel}_pre.json`]).toBeUndefined();
-    const { inventory, network } = await generatePreview(model);
+    const { inventory, network, files } = await generatePreview(model);
+    expect(files.filter((file) => file.startsWith('security_cis'))).toEqual([`security_cis${cisLevel}.json`]);
     expect(network).toEqual(outputs['network.json']);
     expect(inventory).toEqual(extractGeneratedResources(outputs, outputs['iam.json'].compartments_configuration));
     if (cisLevel === 2) {
@@ -36,7 +37,7 @@ describe('canonical diagram preview', () => {
       expect(inventory.groups.find((group) => group.kind === 'events' && group.compartmentKey === 'TENANCY-ROOT')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
     }
     const group = inventory.groups.find((entry) => entry.kind === 'bastion')!;
-    expect(group.items).toEqual(Object.entries(final.bastions).map(([key, value]) => ({ key,
+    expect(group.items).toEqual(Object.entries(security.bastions).map(([key, value]) => ({ key,
       name: (value as { name: string }).name, subnetKey: (value as { subnet_id: string }).subnet_id,
     })));
     expect(group.compartmentKey).toBe('CMP-LZ-SECURITY-KEY');

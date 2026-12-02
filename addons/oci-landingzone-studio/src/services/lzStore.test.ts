@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { gzipSync, strFromU8, strToU8 } from 'fflate';
 import {
   createLZ, createDrLZ, linkedHomeRecord, defaultLzName, deleteLZ, duplicateLZ, getLZ, listLZs, renameLZ, saveLZ, saveOutputs, saveDisasterRecoveryLZ, getOutputs, restoreCombinedDesign,
 } from './lzStore';
@@ -55,6 +56,26 @@ describe('lzStore', () => {
     expect(window.localStorage.getItem(`lzng.lz.${saved.id}`)).toBe(raw);
     expect(saveLZ(saved.id, reopened.model).ok).toBe(true);
     expect(getLZ(saved.id)?.model.foundation.costGovernance?.tagsEnabled).toBe(false);
+  });
+
+  it.each([false, true])('requires regeneration for pre-version bundles, combined=%s', (combined) => {
+    const model = emptyLzModel();
+    const draft = createDrDraft(model);
+    const record = (combined
+      ? saveDisasterRecoveryLZ({ name: 'Combined', model, draft, sourceLabel: 'Home' })
+      : createLZ('Home', model)).record!;
+    const config = combined ? drDesignFingerprint(model, draft) : serializeConfig(model);
+    const files: Record<string, string> = combined
+      ? { 'Home/config.jsonnet': '{}', 'Home/network.json': '{}', 'DR/config.jsonnet': '{}', 'DR/network.json': '{}' }
+      : { 'network.json': '{}' };
+    const oldOutput = JSON.stringify({ config, files, generatedAt: '2026-01-01T00:00:00Z' });
+    window.localStorage.setItem(`lzng.lz.${record.id}.outputs`, strFromU8(gzipSync(strToU8(oldOutput)), true));
+
+    expect(getOutputs(record.id)).toBeNull();
+    expect(getLZ(record.id)?.model).toEqual(model);
+    expect(getOutputs(duplicateLZ(record.id).record!.id)).toBeNull();
+    expect(saveOutputs(record.id, { config, files }).ok).toBe(true);
+    expect(getOutputs(record.id)?.files).toEqual(files);
   });
 
   it.each(['regional', 'complete'] as const)('retains and restores the original combined source when the first edit uses %s scope', (scope) => {

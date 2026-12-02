@@ -123,23 +123,6 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   const activeStepLabel = STEP_PROGRESS_LABELS[activeStep] ?? sectionName;
   const diagramTitle = `${sectionName === 'Hub Network' ? 'Network' : sectionName} diagram`;
 
-  // Load the complete generation chunk and boot Jsonnet after the first paint.
-  // Generate shares its singleton promise, so an in-flight warm-up also removes
-  // duplicate work without delaying the dashboard.
-  React.useEffect(() => {
-    const warm = () => {
-      void import('../generator/generate')
-        .then(({ warmGenerator }) => warmGenerator())
-        .catch(() => { /* Generate reports the error and can retry. */ });
-    };
-    if (window.requestIdleCallback) {
-      const idleId = window.requestIdleCallback(warm, { timeout: 1_000 });
-      return () => window.cancelIdleCallback(idleId);
-    }
-    const timerId = window.setTimeout(warm, 0);
-    return () => window.clearTimeout(timerId);
-  }, []);
-
   // Changing step should start at the top, not wherever the previous step was scrolled.
   React.useEffect(() => {
     window.scrollTo({ top: 0 });

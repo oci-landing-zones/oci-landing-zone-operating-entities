@@ -3,12 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { strFromU8, unzipSync } from 'fflate';
 import { emptyLzModel } from '../model/defaults';
-import { createLZ, getOutputs, saveDisasterRecoveryLZ, saveOutputs } from '../services/lzStore';
+import { createLZ, getOutputs, saveDisasterRecoveryLZ, saveLZ, saveOutputs } from '../services/lzStore';
 import { createDrDraft } from '../services/disasterRecoveryDesign';
 import { drDesignFingerprint } from '../services/disasterRecoverySavedDesign';
 import { serializeConfig } from '../services/lzConfig';
-import { generateOutputs } from '../generator/generate';
-import { generateDrFileBundle } from '../services/disasterRecoveryGeneration';
+import { generateDeploymentFiles } from '../services/deploymentGeneration';
 import { emptyHybridConnectivity, newVpn } from '../services/hybridConnectivity';
 import { downloadBlob } from '../export/zip';
 import { downloadTextFile } from '../export/download';
@@ -36,14 +35,14 @@ vi.mock('react/jsx-runtime', async (original) => {
   } };
 });
 vi.mock('react-router-dom', async (original) => ({ ...await original<typeof import('react-router-dom')>(), useParams: () => ({ id: controls.id }) }));
-vi.mock('../generator/generate', () => ({ generateOutputs: vi.fn() }));
-vi.mock('../services/disasterRecoveryGeneration', () => ({ generateDrFileBundle: vi.fn() }));
+vi.mock('../services/deploymentGeneration', () => ({ generateDeploymentFiles: vi.fn() }));
 vi.mock('../services/diagramPreview', () => ({ loadDiagramPreview: vi.fn() }));
 vi.mock('../export/download', () => ({ downloadTextFile: vi.fn() }));
 vi.mock('../export/zip', async (original) => ({ ...await original<typeof import('../export/zip')>(), downloadBlob: vi.fn() }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(generateDeploymentFiles).mockReset();
   controls.buttons = [];
   const data = new Map<string, string>();
   Object.assign(globalThis, { window: { localStorage: {
@@ -132,6 +131,24 @@ async function downloadedFiles() {
 }
 
 describe('deployment downloads use the current factory', () => {
+  it('discards files when the saved design changes during generation', async () => {
+    const model = emptyLzModel();
+    const record = createLZ('Home', model).record!;
+    const config = serializeConfig(model);
+    saveOutputs(record.id, { config, files: { 'network.json': '{"revision":"old"}' } });
+    vi.mocked(generateDeploymentFiles).mockImplementationOnce(async () => {
+      expect(saveLZ(record.id, { ...model, foundation: { ...model.foundation, cisLevel: model.foundation.cisLevel === 1 ? 2 : 1 } }).ok).toBe(true);
+      return { config, files: { 'network.json': '{}' } };
+    });
+    renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+
+    await button('Download LZ config')();
+
+    expect(downloadBlob).not.toHaveBeenCalled();
+    expect(generateDeploymentFiles).toHaveBeenCalledOnce();
+    expect(getOutputs(record.id)?.files).toEqual({ 'network.json': '{"revision":"old"}' });
+  });
+
   it('keeps session keys in explicit artifacts while omitting them from the guide and browser cache', async () => {
     const model = emptyLzModel();
     model.foundation.notifications!.default = 'ops@example.com';
@@ -143,7 +160,7 @@ describe('deployment downloads use the current factory', () => {
     const record = createLZ('Home', model).record!;
     controls.id = record.id;
     const config = serializeConfig(model);
-    vi.mocked(generateOutputs).mockResolvedValue({ config, files: { 'network.json': '{"shared_secret":"SyntheticSessionKey123"}' }, primary: ['network.json'], secondary: [] });
+    vi.mocked(generateDeploymentFiles).mockResolvedValue({ config, files: { 'network.json': '{"shared_secret":"SyntheticSessionKey123"}' } });
     renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
     await button('Download files')();
     const files = await downloadedFiles();
@@ -173,7 +190,7 @@ describe('deployment downloads use the current factory', () => {
     controls.id = record.id;
     const config = serializeConfig(model);
     saveOutputs(record.id, { config, files: { 'network.json': '{"revision":"old"}', 'removed.json': '{"revision":"old"}' } });
-    vi.mocked(generateOutputs).mockResolvedValue({ config, files: { 'network.json': '{"revision":"fresh"}' }, primary: ['network.json'], secondary: [] });
+    vi.mocked(generateDeploymentFiles).mockResolvedValue({ config, files: { 'network.json': '{"revision":"fresh"}' } });
     renderToStaticMarkup(<MemoryRouter>{surface === 'Review'
       ? <WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider>
       : <SavedLzList />}</MemoryRouter>);
@@ -182,7 +199,7 @@ describe('deployment downloads use the current factory', () => {
     await click();
     await click();
 
-    expect(generateOutputs).toHaveBeenCalledTimes(2);
+    expect(generateDeploymentFiles).toHaveBeenCalledTimes(2);
     expect(await downloadedFiles()).toEqual({ 'config.jsonnet': config, 'network.json': '{"revision":"fresh"}',
       'README.txt': expect.stringContaining('configuration_source = "ocibucket"') });
     expect(getOutputs(record.id)?.files).toEqual({ 'network.json': '{"revision":"fresh"}' });
@@ -195,14 +212,15 @@ describe('deployment downloads use the current factory', () => {
     saveOutputs(record.id, { config: drDesignFingerprint(model, draft), files: {
       'Home/config.jsonnet': '{}', 'Home/network.json': '{"revision":"old"}', 'DR/config.jsonnet': '{}', 'DR/network.json': '{"revision":"old"}', 'Home/removed.json': '{"revision":"old"}',
     } });
-    vi.mocked(generateDrFileBundle).mockResolvedValue({ 'Home/network.json': '{"revision":"fresh-home"}', 'DR/network.json': '{"revision":"fresh-dr"}' });
+    vi.mocked(generateDeploymentFiles).mockResolvedValue({ config: drDesignFingerprint(model, draft), files: { 'Home/network.json': '{"revision":"fresh-home"}', 'DR/network.json': '{"revision":"fresh-dr"}' } });
     renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
 
     await button('Download LZ config')();
     expect(await downloadedFiles()).toEqual({ 'network.json': '{"revision":"fresh-home"}' });
     await button('Download LZ DR config')();
     expect(await downloadedFiles()).toEqual({ 'network.json': '{"revision":"fresh-dr"}' });
-    expect(generateDrFileBundle).toHaveBeenCalledTimes(2);
+    expect(generateDeploymentFiles).toHaveBeenCalledTimes(2);
+    expect(generateDeploymentFiles).toHaveBeenCalledWith({ model, legacyDr: draft }, expect.any(AbortSignal));
     expect(getOutputs(record.id)?.files).toEqual({ 'Home/network.json': '{"revision":"fresh-home"}', 'DR/network.json': '{"revision":"fresh-dr"}' });
   });
 
@@ -210,10 +228,10 @@ describe('deployment downloads use the current factory', () => {
     const model = emptyLzModel();
     const draft = createDrDraft(model);
     saveDisasterRecoveryLZ({ name: 'Combined', model, draft, sourceLabel: 'Home' });
-    vi.mocked(generateDrFileBundle).mockResolvedValue({
+    vi.mocked(generateDeploymentFiles).mockResolvedValue({ config: drDesignFingerprint(model, draft), files: {
       'Home/network.json': '{}', 'Home/README.txt': 'Home instructions',
       'DR/network.json': '{}', 'DR/README.txt': 'DR instructions', 'README.txt': 'Combined instructions',
-    });
+    } });
     renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
     await button('Download LZ config')();
     expect((await downloadedFiles())['README.txt']).toBe('Home instructions');
@@ -235,8 +253,7 @@ describe('deployment downloads use the current factory', () => {
       : { 'network.json': '{"revision":"old"}' };
     saveOutputs(record.id, { config: surface === 'legacy card' ? drDesignFingerprint(model, draft) : serializeConfig(model), files });
     const saved = getOutputs(record.id);
-    vi.mocked(generateOutputs).mockRejectedValue(new Error('Factory failed'));
-    vi.mocked(generateDrFileBundle).mockRejectedValue(new Error('Factory failed'));
+    vi.mocked(generateDeploymentFiles).mockRejectedValue(new Error('Factory failed'));
     renderToStaticMarkup(<MemoryRouter>{surface === 'Review'
       ? <WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider>
       : <SavedLzList />}</MemoryRouter>);

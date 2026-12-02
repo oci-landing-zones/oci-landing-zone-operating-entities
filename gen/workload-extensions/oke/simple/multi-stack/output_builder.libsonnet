@@ -93,6 +93,31 @@ function(profile, env_name='prod', platform_name='oke') {
       },
     },
 
+  local owned_log_targets = std.flattenArrays([
+    [key] + std.objectFields(vcn.subnets)
+    for key in std.objectFields(multi_stack_category.vcns)
+    for vcn in [multi_stack_category.vcns[key]]
+  ]),
+  local scoped_observability(doc) =
+    local logging = doc.logging_configuration;
+    local group_key = n.key_global('LGRP', route_segments + ['VCN', 'FLOW']);
+    local foundation_group_key = n.key_global('LGRP', scope.key_segments + ['VCN', 'FLOW']);
+    local service_logs = {
+      [key]: log { log_group_id: group_key }
+      for key in std.objectFields(logging.service_logs)
+      for log in [logging.service_logs[key]]
+      if log.service == 'flowlogs' && std.member(owned_log_targets, log.resource_id)
+    };
+    {
+      logging_configuration: logging {
+        log_groups: {
+          [if std.length(service_logs) > 0 then group_key]: logging.log_groups[foundation_group_key] {
+            name: n.display_global('lgrp', scope.name_segments + [plat, 'vcn', 'flow']),
+          },
+        },
+        service_logs: service_logs,
+      },
+    },
   oke_network: {
     network_configuration: {
       network_configuration_categories: {
@@ -125,9 +150,7 @@ function(profile, env_name='prod', platform_name='oke') {
   // Multi-stack is deployed over an existing Landing Zone, so publish only
   // the OKE platform tag namespace and not the baseline role namespace.
   oke_governance: aggregated.governance,
-  oke_observability_cis1: rendered_lz.observability_cis1,
-  oke_observability_cis1_pre: rendered_lz.observability_cis1_pre,
-  oke_observability_cis2: rendered_lz.observability_cis2,
-  oke_observability_cis2_pre: rendered_lz.observability_cis2_pre,
+  oke_observability_cis1: scoped_observability(rendered_lz.observability_cis1),
+  oke_observability_cis2: scoped_observability(rendered_lz.observability_cis2),
   oke: rendered_lz.extra.oke,
 }

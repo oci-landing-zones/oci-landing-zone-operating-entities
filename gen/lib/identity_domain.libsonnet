@@ -20,5 +20,5 @@ local allowed_name_chars = std.stringChars('abcdefghijklmnopqrstuvwxyzABCDEFGHIJ
 
   common_name(config):: self.normalize(std.get(config, 'identity_domains', {})).common.display_name,
 
-  group(domain, name):: "'%s'/'%s'" % [domain, name],
+  group(domain, name):: "'" + domain + "'/'" + name + "'",
 }

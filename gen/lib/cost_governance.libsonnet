@@ -1,4 +1,5 @@
 local validation = import 'validation.libsonnet';
+local cost_tags = import 'cost_tags.libsonnet';
 local tag_names = ['tag-lz-cost-center', 'tag-lz-business-unit', 'tag-lz-owner', 'tag-lz-platform', 'tag-lz-environment', 'tag-lz-project'];
 local letters = 'abcdefghijklmnopqrstuvwxyz';
 local alphanumeric = letters + '0123456789';
@@ -82,6 +83,7 @@ local budget_presets(projects) =
     {
       tags_enabled: tags_enabled,
       cost_center_business_units: unit_assignments,
+      assignment_buckets:: cost_tags.assignment_buckets(self.cost_center_assignments),
       cost_center_assignments: {
         [center]:
           assert center != '' && center == std.stripChars(center, ' \t\n\r') : label + '.cost_center_assignments requires non-empty cost center values';

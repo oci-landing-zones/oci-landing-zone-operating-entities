@@ -35,10 +35,9 @@ describe('deploymentStages', () => {
     expect(stages[1].files).toEqual([...persistent, 'network_backends.json', ...controls, ...workloads]);
   });
 
-  it('respects distinct legacy prerequisite files without repeating control families in one phase', () => {
+  it('uses the final controls when a legacy prerequisite file is present', () => {
     const stages = deploymentStages(['network.json', 'security_cis2.json', 'observability_cis2_pre.json', 'observability_cis2.json']);
     expect(stages.map((stage) => stage.files)).toEqual([
-      ['network.json', 'security_cis2.json', 'observability_cis2_pre.json'],
       ['network.json', 'security_cis2.json', 'observability_cis2.json'],
     ]);
   });

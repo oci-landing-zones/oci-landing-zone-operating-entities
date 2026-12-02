@@ -51,10 +51,6 @@ export function deploymentStages(availableFiles: string[], completionNetwork: 'n
   if (!available.has(completionNetwork)) throw new Error(`Generate ${completionNetwork} before selecting it for deployment.`);
   const keep = (files: string[]) => [...new Set(files.filter((file) => available.has(file)))];
   const controls = deployable.filter((file) => /^(security|observability)_cis[12]\.json$/.test(file));
-  const initialControls = controls.map((file) => {
-    const pre = file.replace('.json', '_pre.json');
-    return available.has(pre) ? pre : file;
-  });
   const extensionFiles = deployable.filter((file) =>
     !persistent.includes(file)
     && file !== 'network.json'
@@ -64,7 +60,7 @@ export function deploymentStages(availableFiles: string[], completionNetwork: 'n
     && !file.startsWith('observability_cis'),
   );
 
-  const firstFiles = keep([...persistent, 'network.json', ...initialControls]);
+  const firstFiles = keep([...persistent, 'network.json', ...controls]);
   const first = {
     title: '1. Create the landing zone',
     description: 'Deploy the network, security controls, and observability together.',

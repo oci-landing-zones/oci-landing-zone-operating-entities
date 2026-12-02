@@ -5,6 +5,8 @@
 //
 // function(raw_config) → { network, network_backends?, ... }
 //
+local combine_environment_zones = import 'addons/oci-security-zones/combined.libsonnet';
+local explicit_flow_logs = import 'lib/explicit_flow_logs.libsonnet';
 local governance_builder = import 'builders/governance.libsonnet';
 local hub_integration_builder = import 'builders/hub_integration.libsonnet';
 local iam_builder = import 'builders/iam.libsonnet';
@@ -33,7 +35,7 @@ local extension_registry = {
   ocvs: import 'workload-extensions/ocvs/ocvs.libsonnet',
 };
 
-function(raw_config, include_platform_flow_logs=false)
+function(raw_config)
   local ctx = render_context.from_raw_config(raw_config);
   local config = ctx.config;
   local n = ctx.n;
@@ -156,8 +158,19 @@ function(raw_config, include_platform_flow_logs=false)
   local checked_iam = policy_limits.validate(assembled_iam, 400);
 
   // --- Build security, observability, governance ---
-  local security = security_builder(config, n, realm, topo);
-  local observability = observability_builder(config, n, realm, topo, include_platform_flow_logs);
+  local security = security_builder(config, n, realm);
+  local zone_profiles = [
+    {
+      realm: config.realm,
+      reporting_region: config.region,
+      cis_level: config.cis_level,
+      environment_name: entry.env_name,
+      recipe_compartment_id: n.key_global('CMP', ['SECURITY']),
+      target_compartment_id: topo.env_compartment_key(entry),
+    }
+    for entry in topo.security_target_env_entries()
+  ];
+  local observability = observability_builder(config, n, realm, topo);
   local network_base = hub.pre + hub_integration_pre + extension_network + {
     network_configuration+: {
       network_configuration_categories+: spoke_network.categories + network_only_categories,
@@ -188,38 +201,13 @@ function(raw_config, include_platform_flow_logs=false)
     // Governance output: tag namespaces and definitions
     governance: governance_builder(config, n) + extension_governance,
 
-    // Security outputs: extension-owned prerequisites must be available in the
-    // pre phase as well as the final phase. Consumers deploy the pre artifact
-    // before extension resources such as OKE clusters and node pools.
-    security_cis1_pre: security.cis1_pre + extension_security_cis1,
     security_cis1: security.cis1 + extension_security_cis1,
-    security_cis2_pre: security.cis2_pre + extension_security_cis2,
     security_cis2: security.cis2 + extension_security_cis2,
+    [if config.stack_scope == 'complete' && std.length(zone_profiles) > 0 then 'security_zones_environment']:
+      combine_environment_zones(zone_profiles, config),
 
-    // Observability outputs: 4 CIS variants. Extension observability is
-    // non-logging by contract, so it belongs in pre and final variants.
-    observability_cis1_pre: observability.cis1_pre + extension_observability_cis1,
-    observability_cis1: observability.cis1 + extension_observability_cis1,
-    observability_cis2_pre: observability.cis2_pre + extension_observability_cis2,
-    observability_cis2: observability.cis2 + extension_observability_cis2,
-
-    // Config-mode emits optional environment zones separately from the Recipe 01 baseline.
-    environment_security_zones()::
-      local profiles = [
-        {
-          realm: config.realm,
-          reporting_region: config.region,
-          cis_level: config.cis_level,
-          environment_name: entry.env_name,
-          recipe_compartment_id: n.key_global('CMP', ['SECURITY']),
-          target_compartment_id: topo.env_compartment_key(entry),
-        }
-        for entry in topo.ordered_env_entries()
-        if std.member(if std.get(config, 'security_targets') == null then [] else config.security_targets, entry.env_name)
-      ];
-      if config.stack_scope == 'complete' && std.length(profiles) > 0 then
-        (import 'addons/oci-security-zones/combined.libsonnet')(profiles, config)
-      else null,
+    observability_cis1: explicit_flow_logs(assembled_network, observability.cis1 + extension_observability_cis1),
+    observability_cis2: explicit_flow_logs(assembled_network, observability.cis2 + extension_observability_cis2),
 
     // Extra outputs from extensions (e.g. oke)
     [if std.length(std.objectFields(extension_extra)) > 0 then 'extra']: extension_extra,

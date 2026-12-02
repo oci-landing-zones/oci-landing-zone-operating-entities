@@ -349,7 +349,7 @@ Contract phases:
 - `render(params)`: returns contributions keyed by domain:
   - `network`: merged into `network_configuration_categories` for networked extensions
   - `iam`: merged into IAM output
-  - `security_cis1`, `security_cis2`: merged into both pre and final security outputs so extension prerequisites exist before extension resources are deployed
+  - `security_cis1`, `security_cis2`: merged into the corresponding CIS security file, which includes the prerequisites for extension resources
   - `observability_cis1`, `observability_cis2`: merged into observability outputs
   - Any other generic key (e.g. `oke`): collected into `result.extra`
 
@@ -400,9 +400,7 @@ Keep extension-specific placement and parameter semantics in the extension's own
 
 ## 9. Generation Modes
 
-The published One-OE one-stack security entrypoints use a local `output_builder.libsonnet` to publish only Recipe 01 and its landing-zone target, while preserving Cloud Guard, scanning and CIS2 Vault resources. There are no published `oneoe_security_cis*_pre.json` files. The generic builder's security pre/final variants remain available to publication adapters and workload-extension consumers; do not remove them as a side effect of changing this publication family. Additional published zones are owned by `gen/addons/oci-security-zones/`. Observability publication and staging are unchanged by this security boundary.
-
-Config mode applies Recipe 01 to the landing-zone compartment. Selected Recipe 02 environment zones are generated as a separate add-on file.
+The core security outputs apply Recipe 01 by default to the landing-zone compartment and include the enabled Cloud Guard and scanning controls and CIS2 Vault resources. The Factory composes selected Recipe 02 environments through `gen/addons/oci-security-zones/combined.libsonnet` in a separate file.
 
 **Default mode** (`bash gen/generate.sh`):
 Walks all `.jsonnet` entry points under `gen/`, evaluates each one, and writes formatted JSON output to the repo root (mirroring the directory structure). Generic entry points may import `defaults.libsonnet` for reusable baselines, while published entry points import their local `profiles.libsonnet`. Published entry points either call `landing_zone.libsonnet` directly or select a single result field from a local profile output builder.

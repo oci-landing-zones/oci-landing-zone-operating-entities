@@ -70,18 +70,18 @@ function(config, n, realm_constants, topo)
 
     // Tenancy-level allow statement
     tenancy_allow(grp_name, verb, resource)::
-      "allow group %s to %s %s in tenancy" % [self.domain_grp(grp_name), verb, resource],
+      'allow group ' + self.domain_grp(grp_name) + ' to ' + verb + ' ' + resource + ' in tenancy',
 
     // Tenancy-level allow with custom where clause
     tenancy_allow_where(grp_name, verb, resource, where_clause)::
-      "allow group %s to %s %s in tenancy %s" % [self.domain_grp(grp_name), verb, resource, where_clause],
+      'allow group ' + self.domain_grp(grp_name) + ' to ' + verb + ' ' + resource + ' in tenancy ' + where_clause,
 
     // TBAC-tagged allow in a compartment (with optional permission restrictions)
     tbac_allow(grp_name, verb, resource, cmp, tag_role, restrictions=[])::
-      local prefix = "allow group %s to %s %s in compartment %s" % [self.domain_grp(grp_name), verb, resource, cmp];
-      local tag_cond = "sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [self.tbac_tag, tag_role];
+      local prefix = 'allow group ' + self.domain_grp(grp_name) + ' to ' + verb + ' ' + resource + ' in compartment ' + cmp;
+      local tag_cond = 'sets-intersect(target.resource.compartment.tag.' + self.tbac_tag + ", ('" + tag_role + "'))";
       if std.length(restrictions) == 0 then
-        '%s where %s' % [prefix, tag_cond]
+        prefix + ' where ' + tag_cond
       else
-        '%s where all{%s, %s}' % [prefix, tag_cond, std.join(', ', restrictions)],
+        prefix + ' where all{' + tag_cond + ', ' + std.join(', ', restrictions) + '}',
   }

@@ -1,6 +1,8 @@
 // Cost-center filters intersect across dimensions and map each center to its Business Unit.
 // contains: "assignment_contracts": true
 local lz = import 'gen/landing_zone.libsonnet';
+local cost_governance = import 'gen/lib/cost_governance.libsonnet';
+local cost_tags = import 'gen/lib/cost_tags.libsonnet';
 local oke_profile = (import 'gen/workload-extensions/oke/simple/published_profiles.libsonnet').cis1_config;
 local prefix = 'tagns-lz-cost-governance.tag-lz-';
 local config = {
@@ -48,4 +50,23 @@ assert cost_budget.target.values == [prefix + 'cost-center.CC12345'];
 assert center(cluster) == 'tobedefined';
 assert center(cluster.options.service_lb_config) == 'CC1';
 assert center(cluster.options.persistent_volume_config) == 'tobedefined';
+
+local indexed_config = { cost_governance: cost_governance.normalize(tagging({
+  CC1: { platform: ['network'], environment: ['prod'], project: ['payments', 'payments'] },
+  CC2: { environment: ['preprod'] },
+  CC3: { project: ['research'] },
+})) };
+local scoped_center(platform, environment, project, explicit={}) =
+  cost_tags.for_scope(indexed_config, platform, environment, project, explicit)[prefix + 'cost-center'];
+assert scoped_center('network', 'prod', 'payments') == 'CC1';
+assert scoped_center('security', 'preprod', 'payments') == 'CC2';
+assert scoped_center('security', 'prod', 'research') == 'CC3';
+assert scoped_center('network', 'prod', 'payments', { [prefix + 'environment']: 'preprod' }) == 'CC2';
+assert scoped_center('network', 'prod', 'payments', { [prefix + 'cost-center']: 'OVERRIDE' }) == 'OVERRIDE';
+
+local many_scoped = render({
+  ['CC' + i]: { platform: ['network'], project: [if i == 1 then 'payments' else 'project-' + i] }
+  for i in std.range(1, 500)
+});
+assert center(payment_subnet(many_scoped, 'prod')) == 'CC1';
 { assignment_contracts: true }

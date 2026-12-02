@@ -333,7 +333,7 @@ export function importConfig(value: unknown): ImportedConfig {
       return [key, { ...entry, extension: { ...extension, params: currentParams } }];
     }));
     return [name, { ...env, projects: env.projects ?? {}, platforms }];
-  })), security_targets: config.security_targets ?? [], shared_platforms: config.shared_platforms ?? {} };
+  })), security_targets: securityTargets, shared_platforms: config.shared_platforms ?? {} };
   delete expected.identity_domain_name;
   if (domainName !== undefined) expected.identity_domains = { common: { display_name: domainName } };
   for (const flag of securityFlags) if (config[flag] === true) delete expected[flag];
