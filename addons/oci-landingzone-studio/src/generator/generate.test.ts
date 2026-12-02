@@ -246,7 +246,7 @@ describe('generator (go-jsonnet wasm)', () => {
     const out = await generateOutputs(model);
     expect(out.files['iam.json']).toBeUndefined();
     expect(out.files['governance.json']).toBeUndefined();
-    expect(out.files['security_cis2_pre.json']).toContain('vaults');
+    expect(out.files['security_cis2.json']).toContain('vaults');
     const security = JSON.stringify(JSON.parse(out.files['security_cis2.json']));
     expect(security).not.toContain('security_zones');
     expect(security).not.toContain('cloud_guard');
@@ -371,12 +371,8 @@ describe('generator (go-jsonnet wasm)', () => {
   it('emits the full artifact set for a default wizard model', async () => {
     const out = await generateOutputs(emptyLzModel());
     expect(out.primary).toEqual(['network.json']);
-    expect(out.secondary).toContain('iam.json');
-    expect(out.secondary).toContain('governance.json');
-    expect(out.secondary).toContain('security_cis2.json');
-    expect(out.secondary).toContain('observability_cis2.json');
-    expect(out.secondary).not.toContain('network.json');
-    expect(Object.keys(out.files).length).toBe(7);
+    expect(out.secondary).toEqual(['governance.json', 'iam.json', 'observability_cis2.json', 'security_cis2.json', 'security_zones_environment_cis2.json']);
+    expect(Object.keys(out.files).sort()).toEqual([...out.primary, ...out.secondary].sort());
     expect(out.config).toContain("kind: 'hub_a'");
 
     const net = JSON.parse(out.files['network.json']).network_configuration;

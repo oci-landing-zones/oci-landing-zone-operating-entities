@@ -2,10 +2,14 @@ local cost_tags = import '../../../lib/cost_tags.libsonnet';
 // OKE identity output builder.
 
 local desc = import '../../../descriptions.libsonnet';
+local identity_domain = import '../../../lib/identity_domain.libsonnet';
 local bastion_policies = import '../../../builders/iam/bastion_policies.libsonnet';
 
-function(ctx) {
+function(ctx)
+local domain = identity_domain.common_name(ctx.params.config);
+{
   local n = ctx.n,
+  local domain_group(name) = identity_domain.group(domain, name),
   local tags = cost_tags.field(ctx.params.config, 'iam', environment=ctx.scope.scope_name),
   // Do not derive names through `self`: this object is merged across OKE
   // platforms, and self can resolve to a later platform's context.
@@ -29,22 +33,24 @@ function(ctx) {
     "request.principal.type = 'nodepool'",
     'request.principal.compartment.id = target.compartment.id',
   ],
-  // Orchestrator can create classic groups before the defined tag namespace.
-  groups_configuration+: {
-    groups+: {
-      [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: {
-        name: group_names.admins,
-        description: desc.group.platform(ctx.env_long_title, 'OKE', 'cluster management administration'),
-      },
-      [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'RBAC-ADMIN'])]: {
-        name: group_names.rbac_admin,
-        description: desc.group.platform(ctx.env_long_title, 'OKE', 'Kubernetes RBAC administration'),
-      },
-      [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'RBAC-VIEWER'])]: {
-        name: group_names.rbac_viewer,
-        description: desc.group.platform(ctx.env_long_title, 'OKE', 'Kubernetes RBAC viewer'),
-      },
+  local groups = {
+    [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'ADMINS'])]: {
+      name: group_names.admins,
+      description: desc.group.platform(ctx.env_long_title, 'OKE', 'cluster management administration'),
     },
+    [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'RBAC-ADMIN'])]: {
+      name: group_names.rbac_admin,
+      description: desc.group.platform(ctx.env_long_title, 'OKE', 'Kubernetes RBAC administration'),
+    },
+    [n.key_global('GRP', [ctx.env, 'PLATFORM', ctx.plat, 'RBAC-VIEWER'])]: {
+      name: group_names.rbac_viewer,
+      description: desc.group.platform(ctx.env_long_title, 'OKE', 'Kubernetes RBAC viewer'),
+    },
+  },
+  groups_configuration+: { groups+: groups },
+  [if domain != identity_domain.default_name then 'identity_domain_groups_configuration']+: {
+    default_identity_domain_id: 'COMMON-DOMAIN',
+    groups+: groups,
   },
 
   policies_configuration+: {
@@ -66,17 +72,17 @@ function(ctx) {
         compartment_id: 'TENANCY-ROOT',
 
         statements: [
-          "allow group 'id_lz_common'/'%s' to read all-resources in compartment %s" % [group_names.admins, cmp_path],
-          "allow group 'id_lz_common'/'%s' to manage cluster-family in compartment %s" % [group_names.admins, cmp_path],
-          "allow group 'id_lz_common'/'%s' to manage instance-family in compartment %s" % [group_names.admins, cmp_path],
-          "allow group 'id_lz_common'/'%s' to use vnics in compartment %s" % [group_names.admins, cmp_path],
-          "allow group 'id_lz_common'/'%s' to inspect compartments in compartment %s" % [group_names.admins, cmp_path],
-          "allow group 'id_lz_common'/'%s' to read virtual-network-family in compartment %s" % [group_names.admins, net_path],
-          "allow group 'id_lz_common'/'%s' to use subnets in compartment %s" % [group_names.admins, net_path],
-          "allow group 'id_lz_common'/'%s' to use network-security-groups in compartment %s" % [group_names.admins, net_path],
-          "allow group 'id_lz_common'/'%s' to use vnics in compartment %s" % [group_names.admins, net_path],
-          "allow group 'id_lz_common'/'%s' to manage private-ips in compartment %s" % [group_names.admins, net_path],
-          "allow group 'id_lz_common'/'%s' to use compute-capacity-reservations in compartment %s" % [group_names.admins, cmp_path],
+          "allow group %s to read all-resources in compartment %s" % [domain_group(group_names.admins), cmp_path],
+          "allow group %s to manage cluster-family in compartment %s" % [domain_group(group_names.admins), cmp_path],
+          "allow group %s to manage instance-family in compartment %s" % [domain_group(group_names.admins), cmp_path],
+          "allow group %s to use vnics in compartment %s" % [domain_group(group_names.admins), cmp_path],
+          "allow group %s to inspect compartments in compartment %s" % [domain_group(group_names.admins), cmp_path],
+          "allow group %s to read virtual-network-family in compartment %s" % [domain_group(group_names.admins), net_path],
+          "allow group %s to use subnets in compartment %s" % [domain_group(group_names.admins), net_path],
+          "allow group %s to use network-security-groups in compartment %s" % [domain_group(group_names.admins), net_path],
+          "allow group %s to use vnics in compartment %s" % [domain_group(group_names.admins), net_path],
+          "allow group %s to manage private-ips in compartment %s" % [domain_group(group_names.admins), net_path],
+          "allow group %s to use compute-capacity-reservations in compartment %s" % [domain_group(group_names.admins), cmp_path],
         ],
       },
 
@@ -90,8 +96,8 @@ function(ctx) {
         compartment_id: 'TENANCY-ROOT',
 
         statements: [
-          "allow group 'id_lz_common'/'%s' to use cluster in compartment %s" % [group_names.rbac_admin, cmp_path],
-          "allow group 'id_lz_common'/'%s' to use cluster in compartment %s" % [group_names.rbac_viewer, cmp_path],
+          "allow group %s to use cluster in compartment %s" % [domain_group(group_names.rbac_admin), cmp_path],
+          "allow group %s to use cluster in compartment %s" % [domain_group(group_names.rbac_viewer), cmp_path],
         ],
       },
 
@@ -134,8 +140,8 @@ function(ctx) {
         compartment_id: ctx.cmp_key,
 
         statements: (if ctx.public_load_balancer then [
-          "allow group 'id_lz_common'/'%s' to manage leaf-certificate-family in compartment %s" % [
-            n.display_global('grp', ['security', 'admin']),
+          "allow group %s to manage leaf-certificate-family in compartment %s" % [
+            domain_group(n.display_global('grp', ['security', 'admin'])),
             cmp_name,
           ],
           // OKE's OCI Certificates integration requires the aggregate leaf
@@ -150,8 +156,8 @@ function(ctx) {
           // The platform compartment contains one OKE cluster and one
           // cluster-specific key. Compartment placement is the target boundary;
           // no key OCID or target-key tag condition is required.
-          "allow group 'id_lz_common'/'%s' to manage keys in compartment %s" % [
-            n.display_global('grp', ['security', 'admin']),
+          "allow group %s to manage keys in compartment %s" % [
+            domain_group(n.display_global('grp', ['security', 'admin'])),
             cmp_name,
           ],
           "allow any-user to use keys in compartment %s where all { %s }" % [

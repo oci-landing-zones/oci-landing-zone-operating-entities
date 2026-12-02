@@ -109,7 +109,7 @@ Studio currently provides a guided interface for the following repository-suppor
 |---|---|
 | Landing Zone baseline | One-OE config-driven generation |
 | Hub network | Hub A, Hub B, Hub C, and Hub E |
-| Environments | Environment networks, optional OCI Security Zones, and projects |
+| Environments | Environment networks, projects, and optional OCI Security Zones for separate deployment |
 | Platforms | Environment OKE (`oke_simple`), Custom, EXACC, and EXACS platforms; shared Custom, EXACC, and EXACS platforms. Choose a type from each panel's dropdown. |
 | Exadata fields | Shared, hybrid, and dedicated EXACC/EXACS selections map to UC1, UC2, and UC3; EXACC stays networkless, while EXACS creates networks where AVMC/VMCs are placed. |
 | Hybrid connectivity | BGP/static VPNs with two tunnels, private provider FastConnect circuits, custom attachment routing, and inline VPN/BGP keys |
@@ -117,7 +117,7 @@ Studio currently provides a guided interface for the following repository-suppor
 | Deployment scope | Complete or regional DR using the standard wizard |
 | Remote peering | Multiple RPC acceptor/requester connections; same tenancy for regional DR, same or cross tenancy for complete deployments |
 
-Hub A, B, and C use the final `network.json`; managed firewall and NLB route targets resolve by resource key. The package retains the security and observability pre/final files. Hub C still requires real third-party firewall backend targets in place of the generated external placeholders; see the [Hub C backend contract](../oci-hub-models/hub_c/readme.md#backend-targets).
+Hub A, B, and C use the final `network.json`; managed firewall and NLB route targets resolve by resource key. Both phases use the same security and observability files. Flow logs start with the network. Hub C still requires real third-party firewall backend targets in place of the generated external placeholders; see the [Hub C backend contract](../oci-hub-models/hub_c/readme.md#backend-targets).
 
 Studio intentionally does not replace the Landing Zone framework contract. A resource, topology, or behavior not supported by the generator must be handled as a separate manual post-deployment activity, with customer ownership for lifecycle, drift, and compliance review.
 
@@ -132,17 +132,19 @@ Before deployment:
 - Confirm region, realm, environment names, CIDRs, connectivity assumptions, and workload placement.
 - Confirm CIDRs do not overlap with OCI, on-premises, or other-cloud networks that require routed connectivity.
 - Review IAM, compartment, security, governance, and observability outputs.
-- Resolve every generated placeholder and follow the security and observability pre/final workflow.
+- Resolve every generated placeholder and use the security and observability files for the selected CIS level.
 - Store source configuration and generated artifacts in a private, organization-controlled location.
 
 Use OCI Resource Manager with the generated files in a private Object Storage bucket controlled by your organization. Terraform CLI and customer-controlled CI/CD remain alternatives over the same deployment phases.
 
 Review and the ZIP README follow the same execution order:
 
-1. **Prepare the files.** Unzip, review placeholders and upload the generated JSON files to your private bucket. Complete any Home or RPC acceptor prerequisites first.
-2. **Create and apply phase 1.** Studio's **Deploy to OCI** link opens Create Stack with Orchestrator **v2.4.1** and `configuration_source = "ocibucket"` prefilled. Select `rms-facade` as the working directory and enter `oci_configuration_bucket`. Set `oci_configuration_objects` to the listed phase 1 files: network and selected CIS security/observability `_pre` files, plus IAM and governance for Home. Set any applicable runtime dependency/output variables before creating the stack. Create without applying, then plan, review and apply.
-3. **Update and apply phase 2.** After phase 1 succeeds, edit the same stack's variables. Replace `oci_configuration_objects` with the listed phase 2 files, which replace `_pre` controls with final controls and add generated workload files. For Hub C, prepare the third-party firewalls first and upload the edited `network_backends.json`; use it instead of `network.json` for phase 2 and subsequent updates. Save the variables, then plan, review and apply in the same stack/state.
+1. **Prepare the files.** Unzip, review placeholders and upload the JSON files listed for the base deployment to your private bucket. Complete any Home or RPC acceptor prerequisites first.
+2. **Create and apply phase 1.** Studio's **Deploy to OCI** link opens Create Stack with Orchestrator **v2.4.1** and `configuration_source = "ocibucket"` prefilled. Select `rms-facade` as the working directory and enter `oci_configuration_bucket`. Set `oci_configuration_objects` to the listed phase 1 files, including network, security and observability. Home also includes IAM and governance. Set any applicable runtime dependency/output variables before creating the stack. Create without applying, then plan, review and apply.
+3. **Update and apply phase 2.** After phase 1 succeeds, edit the same stack's variables. Set `oci_configuration_objects` to the listed phase 2 files, keeping security and observability and adding any generated workload files. For Hub C, prepare the third-party firewalls first and upload the edited `network_backends.json`. Use that network file for phase 2 and subsequent updates. Save the variables, then plan, review and apply in the same stack and state.
 4. **Complete external setup, when applicable.** Finish the selected router/provider or platform work described in the guide. Instructions appear only for options in that design.
+
+When you select environment Security Zones, Studio includes `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` in the Home ZIP. The base deployment keeps Recipe 01. Use the environment file in a separate stack after Home, with Home's `compartments_output.json` as the dependency. Verify that the recipe and zone references resolve to the intended compartment OCIDs. Review shows these steps when the add-on is selected. [OCI Security Zones add-on guide](../oci-security-zones/README.md)
 
 For DR, complete Home first with matching compartments and IAM, and set `save_output = true` on Home. Copy **both** `compartments_output.json` and `network_output.json` from its successful deployment to the private DR bucket and list both in `oci_dependency_objects` on the separate DR stack. Keep these runtime dependencies separate from configuration inputs; they are not included in the Studio ZIP. For CIS2, select the DR region in Home to prepare its Object Storage key grant.
 

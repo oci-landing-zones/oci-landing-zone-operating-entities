@@ -82,10 +82,9 @@ describe('generated resource inventory', () => {
     });
   });
 
-  it('excludes prerequisite variants and deduplicates the same actual resource across final artifacts', () => {
+  it('deduplicates the same actual resource across artifacts', () => {
     const files = artifacts();
     const result = extractGeneratedResources({ ...files,
-      'security_cis2_pre.json': { vaults_configuration: { default_compartment_id: 'SECURITY', vaults: { 'pre-only': { name: 'prerequisite only' } } } },
       'another-final.json': files['security.json'],
     }, compartments);
     expect(result.groups.find((group) => group.kind === 'vault')?.items).toEqual([{ key: 'arbitrary-vault-key', name: 'renamed vault' }]);

@@ -66,7 +66,7 @@ The base [oneoe_security_cis2.json](../../blueprints/one-oe/runtime/one-stack/on
 | Restrict association  | **block_volume_in_security_zone_attach_to_instance_not_in_security_zone**<br>You can't attach a block storage volume in the security zone to a Compute instance that isn't in the same security zone. |
 | Restrict association  | **block_volume_not_in_security_zone_attach_to_instance_in_security_zone**<br>You can't attach a block storage volume to a Compute instance in the security zone if the volume isn't in the same security zone. |
 > [!NOTE]
-> **RECIPE 02** includes all policies from  **RECIPE 01** and adds 26 additional policies.<br>In total, **RECIPE 03** contains 32 policies.
+> **RECIPE 02** includes all policies from  **RECIPE 01** and adds 26 additional policies.<br>In total, **RECIPE 02** contains 32 policies.
 
 &nbsp;
 &nbsp;

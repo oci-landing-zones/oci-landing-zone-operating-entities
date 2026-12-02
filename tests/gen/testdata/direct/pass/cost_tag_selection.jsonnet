@@ -1,7 +1,6 @@
 // FinOps selection controls resource metadata and budgets while preserving access tags.
 // contains: "tag_selection_contracts": true
 local lz = import 'gen/landing_zone.libsonnet';
-local published = import 'gen/blueprints/one-oe/runtime/one-stack/output_builder.libsonnet';
 local multi = import 'gen/landing_zone_multi.jsonnet';
 local profile = (import 'gen/workload-extensions/oke/simple/published_profiles.libsonnet').cis1_config;
 local ocvs_profile = (import 'gen/workload-extensions/ocvs/profiles.libsonnet').prod_hub_e.config;
@@ -20,7 +19,6 @@ local disabled_config = profile + {
   cost_governance: { tags_enabled: false },
 };
 local disabled = lz(disabled_config);
-local published_disabled = published({ config: disabled_config });
 local implicit = lz(profile + { cost_governance: {} });
 local deployment(rendered) = rendered.extra.oke.oke_configuration['CLR-FRA-LZ-PROD-OKE-KEY'];
 local cluster(rendered) = deployment(rendered).cluster_configuration;
@@ -58,7 +56,7 @@ assert cluster(implicit).defined_tags[prefix + 'platform'] == 'oke';
 assert network_compartment(implicit).defined_tags[prefix + 'environment'] == 'shared';
 assert std.objectHas(implicit.governance.tags_configuration.namespaces, namespace_key);
 assert !std.objectHas(implicit.governance, 'budgets_configuration');
-assert !std.objectHas(published_disabled.security_cis1.scanning_configuration, 'default_defined_tags');
+assert !std.objectHas(disabled.security_cis1.scanning_configuration, 'default_defined_tags');
 assert !std.objectHas(disabled.observability_cis1.notifications_configuration, 'default_defined_tags');
 assert !std.objectHas(governance.tags_configuration.namespaces, namespace_key);
 assert std.objectHas(governance.tags_configuration.namespaces, 'TAGNS-LZ-ROLE-KEY');

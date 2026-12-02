@@ -1,18 +1,20 @@
 // gen/builders/observability.libsonnet
 // Observability builder: alarms, events, notifications, service connectors, and logging.
 //
-// Generates the same structures as:
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1_pre.json
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis2_pre.json
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis2.json
-//
-// function(config, n, realm_constants, topo) → { cis1_pre, cis1, cis2_pre, cis2 }
+// function(config, n, realm_constants, topo) → { cis1, cis2 }
 local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(config, n, realm_constants, topo)
   local env_entries = topo.ordered_env_entries();
   local networked_env_entries = topo.networked_env_entries();
+  local logging_env_entries = [
+    entry
+    for entry in env_entries
+    if std.objectHas(entry.env, 'project_network') || std.any([
+      std.get(platform, 'network') != null
+      for platform in std.objectValues(std.get(entry.env, 'platforms', {}))
+    ])
+  ];
   local security_cmp_key = n.key_global('CMP', ['SECURITY']);
   local shared_network_cmp_key = n.key_global('CMP', ['NETWORK']);
   local tags(environment='shared') = cost_tags.field(config, 'observability', environment);
@@ -250,7 +252,7 @@ function(config, n, realm_constants, topo)
     {}
   );
 
-  // --- Base observability (CIS1 pre / CIS1) ---
+  // --- Shared alarms, events, notifications and service connectors ---
   local base = {
     alarms_configuration: {
       default_compartment_id: security_cmp_key,
@@ -343,7 +345,7 @@ function(config, n, realm_constants, topo)
     } + default_tags,
   };
 
-  // --- Per-env flow logs and log groups (CIS2 only) ---
+  // --- Per-environment flow logs and log groups ---
   local env_flow_logs = std.foldl(
     function(acc, entry)
       acc + {
@@ -358,7 +360,7 @@ function(config, n, realm_constants, topo)
           target_resource_type: 'vcn',
         } + tags(entry.env_name),
       },
-    networked_env_entries,
+    logging_env_entries,
     {}
   );
 
@@ -370,7 +372,7 @@ function(config, n, realm_constants, topo)
           compartment_id: topo.env_child_compartment_key(entry, 'SECURITY'),
         } + tags(entry.env_name),
       },
-    networked_env_entries,
+    logging_env_entries,
     {}
   );
 
@@ -412,14 +414,7 @@ function(config, n, realm_constants, topo)
     },
   };
 
-  // Pre variants: no logging_configuration
-  // Non-pre variants: add logging_configuration (flow logs)
-  // CIS1: bucket cis_level "1", no KMS
-  // CIS2: bucket cis_level "2" + KMS key
-  local cis1_pre = base;
   local cis1 = base + logging_configuration;
-
-  local cis2_pre = base + cis2_bucket_override;
   local cis2 = base + logging_configuration + cis2_bucket_override;
 
   local without_home_region_events(observability) = {
@@ -467,10 +462,7 @@ function(config, n, realm_constants, topo)
       },
     };
 
-  // Return all four variants
   {
-    cis1_pre: regional_observability(cis1_pre, 1),
     cis1: regional_observability(cis1, 1),
-    cis2_pre: regional_observability(cis2_pre, 2),
     cis2: regional_observability(cis2, 2),
   }

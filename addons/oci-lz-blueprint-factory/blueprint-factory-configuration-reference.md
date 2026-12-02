@@ -137,15 +137,20 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `realm` | string | No | `oc1` | OCI realm. Supported values are `oc1` and `oc19`. |
 | `cis_level` | number or string | No | `2` | CIS level to emit: `1` or `2`. |
 | `stack_scope` | `complete` or `regional` | No | `complete` | Declares which resource domains this source config owns. |
-| `security_targets` | array of strings | No | All environments | Environment names that receive Security Zone targeting. |
+| `security_targets` | array of strings | No | Empty | Environment names selected for the separate Recipe 02 Security Zones add-on. |
 | `cost_governance` | object | No | Omitted | Configures cost-tag definitions, Tag Defaults, budgets and resource labels. |
+| `identity_domains.common.display_name` | string | No | `id_lz_common` | Display name of the managed common identity domain used in generated group and policy references. |
 | `notification_emails` | object of email arrays | No | Published example address | One-OE Cloud Guard, IAM, Network, and Security topic recipients. |
 
 *`region` and `region_short_name` must be supplied together or omitted together. Explicit `null` values are treated as omitted.
 
-`security_targets` can contain only names defined under `environments`. Omit it to apply the default targeting to every configured environment.
+The complete stack applies Security Zone Recipe 01 to `cmp-landingzone`. To add stricter Recipe 02 zones, set `security_targets` to an array of names defined under `environments`, such as `['prod']`. An omitted, `null`, or empty selection keeps the Recipe 01 baseline. A non-empty selection emits one combined `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` file for a separate stack.
 
-`stack_scope: 'regional'` emits regional network, security, observability, and workload-extension files, including CIS2 Vaults and keys. Shared IAM and governance remain in the complete stack. See the [One-OE DR guide](../oci-lz-dr/one-oe/README.md) for deployment requirements.
+Deploy the environment zones after the complete stack. Give the add-on stack the complete stack's `compartments_output.json` dependency so that it can resolve the recipe and target compartment keys. Confirm Cloud Guard is enabled before deploying the add-on. Review existing zone ownership and protection before updating older stacks that contain nested zones. See the [Security Zones add-on deployment and upgrade guidance](../oci-security-zones/README.md#3-prerequisites).
+
+`stack_scope: 'regional'` emits regional network, security, observability, and workload-extension files, including CIS2 Vaults and keys. Shared IAM, governance, and environment Security Zone selection belong to the complete configuration. See the [One-OE DR guide](../oci-lz-dr/one-oe/README.md) for deployment requirements.
+
+To name the common domain, set `identity_domains: { common: { display_name: 'workforce' } }`. The name accepts 1–100 ASCII letters, digits, hyphens, periods or underscores. The Factory keeps the resource key `COMMON-DOMAIN` when you change the display name. Use the same name for dependent workload and regional configurations. Policies managed outside the Factory that refer to the old name need to be updated separately. When you choose a custom display name, the Factory creates the OKE administrator and RBAC groups and OCVS administrator groups in the common domain. The corresponding classic IAM groups have separate memberships. For an existing stack, review group memberships and state before applying. Import any matching common-domain groups that already exist outside the stack. Returning to `id_lz_common` can remove the managed workload groups from the common domain.
 
 `notification_emails` accepts `default`, `cloudguard`, `iam`, `network`, and `security`. Each supplied value is a non-empty array of email addresses. A topic-specific list replaces `default` for that topic. If neither is supplied, that topic retains the published `email.address@example.com` example subscriber. The `network` topic also receives network events and alarms in ExaCS designs; ExaDB-C@C does not create a network topic.
 
@@ -397,7 +402,7 @@ platforms: {
 
 `params` is required whenever `extension` is present. Extension-specific validation applies after the general configuration is normalized. Do not add unregistered extension types or use a network where the extension contract forbids one.
 
-The factory always emits `network.json`, `iam.json`, `governance.json`, and the security and observability pair for the selected CIS level. `network_backends.json` and extension-specific files are emitted only when the selected configuration needs them.
+The Factory emits `network.json`, the security files and one complete observability file for the selected CIS level. Complete stacks also include `iam.json` and `governance.json`. The configuration determines whether the Factory emits `network_backends.json` and workload-extension files.
 
 ## 9. VPN and FastConnect
 
@@ -572,7 +577,7 @@ bastion: {
 
 Replace the TEST-NET example with reviewed client CIDRs. Network prefixes must have zero host bits, for example `203.0.113.0/24`. The allowlist controls access to the Bastion; target ports still need separate network rules.
 
-The resource appears under `bastions_configuration` in the existing CIS security pre/final outputs. The Factory uses existing administrator groups for conditional Bastion/session grants and creates no new group. The normal Landing Zone deployment principal creates/deletes the Bastion using its existing IAM and network permissions; the service grants do not supply all network provisioning permissions. Operators create short-lived sessions after deployment; keys, sessions and target credentials are not source-configuration fields. Regional scope emits the regional resource but relies on complete Home IAM with Bastion enabled and matching compartments/groups.
+The resource appears under `bastions_configuration` in the selected CIS security output. The Factory uses existing administrator groups for conditional Bastion/session grants and creates no new group. The normal Landing Zone deployment principal creates/deletes the Bastion using its existing IAM and network permissions; the service grants do not supply all network provisioning permissions. Operators create short-lived sessions after deployment; keys, sessions and target credentials are not source-configuration fields. Regional scope emits the regional resource but relies on complete Home IAM with Bastion enabled and matching compartments/groups.
 
 Review the [Bastion setup](../oci-bastion/README.md#setup), [Bastion example](./examples/07-bastion.json), and [macOS](../oci-bastion/macos.md) or [Windows](../oci-bastion/windows.md) operator guide. **Manual post-deployment configuration required:** use the actual Bastion private endpoint address for target rules, then validate routing, inspection and private DNS. Oracle documents a single-VCN boundary; the observed hub-to-spoke dynamic pattern requires topology validation beyond that documented boundary. Follow the [access validation steps](../oci-bastion/README.md#validate-access) before use.
 

@@ -228,7 +228,7 @@ export function importConfig(value: unknown): ImportedConfig {
   const hubNetwork = network(hub.network, 'hub.network');
   model.network = { hubKind, hubVcnCidr: hubNetwork.vcnCidr, subnets: hubNetwork.subnets };
   const envs = object(config.environments === undefined ? {} : config.environments, 'environments');
-  const securityTargets = strings(config.security_targets ?? Object.keys(envs), 'security_targets');
+  const securityTargets = strings(config.security_targets ?? [], 'security_targets');
   model.environments = Object.entries(envs).map(([name, value], index) => {
     const env = object(value, `environments.${name}`);
     const projectNetwork = env.project_network === undefined ? undefined : object(env.project_network, `environments.${name}.project_network`);
@@ -291,7 +291,7 @@ export function importConfig(value: unknown): ImportedConfig {
       return [key, { ...entry, extension: { ...extension, params: currentParams } }];
     }));
     return [name, { ...env, projects: env.projects ?? {}, platforms }];
-  })), security_targets: config.security_targets ?? Object.keys(envs), shared_platforms: config.shared_platforms ?? {} };
+  })), security_targets: securityTargets, shared_platforms: config.shared_platforms ?? {} };
   if (config.bastion === null) delete expected.bastion;
   if (bastion) expected.bastion = { ...bastion, max_session_ttl_in_seconds: bastion.max_session_ttl_in_seconds ?? 3600 };
   const diff = difference(expected, buildConfig(model));

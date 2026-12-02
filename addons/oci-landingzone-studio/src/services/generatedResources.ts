@@ -61,15 +61,16 @@ export function extractGeneratedResources(artifacts: Record<string, unknown>, co
       });
     }
   };
-  for (const [filename, artifact] of Object.entries(artifacts)) {
-    if (filename.endsWith('_pre.json')) continue;
+  for (const artifact of Object.values(artifacts)) {
     const output = object(artifact);
     for (const { kind, configuration, collection } of GENERATED_RESOURCE_COLLECTIONS) {
       const config = object(output[configuration]);
-      const flowGroups = kind === 'flowlogs' ? new Set(Object.values(object(config.flow_logs)).flatMap((value) => {
-        const flow = object(value);
-        return ['vcn', 'subnet'].includes(text(flow.target_resource_type)) && text(flow.log_group_id) ? [text(flow.log_group_id)] : [];
-      })) : undefined;
+      const flowGroups = kind === 'flowlogs' ? new Set([
+        ...Object.values(object(config.flow_logs)).map(object)
+          .filter((flow) => ['vcn', 'subnet'].includes(text(flow.target_resource_type))),
+        ...Object.values(object(config.service_logs)).map(object)
+          .filter((log) => log.service === 'flowlogs' && ['vcn', 'subnet'].includes(text(log.category))),
+      ].map((flow) => text(flow.log_group_id)).filter(Boolean)) : undefined;
       collect(kind, config, collection, flowGroups);
     }
   }
