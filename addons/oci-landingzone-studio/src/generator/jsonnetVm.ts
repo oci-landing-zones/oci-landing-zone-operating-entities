@@ -2,8 +2,7 @@
  * jsonnetVm — a shared go-jsonnet WebAssembly VM.
  *
  * The engine is the cached-importer go-jsonnet build under `3rd/go-jsonnet`. It is
- * ~8 MB raw / ~2 MB gzipped. The wizard warms it during browser idle time, and
- * generation reuses the same boot promise (including while warm-up is running).
+ * loaded on demand, and callers in the same execution context reuse its boot promise.
  *
  * Assets come from an injectable loader: the browser fetches them, and the test
  * suite hands over a Node loader. That keeps `node:fs` out of the browser bundle

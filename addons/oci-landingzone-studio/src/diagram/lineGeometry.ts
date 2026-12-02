@@ -6,6 +6,8 @@ const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 function enters(a: Point, b: Point, box: Box): boolean {
   let low = 0, high = 1;
   const padding = box.clearance ?? 4;
+  if (Math.max(a.x, b.x) <= box.x - padding || Math.min(a.x, b.x) >= box.x + box.width + padding
+    || Math.max(a.y, b.y) <= box.y - padding || Math.min(a.y, b.y) >= box.y + box.height + padding) return false;
   for (const [start, delta, min, max] of [
     [a.x, b.x - a.x, box.x - padding, box.x + box.width + padding],
     [a.y, b.y - a.y, box.y - padding, box.y + box.height + padding],

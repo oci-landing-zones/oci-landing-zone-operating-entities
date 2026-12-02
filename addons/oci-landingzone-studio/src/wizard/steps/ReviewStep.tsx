@@ -8,7 +8,7 @@
  * just in the browser. Nothing here reimplements it, so the outputs are the outputs.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useWizard } from '../wizardContext';
 import { containsInlineSecrets, validateHybridConnectivity } from '../../services/hybridConnectivity';
@@ -17,9 +17,8 @@ import { s } from './networkEditorStyles';
 import { buildConfig, serializeConfig } from '../../services/lzConfig';
 import { getHubKind } from '../../services/hubKinds';
 import { getOutputs, saveOutputs } from '../../services/lzStore';
-// The generator drags in ~0.7 MB of vendored jsonnet, so it is imported on demand
-// inside `run()`. Only its names — a dependency-free module — are imported here.
 import { CONFIG_FILENAME, deploymentStages, isCurrentOutputSet } from '../../generator/outputNames';
+import { generateDeploymentFiles } from '../../services/deploymentGeneration';
 import { bundleFilename, downloadBlob, zipTextFiles } from '../../export/zip';
 import { toDrawioPagesXml, toDrawioXml } from '../../export/toDrawio';
 import { createDiagramGraph, REVIEW_DIAGRAM_OPTIONS } from '../diagramGraph';
@@ -106,7 +105,9 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
   const { id } = useParams();
   const [busy, setBusy] = useState(false);
   const [diagramBusy, setDiagramBusy] = useState(false);
+  const generationRequest = useRef<AbortController | null>(null);
   const diagramRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => { generationRequest.current?.abort(); }, []);
   useEffect(() => () => { diagramRequest.current?.abort(); }, [model, homeSource]);
   const [error, setError] = useState<string | null>(null);
   // Show the last generated file list when returning to Review.
@@ -118,7 +119,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
   const configText = useMemo(() => serializeConfig(model), [model]);
   const deploymentConfig = useMemo(() => buildConfig(model), [model]);
   const currentConfig = useRef(configText);
-  useEffect(() => { currentConfig.current = configText; }, [configText]);
+  useLayoutEffect(() => { currentConfig.current = configText; }, [configText]);
   const hub = getHubKind(model.network.hubKind);
   const exacc = exadataReadiness(model, 'exacc');
   const exacs = exadataReadiness(model, 'exacs');
@@ -154,11 +155,13 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
   }
 
   async function run(): Promise<RunResult | null> {
+    const controller = new AbortController();
+    generationRequest.current = controller;
     setBusy(true);
     setError(null);
     try {
-      const { generateOutputs } = await import('../../generator/generate');
-      const out = await generateOutputs(model);
+      const out = await generateDeploymentFiles({ model }, controller.signal);
+      if (controller.signal.aborted) return null;
       if (out.config !== currentConfig.current) {
         throw new Error('The model changed while generating. Review the updated design and try again.');
       }
@@ -170,16 +173,18 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
       }
       return out;
     } catch (err) {
+      if (controller.signal.aborted) return null;
       // Keep the previous snapshot; download eligibility still checks config and output format.
       setError(hasSecrets ? 'Generation failed. Check connectivity settings and required fields; secret values are omitted from diagnostics.' : err instanceof Error ? err.message : String(err));
       return null;
     } finally {
-      setBusy(false);
+      generationRequest.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
   async function generateAndDownload() {
-    if (busy) return;
+    if (generationRequest.current) return;
     if (contractErrors.length > 0) {
       setError(contractErrors.join('\n'));
       return;

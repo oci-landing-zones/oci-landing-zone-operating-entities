@@ -13,7 +13,7 @@
 
 import type { LzModel } from '../model/types';
 import { serializeConfig } from '../services/lzConfig';
-import { evaluate, jsonnetVm } from './jsonnetVm';
+import { evaluate } from './jsonnetVm';
 import { buildVirtualFs } from './virtualFs';
 import { PRIMARY_OUTPUTS } from './outputNames';
 import { validateOkeModel } from '../services/okeValidation';
@@ -42,11 +42,6 @@ export class GeneratorError extends Error {
     super(message);
     this.name = 'GeneratorError';
   }
-}
-
-/** Download and boot the complete generation path before the first config download. */
-export async function warmGenerator(): Promise<void> {
-  await jsonnetVm();
 }
 
 function isFileMap(value: unknown): value is Record<string, unknown> {
