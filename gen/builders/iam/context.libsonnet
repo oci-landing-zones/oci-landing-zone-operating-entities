@@ -1,6 +1,7 @@
 // gen/builders/iam/context.libsonnet
 // Shared context and helpers for IAM subdomain builders.
 local cost_tags = import '../../lib/cost_tags.libsonnet';
+local identity_domain = import '../../lib/identity_domain.libsonnet';
 
 function(config, n, realm_constants, topo)
   local labels = import '../../labels.libsonnet';
@@ -41,7 +42,7 @@ function(config, n, realm_constants, topo)
     // GRP-LZ-{ENV}-{PROJ}-ADMIN-KEY -> n.key_global('GRP', [env, proj, 'ADMIN'])
     // PCY-LZ-{ENV}-{PROJ}-ADMIN-KEY -> n.key_global('PCY', [env, proj, 'ADMIN'])
 
-    domain_display:: 'id_lz_common',
+    domain_display:: identity_domain.common_name(config_input),
 
     // --- Group name constants (kept in sync with naming module to prevent group/policy drift) ---
     grp_auditors:: naming.display_tenancy('GRP', ['AUDITORS', 'ADMIN']),
@@ -65,7 +66,7 @@ function(config, n, realm_constants, topo)
 
     // --- Policy statement builder helpers ---
     // Format a group reference: 'domain'/'group-name'
-    domain_grp(grp_name):: "'" + self.domain_display + "'/'" + grp_name + "'",
+    domain_grp(grp_name):: identity_domain.group(self.domain_display, grp_name),
 
     // Tenancy-level allow statement
     tenancy_allow(grp_name, verb, resource)::

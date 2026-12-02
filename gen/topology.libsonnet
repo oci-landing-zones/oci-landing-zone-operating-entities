@@ -42,19 +42,11 @@ function(config, n)
     if std.objectHas(entry.env, 'project_network')
   ];
   local ordered_spoke_env_names = [entry.qualified_name for entry in ordered_spoke_env_entries];
-  local security_target_env_entries =
-    if std.objectHas(config, 'security_targets') && config.security_targets != null then
-      [
-        entry
-        for entry in env_entries
-        if std.member(config.security_targets, entry.env_name)
-      ]
-    else env_entries;
-  local security_target_env_names = [entry.qualified_name for entry in security_target_env_entries];
-  local security_target_networked_env_names = [
-    entry.qualified_name
-    for entry in ordered_spoke_env_entries
-    if std.member(security_target_env_names, entry.qualified_name)
+  local security_targets = std.get(config, 'security_targets');
+  local security_target_env_entries = if security_targets == null then [] else [
+    entry
+    for entry in env_entries
+    if std.member(security_targets, entry.env_name)
   ];
 
   local env_compartment_key(entry) = n.key_global('CMP', entry.key_segments);
@@ -119,11 +111,6 @@ function(config, n)
 
       network_compartment_key: env_child_compartment_key(entry, 'NETWORK'),
       network_compartment_path: env_child_compartment_path(entry, 'network'),
-
-      allow_security_target:
-        if std.objectHas(config, 'security_targets') && config.security_targets != null then
-          std.member(config.security_targets, entry.env_name)
-        else true,
     };
 
   local shared_platform_scope(platform_name) =
@@ -151,7 +138,6 @@ function(config, n)
       ],
       network_compartment_key: n.key_global('CMP', ['NETWORK']),
       network_compartment_path: n.compartment_path(['network']),
-      allow_security_target: true,
     };
 
   {
@@ -161,7 +147,6 @@ function(config, n)
     ordered_spoke_env_entries():: ordered_spoke_env_entries,
     networked_env_names():: ordered_spoke_env_names,
     networked_env_entries():: self.ordered_spoke_env_entries(),
-    security_target_networked_env_names():: security_target_networked_env_names,
 
     env_entry_by_qualified_name(qualified_name)::
       local matches = [
@@ -216,5 +201,4 @@ function(config, n)
     shared_platform(platform_name):: shared_platform_scope(platform_name),
 
     security_target_env_entries():: security_target_env_entries,
-    security_target_env_names():: security_target_env_names,
   }

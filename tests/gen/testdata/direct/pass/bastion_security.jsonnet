@@ -28,7 +28,7 @@ assert std.all([
     std.objectFields(configuration.bastions) == ['BASTION-FRA-LZ-HUB-KEY']
     && configuration.bastions['BASTION-FRA-LZ-HUB-KEY'] == expected
     && !std.objectHas(output[field], 'sessions_configuration')
-    for field in ['security_cis1_pre', 'security_cis1', 'security_cis2_pre', 'security_cis2']
+    for field in ['security_cis1', 'security_cis2']
   ])
   for kind in ['hub_a', 'hub_b', 'hub_c', 'hub_e']
   for ttl in [1800, 10800]

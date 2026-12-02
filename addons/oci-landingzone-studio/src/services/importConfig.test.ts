@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { evaluate, setAssetLoader } from '../generator/jsonnetVm';
+import { generateFromConfigCode } from '../generator/generate';
+import { environmentSecurityZonesFile } from '../generator/outputNames';
 import { emptyLzModel } from '../model/defaults';
 import type { HubKind, LzModel } from '../model/types';
 import { buildConfig, serializeConfig } from './lzConfig';
@@ -20,6 +22,25 @@ async function roundTrip(model: LzModel) {
 }
 
 describe('Studio config import', () => {
+  it.each([
+    { source: 'omitted', value: undefined, selected: [] },
+    { source: 'null', value: null, selected: [] },
+    { source: 'empty', value: [], selected: [] },
+    { source: 'selected', value: ['preprod'], selected: ['preprod'] },
+  ])('preserves $source environment Security Zone targets through generation', async ({ value, selected }) => {
+    const config: Record<string, unknown> = { ...buildConfig(emptyLzModel()) };
+    if (value === undefined) delete config.security_targets;
+    else config.security_targets = value;
+
+    const { model } = importConfig(config);
+    expect(model.environments.filter((env) => env.securityZone).map((env) => env.name)).toEqual(selected);
+    expect(buildConfig(model).security_targets).toEqual(selected);
+    const files = await generateFromConfigCode(serializeConfig(model));
+    const addOn = files[environmentSecurityZonesFile(model.foundation.cisLevel)];
+    if (selected.length) expect(addOn).toContain('CMP-LZ-PREPROD-KEY');
+    else expect(addOn).toBeUndefined();
+  }, 60_000);
+
   it('restores root Bastion settings without changing the exported configuration', async () => {
     const model = emptyLzModel();
     model.bastion = { enabled: true, clientCidrs: '203.0.113.10/32\n198.51.100.0/24', maxSessionTtlInSeconds: 3600 };

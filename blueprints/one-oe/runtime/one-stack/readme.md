@@ -26,7 +26,7 @@ The published blueprint creates only **Security Zone Recipe 01**, applied to `cm
   <img src="../../design/images/szblueprint.png" width="882" alt="One-OE blueprint: Security Zone Recipe 01 applied to cmp-landingzone and inherited by its environment and shared compartments">
 </p>
 
-For optional Recipe 02 per selected environment, use the [OCI Security Zones add-on](../../../../addons/oci-security-zones/README.md) in a separate stack. The base stack continues managing Recipe 01. Observability retains its existing pre/final deployment stages.
+For optional Recipe 02 per selected environment, use the [OCI Security Zones add-on](../../../../addons/oci-security-zones/README.md) in a separate stack. The base stack continues managing Recipe 01. Include the [observability configuration](observability_runtime.md#vcn-flow-logs) for the selected CIS level on the first apply.
 
 ### Existing deployments
 

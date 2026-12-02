@@ -247,7 +247,7 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
         <div style={s.body}>
           <div className="studio-info-heading"><h2 style={s.title}>{regional ? 'Home Region environments' : 'Environments'}</h2>
             {regional ? <InfoButton title="Home Region environments"><p>These environments are expected to be deployed in the Home Region. DR reuses their existing compartments, IAM and governance.</p><p>{homeSource ? 'Environment names and membership sync from the Home Region design. Edit them there.' : 'Use the same environment names as your Home Region deployment.'}</p></InfoButton>
-              : <InfoButton title="Environments and Security Zones"><p>Environments separate stages such as production and development. Projects and workload platforms are placed within the environments you select.</p><p>A Security Zone applies additional restrictions to an environment. Check that those restrictions suit its workloads before enabling it.</p><p>You can remove every environment to design a hub with shared services only.</p></InfoButton>}
+              : <InfoButton title="Environments and Security Zones"><p>Environments separate stages such as production and development. Projects and workload platforms are placed within the environments you select.</p><p>A Security Zone applies additional restrictions to an environment. Check that those restrictions suit its workloads before enabling it. Follow the separate Security Zones deployment steps in Review.</p><p>You can remove every environment to design a hub with shared services only.</p></InfoButton>}
           </div>
           {homeSource ? <>
             <p id="foundation-environments-help" style={form.intro}>{homeSource.model

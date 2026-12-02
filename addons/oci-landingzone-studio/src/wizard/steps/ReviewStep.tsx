@@ -33,11 +33,12 @@ import { validateRegionalDeployment } from '../../services/regionalDeployment';
 import { BASTION_DOCUMENTATION_URL, validateBastion } from '../../services/bastion';
 import { regionShortNameError } from '../../services/regions';
 import {
-  APPLY_STEP, DEPLOY_TO_OCI_URL, EXISTING_DEPLOYMENT_STEP, HUB_C_BACKEND_STEPS, ORCHESTRATOR_VERSION, UPDATE_STEP,
+  APPLY_STEP, DEPLOY_TO_OCI_URL, ENVIRONMENT_SECURITY_ZONES_GUIDE, EXISTING_DEPLOYMENT_STEP, HUB_C_BACKEND_STEPS, ORCHESTRATOR_VERSION, UPDATE_STEP,
   ORCHESTRATOR_URL as LANDING_ZONE_ORCHESTRATOR_URL,
   ORCHESTRATOR_RELEASE_URL as LANDING_ZONE_ORCHESTRATOR_RELEASE_URL,
   PRIVATE_SOURCE_STEP, RESOURCE_MANAGER_STACKS_URL, completionNetwork,
   deploymentCliSteps, deploymentHandover, deploymentOutputs, deploymentPrerequisites, deploymentReadme, deploymentSettings, expectedDeploymentFiles,
+  environmentSecurityZonesSteps,
 } from '../../services/deployment';
 import { ErrorNotice } from '../../components/FieldError';
 import type { DiagramModel } from '../../model/types';
@@ -143,6 +144,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
     : expectedDeploymentFiles(deploymentConfig);
   const deployStages = deploymentStages(deployFiles, completionNetwork(deploymentConfig));
   const [firstStage, secondStage] = deployStages;
+  const securityZones = environmentSecurityZonesSteps(deploymentConfig, deployFiles);
 
   function downloadResult(runResult: RunResult) {
     downloadBlob(
@@ -322,7 +324,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
             {model.network.hubKind === 'hub_c' && <ul className="deployment-list">
               {HUB_C_BACKEND_STEPS.map((step) => <li key={step}><DeploymentText text={step} /></li>)}
             </ul>}
-            <p>In the same stack, edit the variables. Replace <Setting name="oci_configuration_objects" /> with exactly these phase 2 files. The final security and observability files replace their <code className="deployment-code">_pre</code> counterparts:</p>
+            <p>In the same stack, edit the variables. Replace <Setting name="oci_configuration_objects" /> with exactly these phase 2 files, keeping the same security and observability files.</p>
             <ul className="deployment-files" aria-label="Phase 2 files">{secondStage.files.map((file) => <li key={file}><code className="deployment-file">{file}</code></li>)}</ul>
             <p>{UPDATE_STEP}</p>
             {deploymentOutputs(deploymentConfig).map((step) => <p key={step}><DeploymentText text={step} /></p>)}
@@ -332,6 +334,11 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
             <ul className="deployment-list">{handover.map((step) => <li key={step}>{step}</li>)}</ul>
             {Object.keys(model.hybridConnectivity?.ipsecs ?? {}).length > 0 && <p><a className="guide-link" href="https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/settingupIPsec.htm" target="_blank" rel="noreferrer">Oracle VPN setup</a></p>}
             {(Object.values(model.hybridConnectivity?.fast_connect_virtual_circuits ?? {}).some((circuit) => circuit.provision_fc_virtual_circuit !== false) || Object.keys(model.hybridConnectivity?.cross_connect_groups ?? {}).length > 0) && <p><a className="guide-link" href="https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnectoverview.htm" target="_blank" rel="noreferrer">Oracle FastConnect setup</a></p>}
+          </div>}
+          {securityZones.length > 0 && <div className="deployment-step">
+            <h3>Deploy optional environment Security Zones</h3>
+            <ol className="deployment-list">{securityZones.map((step) => <li key={step}><DeploymentText text={step} /></li>)}</ol>
+            <p><a className="guide-link" href={ENVIRONMENT_SECURITY_ZONES_GUIDE} target="_blank" rel="noreferrer">OCI Security Zones add-on guide ↗</a></p>
           </div>}
           {model.bastion?.enabled && <div style={local.guide}>
             <h3 style={local.guideTitle}>After deployment</h3>

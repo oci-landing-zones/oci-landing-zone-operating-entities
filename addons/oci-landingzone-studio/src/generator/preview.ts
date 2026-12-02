@@ -29,7 +29,7 @@ export async function generatePreview(model: LzModel): Promise<GeneratedPreview>
             if std.member(configurations, configuration)
           }
           for filename in std.objectFields(outputs)
-          if !std.endsWith(filename, '_pre.json') && !std.member(['network.json', 'network_backends.json', 'iam.json', 'governance.json'], filename)
+          if !std.member(['network.json', 'network_backends.json', 'iam.json', 'governance.json'], filename)
         },
         compartments: if std.objectHas(outputs, 'iam.json') then outputs['iam.json'].compartments_configuration
           else (import 'landing_zone.libsonnet')(config).iam.compartments_configuration,

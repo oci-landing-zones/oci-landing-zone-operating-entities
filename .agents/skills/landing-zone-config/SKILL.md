@@ -38,7 +38,7 @@ Do not use this skill as the first response to an open-ended customer request su
 6. Add environments and platforms incrementally, then run Blueprint Factory config mode and inspect the generated outputs.
 7. When behavior is unclear, prefer reading the normalization and extension code over guessing from checked-in JSON.
 8. If the question is about Orchestrator runtime behavior, dependency files, output files, Resource Manager source settings, or duplicate top-level configuration collisions, use `oci-lz-orchestrator-contract-advisor` as a supporting verifier rather than expanding this skill into runtime troubleshooting.
-9. For customer deployment handoff, read `../landing-zone-customer-guidance/references/orm-bucket-deployment.md` and provide the exact phase file sets emitted by the current run. Prefer an in-place update of the same ORM stack for staged outputs. This is advisory guidance only: do not upload the files or invoke ORM Plan, Apply, Destroy, stack updates, or monitoring from this skill.
+9. For customer deployment handoff, read `../landing-zone-customer-guidance/references/orm-bucket-deployment.md` and provide the exact file list for each generated stack. For documented updates, reuse the same ORM stack and state. This is advisory guidance only: do not upload the files or invoke ORM Plan, Apply, Destroy, stack updates, or monitoring from this skill.
 
 ## Quick Rules
 
@@ -48,7 +48,7 @@ Do not use this skill as the first response to an open-ended customer request su
 | Region defaults | `region` and `region_short_name` must be provided together or omitted together; when omitted (or both explicitly set to `null`) they default to `eu-frankfurt-1` and `fra`. |
 | Stack scope | `stack_scope` defaults to `complete`; `regional` supports platforms and registered extensions, including regional CIS2 Vaults/keys, while omitting home-owned IAM, governance, Cloud Guard, and Security Zones. |
 | DR region | Set `dr_region` on the complete home config to include the selected DR Object Storage service in its key-use policy. The regional source has its own `region` and `region_short_name`. |
-| Security targets | Omit `security_targets` to target all environments; set it explicitly to narrow which environments get security-zone targeting. |
+| Security targets | Recipe 01 is the complete-stack baseline. Set `security_targets` for optional Recipe 02 environment zones in a separate add-on stack. |
 | Hub kinds | Only `hub_a`, `hub_b`, `hub_c`, and `hub_e` are valid. |
 | Hub subnets | Omit `hub.network.subnets` to auto-generate canonical hub subnets from the hub VCN. |
 | Shared project subnets | Omitted generates default `web`, `app`, `db`, `infra`; `{}` emits none; a non-empty map is exact and suppresses all implicit defaults. |
@@ -61,7 +61,7 @@ Do not use this skill as the first response to an open-ended customer request su
 | Extensions | Extension `type` must be registered in `gen/landing_zone.libsonnet`. |
 | Config-mode network outputs | `network.json` is the canonical network output for every hub. |
 | RPC config | Model each Landing Zone in a separate source config and each requested connection under top-level `remote_peering_connections`; read `gen/addons/oci-x-rpc/AGENTS.md`, derive local VCNs dynamically, and collect per-connection role, peer region, reviewed remote CIDRs, requestor peer reference, cross-tenancy peer tenancy OCID, and the foreign requestor group OCID only for acceptors. |
-| VPN/FastConnect | Use top-level `hybrid_connectivity` and read `gen/addons/oci-hybrid-connectivity/AGENTS.md`. The current contract supports inline keys, existing VPN Vault secret OCIDs and custom attachment tables. Use the same pinned Orchestrator `rms-facade` phases as the rest of the landing zone. Existing secret references and physical connections must be ready before their connectivity apply; do not imply automatic Vault secret creation or external peer configuration. |
+| VPN/FastConnect | Use top-level `hybrid_connectivity` and read `gen/addons/oci-hybrid-connectivity/AGENTS.md`. The current contract supports inline keys, existing VPN Vault secret OCIDs and custom attachment tables. Use the same pinned Orchestrator `rms-facade` deployment as the rest of the landing zone. Existing secret references and physical connections must be ready before their connectivity apply; do not imply automatic Vault secret creation or external peer configuration. |
 | Artifact placement | Ask for both the config file location and the output directory before creating customer artifacts; do not default them into `tests/`. |
 | Unsupported resources | Do not add unsupported config keys or fake extension types. Generate only supported prerequisites, then document the unsupported resource as manual post-deployment configuration. |
 | Networked extension CIDRs | Include CIDRs only for network scopes the selected config will emit; do not allocate for unchosen optional placement branches or networkless/infrastructure-only scopes. |

@@ -1,10 +1,11 @@
 {
+  "baseline_zone_keys": [
+    "SZ-TGT-LZ-CIS-L1-KEY"
+  ],
   "has_env_flow_log_group": true,
   "has_env_network_rule": true,
-  "has_env_network_target": false,
   "has_env_security_rule": true,
   "has_env_subnet_flow_log": true,
-  "has_env_target": true,
   "has_env_vcn_flow_log": true,
-  "has_project_target": false
+  "has_environment_addon": false
 }

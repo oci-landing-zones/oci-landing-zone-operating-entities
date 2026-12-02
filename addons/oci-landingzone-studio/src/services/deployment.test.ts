@@ -4,6 +4,7 @@ import { emptyLzModel } from '../model/defaults';
 import { buildConfig } from './lzConfig';
 import { newPlatform } from './platforms';
 import { emptyHybridConnectivity, newVpn } from './hybridConnectivity';
+import { deploymentStages, environmentSecurityZonesFile } from '../generator/outputNames';
 
 describe('default deployment settings', () => {
   it('presents preparation, phase 1 inputs and apply, then phase 2 inputs and apply in execution order', () => {
@@ -11,10 +12,10 @@ describe('default deployment settings', () => {
     const guide = deploymentReadme(config, expectedDeploymentFiles(config));
     const prepare = guide.indexOf('1. Prepare the files');
     const create = guide.indexOf('2. Create and apply phase 1');
-    const firstInputs = guide.indexOf('  security_cis2_pre.json');
+    const firstInputs = guide.indexOf('  security_cis2.json');
     const firstApply = guide.indexOf('Select Create');
     const update = guide.indexOf('3. Update and apply phase 2');
-    const finalInputs = guide.indexOf('  security_cis2.json');
+    const finalInputs = guide.indexOf('  security_cis2.json', update);
     const finalApply = guide.indexOf('Save the updated variables');
     expect(prepare).toBeGreaterThan(-1);
     expect(create).toBeGreaterThan(prepare);
@@ -27,6 +28,7 @@ describe('default deployment settings', () => {
 
   it('omits DR, RPC, firewall backend and external connection instructions from an ordinary Home guide', () => {
     const config = buildConfig(emptyLzModel());
+    config.security_targets = [];
     const guide = deploymentReadme(config, expectedDeploymentFiles(config));
     expect(guide).not.toContain('For DR');
     expect(guide).not.toContain('compartments_output.json');
@@ -35,6 +37,32 @@ describe('default deployment settings', () => {
     expect(guide).not.toContain('RPC');
     expect(guide).not.toContain('network_backends.json');
     expect(guide).not.toContain('Complete external setup');
+    expect(guide).not.toContain('Deploy optional environment Security Zones');
+    expect(expectedDeploymentFiles(config)).not.toContain(environmentSecurityZonesFile(config.cis_level));
+  });
+
+  it.each([1, 2] as const)('guides CIS%d environment zones in a separate Home stack', (cis) => {
+    const config = buildConfig(emptyLzModel());
+    config.cis_level = cis;
+    config.hub.kind = 'hub_c';
+    const addOn = environmentSecurityZonesFile(cis);
+    const files = expectedDeploymentFiles(config);
+    expect(files).toContain(addOn);
+    expect(deploymentStages(files, 'network_backends.json').flatMap((stage) => stage.files)).not.toContain(addOn);
+    const guide = deploymentReadme(config, files);
+    const [base, separate] = guide.split('Deploy optional environment Security Zones');
+    expect(base).toContain('Set save_output = true to write runtime outputs');
+    expect(base).toContain('Retain compartments_output.json');
+    expect(base).not.toContain(addOn);
+    expect(base).not.toContain('network_output.json');
+    expect(separate).toContain(addOn);
+    expect(separate).toContain('separate Security Zones stack and state');
+    expect(separate).toContain('compartment OCID');
+    expect(separate).toContain('addons/oci-security-zones/README.md');
+
+    config.stack_scope = 'regional';
+    expect(expectedDeploymentFiles(config)).not.toContain(addOn);
+    expect(deploymentReadme(config, files)).not.toContain(addOn);
   });
 
   it('retains the pinned Orchestrator and private Object Storage default', () => {
@@ -45,18 +73,20 @@ describe('default deployment settings', () => {
     expect(ORCHESTRATOR_RELEASE_URL).toBe('https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/releases/tag/v2.4.1');
   });
 
-  it('packages the default settings and exact phase file lists without design values', () => {
+  it('packages the settings and exact phase files for a base deployment', () => {
     const config = buildConfig(emptyLzModel());
+    config.security_targets = [];
     const guide = deploymentReadme(config, ['iam.json', 'governance.json', 'network.json',
-      'security_cis2_pre.json', 'security_cis2.json', 'observability_cis2_pre.json', 'observability_cis2.json']);
+      'security_cis2.json', 'observability_cis2.json']);
     expect(guide).toContain('rms-facade');
     expect(guide).toContain('configuration_source = "ocibucket"');
     expect(guide).toContain('oci_configuration_bucket');
     expect(guide).toContain('oci_configuration_objects');
     const [first, second] = guide.split('3. Update and apply phase 2');
-    expect(first).toContain('security_cis2_pre.json');
+    expect(first).toContain('security_cis2.json');
+    expect(first).toContain('observability_cis2.json');
+    expect(second).toContain('observability_cis2.json');
     expect(second).toContain('security_cis2.json');
-    expect(second).not.toContain('security_cis2_pre.json');
     expect(guide).not.toContain('save_output');
     expect(guide).not.toContain('oci_dependency_objects');
     expect(guide).not.toContain('private GitHub');
