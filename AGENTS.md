@@ -208,7 +208,13 @@ The list below defines the decision order. It is not a customer-facing bulk ques
    - Ask the customer to choose explicitly; do not silently select CIS2 merely because it is the Blueprint Factory default. If the customer chooses CIS1, explain that they are accepting a less restrictive posture in exchange for lower deployment and workload-lifecycle complexity.
    - Map the decision to top-level `cis_level: 1` or `cis_level: 2` in Blueprint Factory config mode.
 
-Only after these ten decisions are known may the agent continue with:
+11. **FinOps tags and budgets**
+   - After the CIS choice, ask whether the customer wants FinOps tags for cost allocation. New Studio designs start with tags disabled. The published One-OE blueprint includes the six tags and eight budgets. Preserve an existing design's choices unless the customer requests a change.
+   - If enabled, derive Platform, Environment and Project from the design. Ask for the Business Units and Cost Centers, which Business Unit owns each center, where each center applies, and the Owner email. Ask one question at a time. Review non-overlapping rules and resolve resources left without a center and business unit. Explain that all six Tag Defaults require values on newly created taggable resources in scope.
+   - Confirm which budgets to keep and who receives their alerts. Compartment budgets can be selected even when FinOps tags are disabled. Collect budget recipients separately from the Owner email. Preserve previously confirmed values and flag sample addresses in drafts.
+   - Review the choices before generation. For linked DR, reuse the Home choices and check the regional resource assignments. The complete Home design owns the tag definitions and budgets. For customization use the [Blueprint Factory cost governance contract](addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-budgets).
+
+Only after these decisions are known may the agent continue with:
 
 - recommending the standard published path versus the Blueprint Factory
 - explaining OKE deployment options such as single-stack, multi-stack, or Blueprint Factory `oke_simple`

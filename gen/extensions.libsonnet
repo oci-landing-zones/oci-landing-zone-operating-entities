@@ -20,6 +20,8 @@ local extension_components = import 'lib/extension_components.libsonnet';
     'network_backends',
     'security_cis1_pre',
     'security_cis2_pre',
+    'security_zones_environment_cis1',
+    'security_zones_environment_cis2',
     'observability_cis1_pre',
     'observability_cis2_pre',
   ],

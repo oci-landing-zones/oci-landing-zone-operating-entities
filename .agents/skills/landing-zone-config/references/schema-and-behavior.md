@@ -30,11 +30,12 @@ Required by `gen/config.libsonnet`:
 
 - `config.hub.kind`
 - `config.hub.network.vcn`
-- `config.environments`, with at least one environment
 
 Optional but important:
 
+- `environments` defaults to `{}`. A hub-only design or a hub with shared platforms can omit it.
 - `stack_scope`, defaulting to `complete`; supported values are `complete` and `regional`
+- `identity_domains.common.display_name` defaults to `id_lz_common`. Use 1–100 ASCII letters, digits, hyphens, periods or underscores. Home creates this domain with the stable key `COMMON-DOMAIN`. Reuse its name in dependent workload and regional configurations. When changing a deployed name, review external policy references and OKE/OCVS group membership and ownership as described in the [Factory reference](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md).
 - `dr_region`, optional and distinct from `region`; adds the selected DR Object Storage principal to complete home IAM
 - `region`, defaulting to `eu-frankfurt-1`
 - `region_short_name`, defaulting to `fra`
@@ -56,6 +57,7 @@ Optional but important:
 - `cis_level` must be `1` or `2`; strings `'1'` and `'2'` are also normalized
 - `stack_scope` must be `complete` or `regional`; each independently generated config declares its own ownership
 - If `hub.network.subnets` is omitted, hub subnets are auto-generated from the hub VCN using the canonical order for that hub kind
+- An explicit `hub.network.subnets` map may omit `mgmt`, `mon` and `dns` independently. All four hubs require `lb` and each firewall hub also requires its firewall subnets. OCI Bastion requires `mgmt`.
 - If `project_network.network.subnets` is omitted, shared subnets auto-generate as `web`, `app`, `db`, and `infra`
 - If `project_network.network.subnets` is `{}`, the project VCN has no shared subnets
 - A non-empty shared-subnet map is exact: every supplied named CIDR is emitted and no `web`, `app`, `db`, or `infra` subnet is added implicitly
@@ -76,7 +78,14 @@ Current topology behavior worth remembering:
 
 - Preferred environment ordering is `prod`, `preprod`, `staging`, `uat`, `dev`, `test`, then any remaining names
 - Sample load balancer backends are derived from the first ordered workload spoke whose normalized shared-subnet map contains `web` (including the omitted-map defaults); otherwise the public hub LB example uses non-working `0.0.0.0` backends. No workload is exposed by those placeholders, but the public listener and ingress NSG still require review before production use.
-- Security-target selection is centralized in `gen/topology.libsonnet`; omitted `security_targets` targets all defined environments
+- `security_targets` selects which defined environments receive a separate Recipe 02 add-on configuration. Omit it or use `null` or `[]` to skip environment zones.
+- `enable_landing_zone_security_zone`, `enable_cloud_guard` and `enable_vulnerability_scanning` default to `true`. Disable the first to omit Recipe 01 independently of environment zones. Disable the second when Cloud Guard is already managed externally. The third controls regional host scanning.
+
+## Observability Notifications
+
+Set `notification_emails.default` to a non-empty array of confirmed recipient addresses for the One-OE topics. A topic-specific array replaces the shared list for that topic. Complete scope uses `cloudguard`, `iam`, `network` and `security`. Disabling Factory-managed Cloud Guard also removes its topic and event rule. Regional DR uses `network` and `security`. The Network topic includes ExaCS network events and alarms when that workload is present.
+
+A topic with neither an override nor a shared list retains the published example subscriber. Collect the customer's recipients before deployment. Budget alerts use the recipient settings under `cost_governance`, and workload-specific Exadata subscriptions use their extension parameters.
 
 ## Project Networks And Dedicated Subnets
 
@@ -188,21 +197,18 @@ See `gen/addons/oci-x-rpc/AGENTS.md` for role mapping, routing behavior, and dep
 
 `gen/landing_zone_multi.jsonnet` always emits `network.json`. Complete scope also emits `iam.json` and `governance.json`. Regional scope supports platforms and registered extensions while relying on the complete home stack for matching compartments, governance, and IAM. Regional CIS2 security files create DR-local Vaults and keys and omit grant blocks that would create IAM policies. Cloud Guard, Security Zones, and home-region events remain home-owned.
 
-For the selected `cis_level`, it also emits one security and one observability pair. Omitted `cis_level` defaults to level 2:
+The selected `cis_level` determines the security and observability files. Omitted `cis_level` defaults to level 2:
 
 - `cis_level: 1`
-  - `security_cis1_pre.json`
   - `security_cis1.json`
-  - `observability_cis1_pre.json`
   - `observability_cis1.json`
 - `cis_level: 2` or omitted
-  - `security_cis2_pre.json`
   - `security_cis2.json`
-  - `observability_cis2_pre.json`
   - `observability_cis2.json`
 
 Conditional outputs:
 
+- `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` for complete scope with selected environment zones. Deploy it separately with the base stack's compartment outputs.
 - `network_backends.json` only when backends are present in the orchestrated result
 - `<extra>.json` for each extension contribution returned in `result.extra`
 

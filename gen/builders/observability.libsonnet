@@ -10,9 +10,17 @@
 // function(config, n, realm_constants, topo) → { cis1_pre, cis1, cis2_pre, cis2 }
 local cost_tags = import '../lib/cost_tags.libsonnet';
 
-function(config, n, realm_constants, topo)
+function(config, n, realm_constants, topo, include_platform_flow_logs=false)
   local env_entries = topo.ordered_env_entries();
   local networked_env_entries = topo.networked_env_entries();
+  local logging_env_entries = if !include_platform_flow_logs then networked_env_entries else [
+    entry
+    for entry in env_entries
+    if std.objectHas(entry.env, 'project_network') || std.any([
+      std.get(platform, 'network') != null
+      for platform in std.objectValues(std.get(entry.env, 'platforms', {}))
+    ])
+  ];
   local security_cmp_key = n.key_global('CMP', ['SECURITY']);
   local shared_network_cmp_key = n.key_global('CMP', ['NETWORK']);
   local tags(environment='shared') = cost_tags.field(config, 'observability', environment);
@@ -74,6 +82,7 @@ function(config, n, realm_constants, topo)
     'com.oraclecloud.notification.updatesubscription',
   ];
 
+  local cloud_guard_enabled = std.get(config, 'enable_cloud_guard', true);
   local cloudguard_events = [
     'com.oraclecloud.cloudguard.problemdetected',
     'com.oraclecloud.cloudguard.problemdismissed',
@@ -282,7 +291,7 @@ function(config, n, realm_constants, topo)
       default_compartment_id: 'TENANCY-ROOT',
 
       event_rules: {
-        [n.key_global('RUL', ['CLOUDGUARD'])]: {
+        [if cloud_guard_enabled then n.key_global('RUL', ['CLOUDGUARD'])]: {
           destination_topic_ids: [n.key_global('NOTT', ['CLOUDGUARD'])],
           event_display_name: n.display_global('rul', ['notify-on-cloudguard-changes']),
           supplied_events: cloudguard_events,
@@ -300,7 +309,7 @@ function(config, n, realm_constants, topo)
       default_compartment_id: security_cmp_key,
 
       topics: {
-        [n.key_global('NOTT', ['CLOUDGUARD'])]: notification_topic(['cloudguard'], 'Topic for Cloud Guard related notifications.', 'cloudguard'),
+        [if cloud_guard_enabled then n.key_global('NOTT', ['CLOUDGUARD'])]: notification_topic(['cloudguard'], 'Topic for Cloud Guard related notifications.', 'cloudguard'),
         [n.key_global('NOTT', ['IAM'])]: notification_topic(['iam'], 'Topic for IAM related notifications.', 'iam'),
         [n.key_global('NOTT', ['NETWORK'])]: notification_topic(['network'], 'Topic for network related notifications.', 'network'),
         [n.key_global('NOTT', ['SECURITY'])]: notification_topic(['security'], 'Topic for notifications.', 'security'),
@@ -358,7 +367,7 @@ function(config, n, realm_constants, topo)
           target_resource_type: 'vcn',
         } + tags(entry.env_name),
       },
-    networked_env_entries,
+    logging_env_entries,
     {}
   );
 
@@ -370,7 +379,7 @@ function(config, n, realm_constants, topo)
           compartment_id: topo.env_child_compartment_key(entry, 'SECURITY'),
         } + tags(entry.env_name),
       },
-    networked_env_entries,
+    logging_env_entries,
     {}
   );
 

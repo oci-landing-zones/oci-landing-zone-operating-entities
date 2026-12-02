@@ -44,10 +44,8 @@
     "iam.json",
     "network.json",
     "observability_cis2.json",
-    "observability_cis2_pre.json",
     "ocvs.json",
-    "security_cis2.json",
-    "security_cis2_pre.json"
+    "security_cis2.json"
   ],
   "platform_compartment_present": true,
   "provisioning_subnet_cidr": "10.0.80.0/25",

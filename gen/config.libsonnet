@@ -6,6 +6,7 @@ local collections = import 'lib/collections.libsonnet';
 local subnet_utils = import 'lib/subnets.libsonnet';
 local validation = import 'lib/validation.libsonnet';
 local cost_governance = import 'lib/cost_governance.libsonnet';
+local identity_domain = import 'lib/identity_domain.libsonnet';
 local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet';
 local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
 
@@ -148,6 +149,9 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
 
   normalize(config)::
     local hub = validation.required_object(config, 'hub', 'config.hub');
+    local identity_domains = identity_domain.normalize(std.get(config, 'identity_domains', {}));
+    // Validate the domain settings even when a regional stack skips IAM.
+    assert std.objectHas(identity_domains, 'common');
     local hub_kind = validation.required(hub, 'kind', 'config.hub.kind');
     assert std.member(supported_hub_kinds, hub_kind) :
            'config.hub.kind must be one of: %s' % std.join(', ', supported_hub_kinds);
@@ -158,6 +162,11 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
       else {};
     local env_names = std.objectFields(environments);
 
+    local invalid_security_switches = [
+      key for key in ['enable_cloud_guard', 'enable_landing_zone_security_zone', 'enable_vulnerability_scanning']
+      if std.objectHas(config, key) && std.type(config[key]) != 'boolean'
+    ];
+    assert std.length(invalid_security_switches) == 0 : 'config.%s must be a boolean' % invalid_security_switches[0];
     local security_target_names =
       if std.objectHas(config, 'security_targets') && config.security_targets != null then
         local targets = validation.array(config.security_targets, 'config.security_targets');
@@ -239,11 +248,13 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
       else null;
 
     local hub_subnet_keys = hub_subnet_order[hub_kind];
+    local optional_hub_subnet_keys = ['mgmt', 'mon', 'dns'];
+    local required_hub_subnet_keys = [k for k in hub_subnet_keys if !std.member(optional_hub_subnet_keys, k)];
     local hub_subnet_label = 'config.hub.network.subnets for %s' % hub_kind;
     local hub_vcn = required_vcn(hub_network, 'config.hub.network');
     local hub_subnets =
       if std.objectHas(hub_network, 'subnets') then
-        subnet_utils.validate_subnet_map(hub_network.subnets, hub_subnet_keys, hub_subnet_label, hub_vcn)
+        subnet_utils.validate_subnet_map(hub_network.subnets, required_hub_subnet_keys, hub_subnet_label, hub_vcn, optional_keys=optional_hub_subnet_keys)
       else subnet_utils.auto_subnets_24(hub_vcn, hub_subnet_keys);
     local remote_peering_connections =
       if std.objectHas(config, 'remote_peering_connections') &&
@@ -480,10 +491,15 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
       'Local and remote routed VCN CIDRs'
     );
 
+    local bastion = bastion_contract.normalize(if std.objectHas(config, 'bastion') then config.bastion else null);
+    assert bastion == null || std.objectHas(hub_subnets, 'mgmt') :
+      'OCI Bastion requires the mgmt subnet in config.hub.network.subnets';
+
     config {
+      [if std.objectHas(config, 'identity_domains') then 'identity_domains']: identity_domains,
       [if std.objectHas(config, 'cost_governance') then 'cost_governance']:
         cost_governance.normalize(config.cost_governance, projects=cost_governance.project_names({ environments: norm_envs })),
-      bastion: bastion_contract.normalize(if std.objectHas(config, 'bastion') then config.bastion else null),
+      bastion: bastion,
       [if std.objectHas(config, 'hybrid_connectivity') then 'hybrid_connectivity']: hybrid,
       region: region,
       region_short_name: region_short_name,

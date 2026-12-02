@@ -1,8 +1,8 @@
 // gen/landing_zone_multi.jsonnet
 // Usage: jsonnet --multi output/ --tla-code-file config=my_config.libsonnet gen/landing_zone_multi.jsonnet
-function(config)
+function(config, published=false)
   local lz = import 'landing_zone.libsonnet';
-  local result = lz(config);
+  local result = lz(config, include_platform_flow_logs=!published);
   local cis_level = result.cis_level;
   local security_output(phase) =
     local security = result['security_cis%d%s' % [cis_level, phase]];
@@ -38,10 +38,16 @@ function(config)
 
   {
     'network.json': result.network,
-    ['security_cis%d_pre.json' % cis_level]: security_output('_pre'),
-    ['security_cis%d.json' % cis_level]: security_output(''),
-    ['observability_cis%d_pre.json' % cis_level]: observability_output('_pre'),
-    ['observability_cis%d.json' % cis_level]: observability_output(''),
+    [if published then 'security_cis%d_pre.json' % cis_level]: security_output('_pre'),
+    ['security_cis%d.json' % cis_level]: if published || result.stack_scope == 'regional' then security_output('')
+      else (import 'lib/baseline_security.libsonnet')(
+        security_output('_pre'), std.get(config, 'enable_landing_zone_security_zone', true)
+      ),
+    [if !published && result.environment_security_zones() != null then 'security_zones_environment_cis%d.json' % cis_level]:
+      result.environment_security_zones(),
+    [if published then 'observability_cis%d_pre.json' % cis_level]: observability_output('_pre'),
+    ['observability_cis%d.json' % cis_level]: if published then observability_output('') else
+      (import 'lib/explicit_flow_logs.libsonnet')(result.network, observability_output('')),
   }
   + (if std.objectHas(result, 'network_backends') && result.network_backends != null then { 'network_backends.json': result.network_backends } else {})
   + (if std.objectHas(result, 'extra') then { [key + '.json']: result.extra[key] for key in std.objectFields(result.extra) } else {})

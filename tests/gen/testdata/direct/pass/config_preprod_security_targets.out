@@ -1,5 +1,10 @@
 {
-  "security_targets": [
-    "SZ-TGT-LZ-PREPROD-ENVIRONMENT-KEY"
-  ]
+  "recipe_keys": [
+    "SZ-RCP-LZ-02-PREPROD-ENVIRONMENT-KEY",
+    "SZ-RCP-LZ-02-QA-EU-ENVIRONMENT-KEY"
+  ],
+  "zone_targets": {
+    "SZ-TGT-LZ-PREPROD-ENVIRONMENT-KEY": "CMP-LZ-PREPROD-KEY",
+    "SZ-TGT-LZ-QA-EU-ENVIRONMENT-KEY": "CMP-LZ-QA-EU-KEY"
+  }
 }

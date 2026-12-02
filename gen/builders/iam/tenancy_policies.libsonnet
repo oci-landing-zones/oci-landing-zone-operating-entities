@@ -6,6 +6,7 @@ local remote_peering_policies = import './remote_peering_policies.libsonnet';
 local bastion_policies = import './bastion_policies.libsonnet';
 
 function(ctx)
+  local scanning(statements) = if std.get(ctx.config, 'enable_vulnerability_scanning', true) then statements else [];
   local config = ctx.config;
   local n = ctx.n;
   local desc = ctx.desc;
@@ -77,7 +78,9 @@ function(ctx)
           tenancy_allow(grp_auditors, 'read', 'audit-events'),
           tenancy_allow(grp_auditors, 'read', 'users'),
           tenancy_allow(grp_auditors, 'use', 'cloud-shell'),
+        ] + scanning([
           tenancy_allow(grp_auditors, 'read', 'vss-family'),
+        ]) + [
           tenancy_allow(grp_auditors, 'read', 'usage-budgets'),
           tenancy_allow(grp_auditors, 'read', 'usage-reports'),
           tenancy_allow(grp_auditors, 'read', 'data-safe-family'),
@@ -165,7 +168,9 @@ function(ctx)
           tbac_allow(grp_network, 'use', 'key-delegate', cmp_lz, tag_network),
           tbac_allow(grp_network, 'manage', 'secret-family', cmp_lz, tag_network),
           tbac_allow(grp_network, 'manage', 'repos', cmp_lz, tag_network),
+        ] + scanning([
           tbac_allow(grp_network, 'read', 'vss-family', cmp_lz, tag_network),
+        ]) + [
           // Cross-compartment access: security-tagged compartments
           tbac_allow(grp_network, 'read', 'ons-topics', cmp_lz, tag_security),
           tbac_allow(grp_network, 'use', 'vaults', cmp_lz, tag_security),
@@ -210,7 +215,9 @@ function(ctx)
           tbac_allow(grp_security_lz, 'manage', 'orm-stacks', cmp_lz, tag_security),
           tbac_allow(grp_security_lz, 'manage', 'orm-jobs', cmp_lz, tag_security),
           tbac_allow(grp_security_lz, 'manage', 'orm-config-source-providers', cmp_lz, tag_security),
+        ] + scanning([
           tbac_allow(grp_security_lz, 'manage', 'vss-family', cmp_lz, tag_security),
+        ]) + [
           tbac_allow(grp_security_lz, 'read', 'work-requests', cmp_lz, tag_security),
           tbac_allow(grp_security_lz, 'read', 'instance-agent-plugins', cmp_lz, tag_security),
           tbac_allow(grp_security_lz, 'manage', 'cloudevents-rules', cmp_lz, tag_security),
@@ -255,11 +262,13 @@ function(ctx)
           'allow service cloudguard to use network-security-groups in tenancy',
           "allow any-user to { WLP_BOM_READ, WLP_CONFIG_READ } in tenancy where all { request.principal.id = target.agent.id, request.principal.type = 'workloadprotectionagent'}",
           "endorse any-user to { WLP_LOG_CREATE, WLP_METRICS_CREATE, WLP_ADHOC_QUERY_READ, WLP_ADHOC_RESULTS_CREATE } in any-tenancy where all { request.principal.id = target.agent.id, request.principal.type = 'workloadprotectionagent' }",
+        ] + scanning([
           'allow service vulnerability-scanning-service to manage instances in tenancy',
           'allow service vulnerability-scanning-service to read compartments in tenancy',
           'allow service vulnerability-scanning-service to read repos in tenancy',
           'allow service vulnerability-scanning-service to read vnics in tenancy',
           'allow service vulnerability-scanning-service to read vnic-attachments in tenancy',
+        ]) + [
           'allow service osmh to read instances in tenancy',
           'allow service %s to use keys in tenancy' % std.join(', ', key_services),
         ],

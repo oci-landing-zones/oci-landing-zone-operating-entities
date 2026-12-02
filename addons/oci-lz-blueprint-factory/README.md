@@ -143,8 +143,8 @@ At a high level, the factory:
 1. Produces a generated output package in the selected output directory.
 1. Leaves the generated files ready for review before Terraform or OCI Resource Manager deployment.
 
-The output package includes the common files below and only the security and
-observability pair selected by `cis_level` (`2` by default):
+The output package includes the common files below and the security and
+observability files selected by `cis_level` (`2` by default):
 
 - `network.json`
 - `iam.json`
@@ -152,7 +152,9 @@ observability pair selected by `cis_level` (`2` by default):
 - `security_cis1.json` or `security_cis2.json`
 - `observability_cis1.json` or `observability_cis2.json`
 
-Security and observability include `*_pre.json` files where resources must exist before dependent controls are configured.
+Include the selected security and observability files in the initial apply. Flow Logs reference declared VCN and subnet keys. The security file applies Recipe 01 to the landing-zone compartment.
+
+When a complete configuration selects `security_targets`, deploy its generated `security_zones_environment_cis*.json` file in a separate stack after the initial apply. See the [Security Zones add-on deployment guide](../oci-security-zones/README.md#4-configuration-and-deployment).
 
 See the [Generator README](/gen/README.md) for local setup and command details.
 
@@ -188,7 +190,7 @@ Generated files are reviewable deployment inputs. Review usually focuses on:
 - Landing Zone shape, environment names, and workload placement.
 - CIDR planning and connectivity assumptions.
 - IAM scope, compartment structure, and security controls.
-- Generated file set and any staged `*_pre.json` outputs.
+- Generated file set for the selected CIS level.
 - Regulatory, internal compliance, and organization-specific deployment requirements.
 
 Deployment follows the standard [Terraform deployment guide](/commons/content/terraform.md) or [OCI Resource Manager deployment guide](/commons/content/orm.md). Requirements outside the current Landing Zone framework are handled as separate post-deployment work.

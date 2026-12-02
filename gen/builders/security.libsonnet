@@ -5,6 +5,7 @@
 // Published One-OE entrypoints project only Recipe 01 and its landing-zone target.
 //
 // function(config, n, realm_constants, topo) → { cis1_pre, cis1, cis2_pre, cis2 }
+local identity_domain = import '../lib/identity_domain.libsonnet';
 local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(config, n, realm_constants, topo)
@@ -44,7 +45,7 @@ function(config, n, realm_constants, topo)
 
   // --- Base security (shared across all CIS levels) ---
   local base(cis_level) = {
-    cloud_guard_configuration: {
+    [if std.get(config, 'enable_cloud_guard', true) then 'cloud_guard_configuration']: {
       compartment_id: 'TENANCY-ROOT',
       reporting_region: config.region,
       self_manage_resources: false,
@@ -60,7 +61,7 @@ function(config, n, realm_constants, topo)
       },
     } + default_tags,
 
-    scanning_configuration: {
+    [if std.get(config, 'enable_vulnerability_scanning', true) then 'scanning_configuration']: {
       default_compartment_id: n.key_global('CMP', ['SECURITY']),
 
       host_recipes: {
@@ -183,7 +184,9 @@ function(config, n, realm_constants, topo)
           protection_mode: 'SOFTWARE',
           vault_key: n.key_global('VLT', ['SHARED', 'SECURITY']),
           service_grantees: [realm_constants.service_identifiers.objectstorage(config.region)],
-          group_grantees: [n.display_global('grp', ['security', 'admin'])],
+          // The IAM security policy grants key-delegate access after the renamed domain exists.
+          [if identity_domain.common_name(config) == identity_domain.default_name then 'group_grantees']:
+            [n.display_global('grp', ['security', 'admin'])],
           versions: ['1', '2'],
         } + tags(),
       },
