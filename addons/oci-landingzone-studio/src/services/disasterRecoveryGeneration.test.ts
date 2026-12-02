@@ -87,8 +87,8 @@ describe('DR file generation', () => {
       expect(Object.keys(files).filter((path) => path.startsWith(`${scope}/`) && /\/(?:security|observability)_cis/.test(path)).sort())
         .toEqual([`${scope}/observability_cis2.json`, `${scope}/security_cis2.json`]);
       const guide = files[`${scope}/README.txt`];
-      expect(guide.match(/^  security_cis2\.json$/gm)).toHaveLength(1);
-      expect(guide.match(/^  observability_cis2\.json$/gm)).toHaveLength(1);
+      expect(guide.match(/^ {2}security_cis2\.json$/gm)).toHaveLength(1);
+      expect(guide.match(/^ {2}observability_cis2\.json$/gm)).toHaveLength(1);
     }
     expect(files['README.txt']).toContain('Home');
     expect(files['Home/README.txt']).toContain('Home Region deployment');
