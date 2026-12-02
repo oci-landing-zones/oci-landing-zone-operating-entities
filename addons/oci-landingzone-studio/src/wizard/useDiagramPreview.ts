@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LzModel } from '../model/types';
 import type { RouteTable } from '../services/routeTables';
-import { hasIncompleteNetworkInput } from './diagramEditing';
+import { incompleteNetworkFields } from './diagramEditing';
 import { loadDiagramPreview } from '../services/diagramPreview';
 import type { DiagramPreview } from '../services/diagramPreview.worker';
 
@@ -16,7 +16,7 @@ interface PreviewState {
 /** A frozen preview always travels with the model that generated it. */
 export function diagramPreviewView(state: PreviewState | undefined, model: LzModel, attempt: number, deferred = false) {
   const current = state?.outcome?.model === model && state.outcome.attempt === attempt ? state.outcome : undefined;
-  const status = deferred ? 'editing' : current?.error !== undefined ? 'error' : current && state?.snapshot?.model === model ? 'ready' : 'loading';
+  const status: 'editing' | 'error' | 'ready' | 'loading' = deferred ? 'editing' : current?.error !== undefined ? 'error' : current && state?.snapshot?.model === model ? 'ready' : 'loading';
   const snapshot = state?.snapshot;
   return {
     snapshot,
@@ -30,7 +30,8 @@ export function diagramPreviewView(state: PreviewState | undefined, model: LzMod
 }
 
 export function useDiagramPreview(model: LzModel, editing = false) {
-  const deferred = editing || hasIncompleteNetworkInput(model);
+  const incompleteFields = useMemo(() => incompleteNetworkFields(model), [model]);
+  const deferred = editing || incompleteFields.length > 0;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<PreviewState>();
   const previousRequest = useRef<PreviewRequest | undefined>(undefined);
@@ -57,5 +58,5 @@ export function useDiagramPreview(model: LzModel, editing = false) {
     if (!debounce) generate();
     return () => { clearTimeout(timer); controller.abort(); };
   }, [model, attempt, deferred]);
-  return { ...diagramPreviewView(state, model, attempt, deferred), retry: () => setAttempt((previous) => previous + 1) };
+  return { ...diagramPreviewView(state, model, attempt, deferred), incompleteFields, retry: () => setAttempt((previous) => previous + 1) };
 }

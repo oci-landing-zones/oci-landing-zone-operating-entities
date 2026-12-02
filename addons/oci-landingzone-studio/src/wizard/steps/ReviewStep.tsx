@@ -44,7 +44,7 @@ import {
   deploymentCliSteps, deploymentFollowUpHeadings, deploymentHandover, deploymentOutputs, deploymentPrerequisites, deploymentReadme, deploymentSettings, expectedDeploymentFiles, plannedDeploymentStages,
 } from '../../services/deployment';
 import { ErrorNotice } from '../../components/FieldError';
-import type { DiagramModel } from '../../model/types';
+import type { DiagramModel, LzModel } from '../../model/types';
 
 interface RunResult {
   config: string;
@@ -102,12 +102,25 @@ function DeploymentText({ text }: { text: string }) {
   })}</>;
 }
 
-export default function ReviewStep({ designName, getDiagram, diagramReady = true, generatedFiles, uncoveredCostResources }: { designName: string; getDiagram?: () => DiagramModel; diagramReady?: boolean; generatedFiles?: readonly string[]; uncoveredCostResources?: readonly UncoveredCostResource[] }) {
+interface ReviewProps {
+  designName: string;
+  getDiagram?: () => DiagramModel;
+  diagramStatus?: 'ready' | 'editing' | 'loading' | 'error';
+  diagramFields?: readonly string[];
+  diagramError?: string;
+  onRetryPreview?: () => void;
+  generatedFiles?: readonly string[];
+  uncoveredCostResources?: readonly UncoveredCostResource[];
+}
+
+export default function ReviewStep({ designName, getDiagram, diagramStatus = 'ready', diagramFields = [], diagramError, onRetryPreview,
+  generatedFiles, uncoveredCostResources }: ReviewProps) {
   const { model, homeSource } = useWizard();
   const regional = model.foundation.stackScope === 'regional';
   const { id } = useParams();
   const [busy, setBusy] = useState(false);
   const [diagramBusy, setDiagramBusy] = useState(false);
+  const [exportFailure, setExportFailure] = useState<{ model: LzModel; message: string }>();
   const generationRequest = useRef<AbortController | null>(null);
   const diagramRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { generationRequest.current?.abort(); }, []);
@@ -208,7 +221,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
     diagramRequest.current?.abort();
     diagramRequest.current = controller;
     setDiagramBusy(true);
-    setError(null);
+    setExportFailure(undefined);
     try {
       if (!getDiagram) throw new Error('Wait for the current diagram preview before exporting.');
       const diagram = getDiagram();
@@ -225,7 +238,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
       }
       if (!controller.signal.aborted) downloadTextFile(filename, xml, 'application/xml');
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted) setExportFailure({ model, message: error instanceof Error ? error.message : String(error) });
     } finally {
       if (diagramRequest.current === controller) {
         diagramRequest.current = null;
@@ -294,15 +307,27 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
             >
               {busy ? 'Preparing download…' : 'Download files'}
             </button>
-            <button type="button" style={local.secondary} onClick={downloadDrawio} disabled={!diagramReady || !getDiagram || diagramBusy}>
+            <button type="button" style={local.secondary} onClick={downloadDrawio} disabled={diagramStatus !== 'ready' || !getDiagram || diagramBusy}>
               {diagramBusy ? 'Preparing diagram…' : 'Export diagram (.drawio)'}
             </button>
           </div>
 
+          {diagramStatus === 'editing' && <ErrorNotice title="Complete these settings before exporting the diagram">
+            {diagramFields.length ? <><p>Enter a complete CIDR in each field listed below.</p>
+              <ul>{diagramFields.map((field, index) => <li key={index}>{field}</li>)}</ul></>
+              : <p>Finish editing the active field to update the preview.</p>}
+          </ErrorNotice>}
+          {diagramStatus === 'loading' && <p role="status" style={local.note}>Preparing the diagram preview…</p>}
+          {diagramStatus === 'error' && <ErrorNotice title="Could not prepare the diagram preview">
+            <p>{diagramError || 'The diagram preview could not be generated.'}</p>
+            {onRetryPreview && <button type="button" style={local.secondary} onClick={onRetryPreview}>Retry preview</button>}
+          </ErrorNotice>}
+          {diagramStatus === 'ready' && exportFailure?.model === model &&
+            <ErrorNotice title="Could not export the diagram">{exportFailure.message}</ErrorNotice>}
+
           {regional && <p style={s.help}>{homeSource
             ? 'The .drawio file includes separate DR and Home Region pages. The linked Home Region design must be available.'
             : 'This standalone DR design has no linked Home Region. Its export contains only the DR diagram.'}</p>}
-          {!diagramReady && <p role="status" style={local.note}>Diagram export is waiting for the current preview.</p>}
 
           {error && (
             <ErrorNotice title="Could not prepare the download">{error}</ErrorNotice>

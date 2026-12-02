@@ -170,6 +170,7 @@ a:focus:not(:focus-visible) {
 
 .diagram-zoom-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -190,6 +191,14 @@ a:focus:not(:focus-visible) {
   background: #FFFFFF;
   font-size: 16px;
   cursor: pointer;
+}
+
+.diagram-zoom-controls .diagram-zoom-target {
+  width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .diagram-zoom-controls button:hover:not(:disabled) {

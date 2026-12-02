@@ -14,6 +14,25 @@ vi.mock('react-router-dom', async (original) => ({ ...await original<typeof impo
 vi.mock('../../services/lzStore', async (original) => ({ ...await original<typeof import('../../services/lzStore')>(), getOutputs: (id: string) => stored.outputs[id] ?? null }));
 beforeEach(() => { stored.outputs = {}; });
 
+describe('diagram export readiness', () => {
+  const model = emptyLzModel();
+  model.foundation.notifications!.default = 'ops@example.com';
+  model.foundation.costGovernance!.recipients = 'ops@example.com';
+
+  it.each(['editing', 'loading', 'error'] as const)('explains a %s preview next to export and keeps the ZIP available', (diagramStatus) => {
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Home" getDiagram={() => ({ nodes: [], edges: [] })} diagramStatus={diagramStatus}
+        diagramFields={['Projects · prod · VCN CIDR']} diagramError="A subnet is missing." onRetryPreview={() => {}} />
+    </WizardProvider></MemoryRouter>);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Export diagram/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Download files/);
+    expect(html.includes('Projects · prod · VCN CIDR')).toBe(diagramStatus === 'editing');
+    expect(html.includes('Preparing the diagram preview…')).toBe(diagramStatus === 'loading');
+    expect(html.includes('A subnet is missing.')).toBe(diagramStatus === 'error');
+    expect(html.includes('Retry preview')).toBe(diagramStatus === 'error');
+  });
+});
+
 describe('Resource Manager deployment link', () => {
   it('shows a recoverable cost-center error and blocks download after an environment is deleted', () => {
     const model = emptyLzModel();

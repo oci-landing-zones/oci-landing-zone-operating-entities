@@ -260,7 +260,11 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     });
   }
   const diagramError = diagramResult.error ?? routing.error ?? (loadHomeInventory ? homePreview.error : undefined);
-  const diagramStatus = diagramError ? 'error' : routing.status === 'ready' && loadHomeInventory ? homePreview.status : routing.status;
+  const diagramStatus = diagramError ? 'error'
+    : routing.deferred || (loadHomeInventory && homePreview.deferred) ? 'editing'
+    : routing.status === 'ready' && loadHomeInventory ? homePreview.status : routing.status;
+  const previewMessage = diagramError?.split('\n')[0].replace(/^RUNTIME ERROR:\s*/, '');
+  const retryPreview = !diagramResult.error && !routing.error && loadHomeInventory && homePreview.error ? homePreview.retry : routing.retry;
   const diagramPending = routing.pending || (loadHomeInventory && homePreview.pending);
   function exportDiagram() {
     if (diagramStatus !== 'ready' || !getDiagram || snapshot?.model !== model) throw new Error('Wait for the current diagram preview before exporting.');
@@ -304,7 +308,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   }
 
   const previewError = diagramStatus === 'error' && <div style={{ margin: '0 20px 12px' }}>
-    <FieldError id="diagram-preview-error" error={diagramError?.split('\n')[0].replace(/^RUNTIME ERROR:\s*/, '')} />
+    <FieldError id="diagram-preview-error" error={previewMessage} />
   </div>;
 
   // Back / Next live in one full-width footer beneath the workspace so they do
@@ -404,9 +408,14 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                 ) : activeStep === OBSERVABILITY_STEP ? (
                   <NotificationsSection />
                 ) : activeStep === REVIEW_STEP ? (
-                  <ReviewStep designName={name} getDiagram={exportDiagram} diagramReady={diagramStatus === 'ready'} generatedFiles={routing.status === 'ready' && routing.snapshot?.model === model ? routing.snapshot.preview.files : undefined} uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
+                  <ReviewStep designName={name} getDiagram={exportDiagram} diagramStatus={diagramStatus}
+                    diagramError={previewMessage} onRetryPreview={retryPreview}
+                    diagramFields={[...routing.incompleteFields, ...(loadHomeInventory
+                      ? homePreview.incompleteFields.map((field) => `Home Region · ${field}`) : [])]}
+                    generatedFiles={routing.status === 'ready' && routing.snapshot?.model === model ? routing.snapshot.preview.files : undefined}
+                    uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
                 ) : null}
-                {previewError}
+                {activeStep !== REVIEW_STEP && previewError}
               </div>
             )}
 
@@ -424,7 +433,8 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                       Show network flows ⤢
                     </button>
                   )}
-                  <DiagramZoomControls disabled={!diagram || diagramPending} />
+                  <DiagramZoomControls disabled={!diagram || diagramPending}
+                    observabilityNodes={activeStep === OBSERVABILITY_STEP ? diagram?.nodes : undefined} />
                 </div>
                 {tagScope && <div className="cost-tag-scope-notice" role="status">
                   <div><strong>{tagScope.tagName}</strong>
@@ -455,10 +465,10 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                         tagScope={tagScope} options={effectiveOpts} onOptionsChange={flowLayer ? setDiagramLayers : undefined} flowSteps={flowSteps} showFlowControl={canTraceFlows} showEndpointControl={supportsFlowTracing} flowFocus={flowsOpen ? flowFocus : null}
                         onFlowSelect={flowsOpen ? selectFlow : undefined} onFlowHover={(group) => setFlowFocus(group ? { group } : null)} />
                   </div> : <div role="status" style={{ height: '100%', display: 'grid', placeItems: 'center', color: oracle.textMuted, fontSize: 13 }}>
-                    {diagramStatus === 'error' ? 'Diagram unavailable' : routing.deferred ? 'Complete the network fields to prepare the diagram.' : 'Preparing diagram…'}
+                    {diagramStatus === 'error' ? 'Diagram unavailable' : diagramStatus === 'editing' ? 'Complete the network fields to prepare the diagram.' : 'Preparing diagram…'}
                   </div>}
                   {diagram && diagramPending && <div style={{ position: 'absolute', inset: 0, zIndex: 3000 }}>
-                    <span role="status" style={{ position: 'absolute', top: 12, left: 12, padding: '4px 8px', background: oracle.surface, color: oracle.textMuted, fontSize: 13 }}>{routing.deferred ? 'Finish editing and complete CIDR fields to update the diagram.' : 'Updating diagram…'}</span>
+                    <span role="status" style={{ position: 'absolute', top: 12, left: 12, padding: '4px 8px', background: oracle.surface, color: oracle.textMuted, fontSize: 13 }}>{diagramStatus === 'editing' ? 'Finish editing and complete CIDR fields to update the diagram.' : 'Updating diagram…'}</span>
                   </div>}
                 </div>
               </section>

@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { emptyLzModel } from '../model/defaults';
-import { getLZ } from '../services/lzStore';
+import { getLZ, linkedHomeRecord } from '../services/lzStore';
 import { buildGraph } from '../diagram/buildGraph';
 import { useDiagramPreview } from '../wizard/useDiagramPreview';
 import WizardShell from './WizardShell';
 import { defaultCostGovernance } from '../services/costGovernance';
 
 vi.mock('../services/lzStore', async (original) => ({
-  ...await original<typeof import('../services/lzStore')>(), getLZ: vi.fn(),
+  ...await original<typeof import('../services/lzStore')>(), getLZ: vi.fn(), linkedHomeRecord: vi.fn(),
 }));
 vi.mock('../diagram/buildGraph', () => ({ buildGraph: vi.fn() }));
 vi.mock('../wizard/useDiagramPreview', () => ({ useDiagramPreview: vi.fn() }));
@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.mocked(getLZ).mockReturnValue({ id: 'test', name: 'Preserved design', createdAt: '', updatedAt: '', model });
   vi.mocked(useDiagramPreview).mockImplementation((current) => ({
     snapshot: { model: current, preview: { tables: [], inventory: { compartments: [], groups: [] }, files: ['network.json'] } },
-    pending: false, deferred: false, tables: [], inventory: { compartments: [], groups: [] }, status: 'ready', error: undefined, retry: vi.fn(),
+    incompleteFields: [], pending: false, deferred: false, tables: [], inventory: { compartments: [], groups: [] }, status: 'ready', error: undefined, retry: vi.fn(),
   }));
 });
 
@@ -53,7 +53,7 @@ describe('diagram layout error recovery', () => {
     vi.mocked(buildGraph).mockReturnValue({ nodes: [], edges: [] });
     vi.mocked(useDiagramPreview).mockReturnValue({
       snapshot: { model: previous, preview: { tables: [], inventory: { compartments: [], groups: [] }, files: ['network.json'] } },
-      pending: false, deferred: false, tables: [], inventory: { compartments: [], groups: [] }, status: 'error',
+      incompleteFields: [], pending: false, deferred: false, tables: [], inventory: { compartments: [], groups: [] }, status: 'error',
       error: 'RUNTIME ERROR: Remote networks are required.\n  at generator.libsonnet:1', retry: vi.fn(),
     });
     const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test']}>
@@ -73,11 +73,30 @@ describe('diagram layout error recovery', () => {
     expect(html).not.toContain('Diagram unavailable');
   });
 
+  it('identifies a blocked Home field in DR Review even while its own preview loads', () => {
+    const home = { id: 'home', name: 'Home', createdAt: '', updatedAt: '', model: emptyLzModel() };
+    const regional = emptyLzModel();
+    regional.foundation.stackScope = 'regional';
+    vi.mocked(getLZ).mockReturnValue({ ...home, id: 'test', name: 'DR', homeLzId: home.id, model: regional });
+    vi.mocked(linkedHomeRecord).mockReturnValue(home);
+    vi.mocked(useDiagramPreview).mockImplementation((model) => {
+      const isHome = model.foundation.stackScope !== 'regional';
+      return { incompleteFields: isHome ? ['Hub Network · Hub · VCN CIDR'] : [], pending: true, deferred: isHome,
+        status: isHome ? 'editing' : 'loading', snapshot: undefined, tables: [], inventory: undefined, error: undefined, retry: vi.fn() };
+    });
+    const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test?step=review']}>
+      <Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes>
+    </MemoryRouter>);
+    expect(html).toContain('Home Region · Hub Network · Hub · VCN CIDR');
+    expect(html).toContain('data-preview-state="editing"');
+    expect(html).not.toContain('Preparing the diagram preview…');
+  });
+
   it('opens a Home Review deep link and supplies current factory filenames without downloading', () => {
     vi.mocked(buildGraph).mockReturnValue({ nodes: [], edges: [] });
     vi.mocked(useDiagramPreview).mockImplementation((current) => ({
       snapshot: { model: current, preview: { tables: [], inventory: { compartments: [], groups: [] }, files: ['network.json', 'new_extension.json'] } },
-      pending: false, deferred: false, tables: [], inventory: { compartments: [], groups: [] }, status: 'ready', error: undefined, retry: vi.fn(),
+      incompleteFields: [], pending: false, deferred: false, tables: [], inventory: { compartments: [], groups: [] }, status: 'ready', error: undefined, retry: vi.fn(),
     }));
     const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test?step=review']}>
       <Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes>

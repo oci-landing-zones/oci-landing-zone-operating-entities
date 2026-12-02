@@ -444,12 +444,17 @@ const layerBtn: React.CSSProperties = {
 };
 const layerBtnActive: React.CSSProperties = { background: oracle.red, border: `1px solid ${oracle.redDark}`, color: '#fff' };
 
-export function DiagramZoomControls({ disabled = false }: { disabled?: boolean }) {
+export function DiagramZoomControls({ disabled = false, observabilityNodes }: { disabled?: boolean; observabilityNodes?: DiagramNode[] }) {
   const { zoomIn, zoomOut, zoomTo, fitView, setViewport, viewportInitialized } = useReactFlow();
   const percent = useStore((s) => Math.round(s.transform[2] * 100));
+  const alarms = observabilityNodes?.find((node) => node.parentId === 'cmp-security' && node.resourceKind === 'alarms');
 
   return (
     <fieldset className="diagram-zoom-controls" aria-label="Diagram zoom" disabled={disabled || !viewportInitialized}>
+      {alarms && <button type="button" className="diagram-zoom-target"
+        onClick={() => fitView({ nodes: [{ id: alarms.id }], padding: FIT_PADDING, duration: 250 })}>
+        View alarms
+      </button>}
       <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomOut({ duration: 150 })}>−</button>
       <select aria-label="Diagram zoom percentage" value={percent} onChange={(event) => zoomTo(Number(event.target.value) / 100, { duration: 200 })}>
         {!ZOOM_PRESETS.includes(percent) && <option value={percent}>{percent}%</option>}
