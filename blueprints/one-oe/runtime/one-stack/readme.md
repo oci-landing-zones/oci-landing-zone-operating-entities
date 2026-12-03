@@ -46,6 +46,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
     </tr>
     <tr>
       <td valign="top">
+       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_a/readme.md"><strong>Hub A</strong></a> with two OCI Network Firewalls<br>
@@ -56,6 +57,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Events, Alarms, Logging, Notifications
       </td>
       <td valign="top">
+       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_b/readme.md"><strong>Hub B</strong></a> with one OCI Network Firewall<br>
@@ -66,6 +68,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Events, Alarms, Logging, Notifications
       </td>
       <td valign="top">
+       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_c/readme.md"><strong>Hub C</strong></a> with two Network Load Balancers<br>
@@ -78,6 +81,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         <em>Note: configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
+       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_d/readme.md"><strong>Hub D</strong></a><br>
@@ -90,6 +94,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         <em>Note: configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
+       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_e/readme.md"><strong>Hub E</strong></a><br>
