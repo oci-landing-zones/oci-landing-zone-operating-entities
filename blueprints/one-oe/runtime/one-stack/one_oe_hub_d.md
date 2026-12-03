@@ -15,7 +15,8 @@ The diagram provides a comprehensive visual representation of the key OCI resour
 
 > [!NOTE]
 > - Third-party firewall appliances, HA configuration, floating-IP failover automation, and firewall policies must be supplied separately. The diagram does not imply that these components are deployed by the published JSON files.
-> - Route rules targeting **Trust floating IP** and **Untrust floating IP** in the diagram show the intended final routing. These rules are not included in the initial Landing Zone JSON configurations or deployed in the first stage, because the floating IPs are not yet available. After deploying the Landing Zone, deploy the third-party firewalls and configure their floating private IPs. Then update the network configuration to add the corresponding route rules using the actual floating private-IP targets and apply the changes to establish the intended traffic flow through the active firewall.
+>
+> - Routes targeting the **Trust floating IP** and **Untrust floating IP** are omitted from the initial deployment. Add them after configuring the third-party firewalls, as described in [Step 2: Active/Passive firewall integration](#step-2-activepassive-firewall-integration).
 > 
 > - In the JSON configurations, the default OCI region is set to Frankfurt, and this is reflected in the naming conventions (e.g., vcn-**fra**-lz-hub). For deployments in other regions, the JSON configurations must be updated accordingly to ensure that the resource names align with the target region.
 > 
@@ -56,7 +57,7 @@ For details on the Security Zone policies included in each deployment option, se
 ### Deploy with OCI Resource Manager (ORM) - **CIS Level 1**
 
 #### Step 1: 
-  Create an ORM stack using the Orchestrator and the IAM, governance, security, observability, and Hub D network configurations listed above.</br>
+Click &nbsp; [<img src="/commons/images/DeployToOCI.svg"  height="25" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.1.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_d.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})</br>
 
 And follow these steps:
   1. Accept terms, wait for the configuration to load.
@@ -66,14 +67,14 @@ And follow these steps:
   5. Accept the default files. Click Next. Optionally, replace with your json/yaml config files.
   6. Un-check run apply. Click Create.
   
-#### Step 2: 
-  When the external firewall targets are ready, update the network configuration in the existing ORM stack. Keep the security and observability inputs from the initial deployment.
-
-  - **Active/Passive firewall integration**:</br>
-     - Deploy the third-party firewall pair and configure its vendor-supported HA integration using the dedicated HA subnet, firewall policies, and address translation.
-     - Configure the trust and untrust floating private IPs to move automatically to the standby firewall when it becomes active.
-     - Ensure the Security Lists or NSGs protecting the firewall management interfaces allow the required management ports from the intended sources, such as on-premises networks.
-     - Update the network configuration with the route rules shown in the diagram, using the private-IP OCIDs of the trust or untrust floating IPs as route targets. Apply the updated configuration to the existing stack. The example [oneoe_network_hub_d_fw.json](../file) configuration file includes placeholders for these OCIDs.
+#### Step 2: Active/Passive firewall integration
+When the third-party firewalls are ready, update the network configuration in the existing ORM stack. Keep the security and observability inputs from the initial deployment.
+- **Deploy the firewall pair**: Configure vendor-supported HA using the dedicated HA subnet, firewall policies, and address translation.
+- **Configure IAM prerequisites**: Create a dynamic group matching only the two firewall instances. Grant the permissions required by the vendor’s OCI HA integration, scoped to the compartments containing the relevant VNICs and private IPs. Manage these IAM resources with the firewall deployment; they are not included in [oneoe_iam.json](oneoe_iam.json).
+- **Configure floating IPs**: Configure the trust and untrust floating private IPs to move automatically to the newly active firewall during failover. Test failover before enabling the inspection routes.
+- **Allow management access**: Ensure the Security Lists or NSGs protecting the firewall management interfaces allow the required management ports from the intended sources, such as on-premises networks.
+- **Update routing**: Add the route rules shown in the diagram for the Hub ingress, Internet Gateway ingress, and relevant subnet route tables. Use the private-IP OCIDs of the corresponding trust or untrust floating IPs as route targets. The example [oneoe_network_hub_d_fw.json](oneoe_network_hub_d_fw.json) includes placeholders for these OCIDs. Replace the placeholders and apply the updated network configuration to the existing ORM stack.
+- **Configuration ownership**: Keep any changes to resources managed by the Step 1 ORM stack, including Security Lists, NSGs, and route tables in that stack’s configuration to prevent drift or unintended reversal during subsequent applies. Manage separately created firewall resources, dynamic groups, and IAM policies with the firewall deployment. Review the ORM plan before applying updates.
 
 
 &nbsp; 
@@ -101,7 +102,7 @@ For optional additional Security Zones, use the [OCI Security Zones addon](../..
 ### Deploy with OCI Resource Manager (ORM) - **CIS Level 2**
 
 #### Step 1: 
-  Create an ORM stack using the Orchestrator and the IAM, governance, security, observability, and Hub D network configurations listed above.</br>
+Click &nbsp; [<img src="/commons/images/DeployToOCI.svg"  height="25" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.1.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_d.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis2.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis2.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})</br>
 
 And follow these steps:
   1. Accept terms, wait for the configuration to load.
