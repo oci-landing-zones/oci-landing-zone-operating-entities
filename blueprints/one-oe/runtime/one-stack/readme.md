@@ -16,14 +16,124 @@ The deployment menu includes several Hub architectures, each with distinct netwo
 
 ### One-OE Landing Zone Deployment Menu
 
-| [**One-OE + Hub A**](one_oe_hub_a.md) | [**One-OE + Hub B**](one_oe_hub_b.md) | [**One-OE + Hub C**](one_oe_hub_c.md) | [**One-OE + Hub D**](one_oe_hub_d.md) | [**One-OE + Hub E**](one_oe_hub_e.md) |
-|:-|:-|:-|:-| :-|
-| <img src="../../design/images/oneoe_hub_a.png" width="300" height=""> | <img src="../../design/images/oneoe_hub_b.png" width="300" height=""> | <img src="../../design/images/oneoe_hub_c.png" width="550" height=""> | <img src="../../design/images/oneoe_hub_d.png" width="550" height=""> | <img src="../../design/images/oneoe_hub_e.png" width="300" height=""> |
-| **Main components:**</br> • Compartments, Identity Domain, IAM groups, policies</br> • [**Hub A**](/addons/oci-hub-models/hub_a/readme.md) with two OCI Network Firewalls</br> • Public Load Balancer</br> • DRG, Route Tables</br> • Two workload environments with dedicated Spoke VCNs</br> • Cloud Guard, Security Zones, Vulnerability Scanning</br> • Events, Alarms, Logging, Notifications&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</br></br></br></br></br></br></br></br></br> | **Main components:**</br> • Compartments, Identity Domain, IAM groups, policies</br> • [**Hub B**](/addons/oci-hub-models/hub_b/readme.md) with one OCI Network Firewall</br> • Public Load Balancer</br> • DRG, Route Tables</br> • Two workload environments with dedicated Spoke VCNs</br> • Cloud Guard, Security Zones, Vulnerability Scanning</br> • Events, Alarms, Logging, Notifications&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</br></br></br></br></br></br></br></br></br> | **Main components:**</br> • Compartments, Identity Domain, IAM groups, policies</br> • [**Hub C**](/addons/oci-hub-models/hub_c/readme.md) with two Network Load Balancers</br> • Public Load Balancer</br> • DRG, Route Tables</br> • Two workload environments with dedicated Spoke VCNs</br> • Cloud Guard, Security Zones, Vulnerability Scanning</br> • Events, Alarms, Logging, Notifications</br></br></br></br></br></br> *Note: configuration does not include third-party Firewalls*&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</br> | **Main components:**</br> • Compartments, Identity Domain, IAM groups, policies</br> • [**Hub D**](/addons/oci-hub-models/hub_d/readme.md)</br> • Public Load Balancer</br> • DRG, Route Tables</br> • Two workload environments with dedicated Spoke VCNs</br> • Cloud Guard, Security Zones, Vulnerability Scanning</br> • Events, Alarms, Logging, Notifications</br></br></br></br></br></br></br></br>  *Note: configuration does not include third-party Firewalls*&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</br> | **Main components:**</br> • Compartments, Identity Domain, IAM groups, policies</br> • [**Hub E**](/addons/oci-hub-models/hub_e/readme.md)</br> • Public Load Balancer</br> • DRG, Route Tables</br> • Two workload environments with dedicated Spoke VCNs</br> • Cloud Guard, Security Zones, Vulnerability Scanning</br> • Events, Alarms, Logging, Notifications&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</br></br></br></br></br></br></br></br> </br> </br> |
-| **Cost:** includes the [price](https://www.oracle.com/cloud/networking/network-firewall/pricing/) of **two** [OCI Network Firewalls](https://www.oracle.com/cloud/networking/network-firewall/)</br></br></br></br></br> | **Cost:** includes the [price](https://www.oracle.com/cloud/networking/network-firewall/pricing/) of **one** [OCI Network Firewall](https://www.oracle.com/cloud/networking/network-firewall/)</br></br></br></br></br> | **Cost:** free</br> *(cost of third-party Firewalls must be accounted for separately)*</br></br></br> | **Cost:** free</br> *(cost of third-party Firewalls must be accounted for separately)*</br></br></br> | **Cost:** free</br></br></br></br></br></br></br> | 
-| [Overview and Deployment](one_oe_hub_a.md)  | [Overview and Deployment](one_oe_hub_b.md) | [Overview and Deployment](one_oe_hub_c.md) | [Overview and Deployment](one_oe_hub_d.md) | [Overview and Deployment](one_oe_hub_e.md) |
-
-&nbsp; 
+<table>
+  <thead>
+    <tr>
+      <th align="left"><a href="one_oe_hub_a.md">One-OE + Hub A</a></th>
+      <th align="left"><a href="one_oe_hub_b.md">One-OE + Hub B</a></th>
+      <th align="left"><a href="one_oe_hub_c.md">One-OE + Hub C</a></th>
+      <th align="left"><a href="one_oe_hub_d.md">One-OE + Hub D</a></th>
+      <th align="left"><a href="one_oe_hub_e.md">One-OE + Hub E</a></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td valign="top">
+        <img src="../../design/images/oneoe_hub_a.png" width="300" alt="One-OE Hub A architecture">
+      </td>
+      <td valign="top">
+        <img src="../../design/images/oneoe_hub_b.png" width="300" alt="One-OE Hub B architecture">
+      </td>
+      <td valign="top">
+        <img src="../../design/images/oneoe_hub_c.png" width="300" alt="One-OE Hub C architecture">
+      </td>
+      <td valign="top">
+        <img src="../../design/images/oneoe_hub_d.png" width="300" alt="One-OE Hub D architecture">
+      </td>
+      <td valign="top">
+        <img src="../../design/images/oneoe_hub_e.png" width="300" alt="One-OE Hub E architecture">
+      </td>
+    </tr>
+    <tr>
+      <td valign="top">
+        <strong>Main components:</strong><br>
+        • Compartments, Identity Domain, IAM groups, policies<br>
+        • <a href="/addons/oci-hub-models/hub_a/readme.md"><strong>Hub A</strong></a> with two OCI Network Firewalls<br>
+        • Public Load Balancer<br>
+        • DRG, Route Tables<br>
+        • Two workload environments with dedicated Spoke VCNs<br>
+        • Cloud Guard, Security Zones, Vulnerability Scanning<br>
+        • Events, Alarms, Logging, Notifications
+      </td>
+      <td valign="top">
+        <strong>Main components:</strong><br>
+        • Compartments, Identity Domain, IAM groups, policies<br>
+        • <a href="/addons/oci-hub-models/hub_b/readme.md"><strong>Hub B</strong></a> with one OCI Network Firewall<br>
+        • Public Load Balancer<br>
+        • DRG, Route Tables<br>
+        • Two workload environments with dedicated Spoke VCNs<br>
+        • Cloud Guard, Security Zones, Vulnerability Scanning<br>
+        • Events, Alarms, Logging, Notifications
+      </td>
+      <td valign="top">
+        <strong>Main components:</strong><br>
+        • Compartments, Identity Domain, IAM groups, policies<br>
+        • <a href="/addons/oci-hub-models/hub_c/readme.md"><strong>Hub C</strong></a> with two Network Load Balancers<br>
+        • Public Load Balancer<br>
+        • DRG, Route Tables<br>
+        • Two workload environments with dedicated Spoke VCNs<br>
+        • Cloud Guard, Security Zones, Vulnerability Scanning<br>
+        • Events, Alarms, Logging, Notifications
+        <br><br><br><br>
+        <em>Note: configuration does not include third-party Firewalls.</em>
+      </td>
+      <td valign="top">
+        <strong>Main components:</strong><br>
+        • Compartments, Identity Domain, IAM groups, policies<br>
+        • <a href="/addons/oci-hub-models/hub_d/readme.md"><strong>Hub D</strong></a><br>
+        • Public Load Balancer<br>
+        • DRG, Route Tables<br>
+        • Two workload environments with dedicated Spoke VCNs<br>
+        • Cloud Guard, Security Zones, Vulnerability Scanning<br>
+        • Events, Alarms, Logging, Notifications
+        <br><br><br><br><br>
+        <em>Note: configuration does not include third-party Firewalls.</em>
+      </td>
+      <td valign="top">
+        <strong>Main components:</strong><br>
+        • Compartments, Identity Domain, IAM groups, policies<br>
+        • <a href="/addons/oci-hub-models/hub_e/readme.md"><strong>Hub E</strong></a><br>
+        • Public Load Balancer<br>
+        • DRG, Route Tables<br>
+        • Two workload environments with dedicated Spoke VCNs<br>
+        • Cloud Guard, Security Zones, Vulnerability Scanning<br>
+        • Events, Alarms, Logging, Notifications
+      </td>
+    </tr>
+    <tr>
+      <td valign="top">
+        <strong>Cost:</strong> includes the
+        <a href="https://www.oracle.com/cloud/networking/network-firewall/pricing/">price</a>
+        of <strong>two</strong>
+        <a href="https://www.oracle.com/cloud/networking/network-firewall/">OCI Network Firewalls</a>
+      </td>
+      <td valign="top">
+        <strong>Cost:</strong> includes the
+        <a href="https://www.oracle.com/cloud/networking/network-firewall/pricing/">price</a>
+        of <strong>one</strong>
+        <a href="https://www.oracle.com/cloud/networking/network-firewall/">OCI Network Firewall</a>
+      </td>
+      <td valign="top">
+        <strong>Cost:</strong> free<br>
+        <em>(cost of third-party Firewalls must be accounted for separately)</em>
+      </td>
+      <td valign="top">
+        <strong>Cost:</strong> free<br>
+        <em>(cost of third-party Firewalls must be accounted for separately)</em>
+      </td>
+      <td valign="top">
+        <strong>Cost:</strong> free
+      </td>
+    </tr>
+    <tr>
+      <td><a href="one_oe_hub_a.md">Overview&nbsp;and&nbsp;Deployment</a></td>
+      <td><a href="one_oe_hub_b.md">Overview&nbsp;and&nbsp;Deployment</a></td>
+      <td><a href="one_oe_hub_c.md">Overview&nbsp;and&nbsp;Deployment</a></td>
+      <td><a href="one_oe_hub_d.md">Overview&nbsp;and&nbsp;Deployment</a></td>
+      <td><a href="one_oe_hub_e.md">Overview&nbsp;and&nbsp;Deployment</a></td>
+    </tr>
+  </tbody>
+</table>
 
 &nbsp; 
 
