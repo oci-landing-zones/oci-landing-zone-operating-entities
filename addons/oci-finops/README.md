@@ -54,6 +54,8 @@ Select an image to view it at full size.
 
 The OCI FinOps Add-on extends the Landing Zone foundation deployed using the [**One-OE blueprint templates**](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md). Its architecture combines dedicated FinOps infrastructure, shared Landing Zone services and database modules that prepare cost and usage data for reporting.
 
+We recommend using [OCI Landing Zone Studio](../oci-landingzone-studio/README.md) to design the One-OE Landing Zone. You can also define the configuration directly with [OCI LZ Blueprint Factory](../oci-lz-blueprint-factory/README.md). The One-OE foundation provides the six [cost-governance tags](#finops-tagging) that the FinOps add-on uses to allocate costs and report on spending.
+
 The following sections describe how the add-on integrates with the Landing Zone and how data flows through the platform.
 
 ### Infrastructure and Landing Zone integration
@@ -125,7 +127,7 @@ The namespace, tag definitions, controlled values and defaults belong to One-OE 
 
 Set up the FinOps add-on in four stages. The FinOps add-on extends an existing Landing Zone; it does not deploy the One-OE foundation.
 
-1. **Prerequisite — deploy the One-OE Landing Zone.** Deploy the base Landing Zone in the OCI parent tenancy using the [One-OE blueprint templates](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md). Its shared compartments, identity domain, hub network and governance tags must be ready before deploying FinOps.
+1. **Prerequisite — deploy the One-OE Landing Zone.** Design your landing zone in a version of [OCI Landing Zone Studio](../oci-landingzone-studio/README.md) that includes the **Governance** tab. In **Governance**, select **Enable FinOps tags** and configure your organization’s values for the six [cost-governance tags](#finops-tagging). In **Review**, download the deployment ZIP and follow its `README.txt` to deploy the landing zone in the OCI parent tenancy before installing FinOps.
 
 2. **Deploy the FinOps add-on — extend the Landing Zone.** Follow the [FinOps infrastructure deployment steps](deployment/landing-zone-extension/README.md) to provision the FinOps compartment, IAM, private networking, ADB, Vault/key and notifications, integrating with the existing One-OE services. Provision central Bastion access when needed, or reuse an existing managed central Bastion.
 
