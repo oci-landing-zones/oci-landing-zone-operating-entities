@@ -10,14 +10,14 @@
 
 The diagram illustrates the deployment topology, including Identity Domains, groups, compartments, IP CIDR ranges and route tables.
 
-> **Security Zones:** the current JSON files create only **Recipe 01** on `cmp-landingzone`, using the selected CIS level. Optional **Recipe 02** environment zones are managed separately through the [OCI Security Zones add-on](../../../../addons/oci-security-zones/README.md).
-
 <img src="../../design/images/oneoe_hub_e_deployment_view.png" width="900" height="value">
 
 &nbsp; 
 
 > [!NOTE]
-> In the JSON configurations, the default OCI region is set to Frankfurt, and this is reflected in the naming conventions (e.g., vcn-**fra**-lz-hub). For deployments in other regions, the JSON configurations must be updated accordingly to ensure that the resource names align with the target region.
+> - In the JSON configurations, the default OCI region is set to Frankfurt, and this is reflected in the naming conventions (e.g., vcn-**fra**-lz-hub). For deployments in other regions, the JSON configurations must be updated accordingly to ensure that the resource names align with the target region.
+> 
+> - **Security Zones:** the current JSON files create only **Recipe 01** on `cmp-landingzone`, using the selected CIS level. Optional **Recipe 02** environment zones are managed separately through the [OCI Security Zones addon](../../../../addons/oci-security-zones/README.md).
 
 &nbsp;
 

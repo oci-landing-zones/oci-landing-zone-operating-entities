@@ -18,6 +18,8 @@ The diagram provides a comprehensive visual representation of the key OCI resour
 > - Route rules targeting **Trust floating IP** and **Untrust floating IP** in the diagram show the intended final routing. These rules are not included in the initial Landing Zone JSON configurations or deployed in the first stage, because the floating IPs are not yet available. After deploying the Landing Zone, deploy the third-party firewalls and configure their floating private IPs. Then update the network configuration to add the corresponding route rules using the actual floating private-IP targets and apply the changes to establish the intended traffic flow through the active firewall.
 > 
 > - In the JSON configurations, the default OCI region is set to Frankfurt, and this is reflected in the naming conventions (e.g., vcn-**fra**-lz-hub). For deployments in other regions, the JSON configurations must be updated accordingly to ensure that the resource names align with the target region.
+> 
+> - **Security Zones:** the current JSON files create only **Recipe 01** on `cmp-landingzone`, using the selected CIS level. Optional **Recipe 02** environment zones are managed separately through the [OCI Security Zones addon](../../../../addons/oci-security-zones/README.md).
 
 &nbsp;
 
@@ -45,9 +47,9 @@ For details on the Security Zone policies included in each deployment option, se
 |:-|:-|
 | **IAM configuration**</br> [oneoe_iam.json](oneoe_iam.json) | • Compartments</br> • Identity Domain</br> • IAM groups and policies |
 | **Governance configuration**</br> [oneoe_governance.json](oneoe_governance.json)| • Tag namespace </br> • Tag key definition|
-| **Network configuration**: [oneoe_network_hub_d.json](oneoe_network_hub_d.json) | • [Hub D](/addons/oci-hub-models/hub_d/readme.md) VCN with associated subnets </br> •  Dedicated HA subnet </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). Hub D-specific rules must cover the selected firewall HA solution and inspected traffic. </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
-| **Security configuration** for </br> **Step 1**: [oneoe_security_cis1_pre.json](oneoe_security_cis1_pre.json)</br> and</br> **Step 2**: [oneoe_security_cis1.json](oneoe_security_cis1.json)</br></br> | • Cloud Guard</br> • [Security Zones and recipes (CIS Level 1)](./sz_recipes_cis1.md)</br> • Vulnerability Scanning |
-| **Observability configuration** for</br> **Step 1**: [oneoe_observability_cis1_pre.json](oneoe_observability_cis1_pre.json)</br> and</br> **Step 2**: [oneoe_observability_cis1.json](oneoe_observability_cis1.json) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | • Events</br> • Alarms</br> • Logging</br> • Notifications |
+| **Network configuration** [oneoe_network_hub_d.json](oneoe_network_hub_d.json) | • [Hub D](/addons/oci-hub-models/hub_d/readme.md) VCN with associated subnets </br> •  Dedicated HA subnet </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). Hub D-specific rules must cover the selected firewall HA solution and inspected traffic. </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
+| **Security configuration**</br> [oneoe_security_cis1.json](oneoe_security_cis1.json) | • Cloud Guard</br> • [Security Zone Recipe 01 (CIS Level 1)](./sz_recipes_cis1.md)</br> • Vulnerability Scanning |
+| **Observability configuration**</br> [oneoe_observability_cis1.json](oneoe_observability_cis1.json) | • Events</br> • Alarms</br> • Logging, including network flow logs</br> • Notifications |
 
 &nbsp;
 
@@ -65,25 +67,20 @@ And follow these steps:
   6. Un-check run apply. Click Create.
   
 #### Step 2: 
-  The following updates, or only those relevant to your deployment - should be performed after the **Step 1** stack and all Landing Zone components have been deployed. This phase updates the **Step 1** ORM stack to add additional Security Zone Recipes and enable Network Flow Logs. After deploying the firewall pair and configuring its floating IPs, update the Hub D network configuration to add the route rules targeting those IPs; these rules are omitted from Step 1. All required updates can be applied in a single operation by replacing the corresponding configuration files as described below.
-  
+  When the external firewall targets are ready, update the network configuration in the existing ORM stack. Keep the security and observability inputs from the initial deployment.
 
-  1. **Active/Passive firewall integration**:</br>
+  - **Active/Passive firewall integration**:</br>
      - Deploy the third-party firewall pair and configure its vendor-supported HA integration using the dedicated HA subnet, firewall policies, and address translation.
-     - Configure the trust and untrust floating private IPs and ensure that both follow the active firewall during failover.
-     - Update the network configuration to add the route rules shown in the diagram for the hub ingress, gateway ingress, and relevant subnet route tables, using the actual trust or untrust floating private-IP targets. Apply the updated configuration to the existing stack.
-  
-  2. **Security - Security Zones, Vulnerability Scanning Service**:</br></br>
-    Use the configuration [oneoe_security_cis1.json](oneoe_security_cis1.json) to complete the security implementation by adding the following components:
-      - Security Zone Targets to apply more restrictive Security Zone Recipes to the following compartments: Hub network compartment and Production compartment.</br>
-      - Vulnerability Scanning on all Host targets within the Landing Zone enclosing compartment.
-    
-  3. **Observability - Flow Logs**:</br>
-     - Use the configuration [oneoe_observability_cis1.json](oneoe_observability_cis1.json) to enable flow logs for your VCNs and Subnets.</br> Note that by default, VCN and Subnet flow logs are not deployed. The first 10 GB of log storage per month is free. This configuration creates a log group for the shared network and for each network environment. Actual log storage usage will depend on the amount of traffic in your VCNs and subnets, which may exceed the free monthly quota.
+     - Configure the trust and untrust floating private IPs to move automatically to the standby firewall when it becomes active.
+     - Ensure the Security Lists or NSGs protecting the firewall management interfaces allow the required management ports from the intended sources, such as on-premises networks.
+     - Update the network configuration with the route rules shown in the diagram, using the private-IP OCIDs of the trust or untrust floating IPs as route targets. Apply the updated configuration to the existing stack. The example [oneoe_network_hub_d_fw.json](../file) configuration file includes placeholders for these OCIDs.
+
 
 &nbsp; 
 
 Once all required updates are applied, rerun the ORM stack.
+
+For optional additional Security Zones, use the [OCI Security Zones addon](../../../../addons/oci-security-zones/README.md).
 
 &nbsp;
 
@@ -95,9 +92,9 @@ Once all required updates are applied, rerun the ORM stack.
 |:-|:-|
 | **IAM configuration**</br> [oneoe_iam.json](oneoe_iam.json) | • Compartments</br> • Identity Domain</br> • IAM groups and policies |
 | **Governance configuration**</br> [oneoe_governance.json](oneoe_governance.json)| • Tag namespace </br> • Tag key definition|
-| **Network configuration**: [oneoe_network_hub_d.json](oneoe_network_hub_d.json) | • [Hub D](/addons/oci-hub-models/hub_d/readme.md) VCN with associated subnets </br> • Dedicated HA subnet </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). Hub D-specific rules must cover the selected firewall HA solution and inspected traffic. </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
-| **Security configuration** for </br> **Step 1**: [oneoe_security_cis2_pre.json](oneoe_security_cis2_pre.json)</br> and</br> **Step 2**: [oneoe_security_cis2.json](oneoe_security_cis2.json)</br></br> | • Cloud Guard</br> • [Security Zones and recipes (CIS Level 2)](./sz_recipes_cis2.md)</br> • Vulnerability Scanning</br> • Vault and Software Key |
-| **Observability configuration** for</br> **Step 1**: [oneoe_observability_cis2_pre.json](oneoe_observability_cis2_pre.json)</br> and</br> **Step 2**: [oneoe_observability_cis2.json](oneoe_observability_cis2.json) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | • Events</br> • Alarms</br> • Logging</br> • Notifications |
+| **Network configuration** [oneoe_network_hub_d.json](oneoe_network_hub_d.json) | • [Hub D](/addons/oci-hub-models/hub_d/readme.md) VCN with associated subnets </br> • Dedicated HA subnet </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). Hub D-specific rules must cover the selected firewall HA solution and inspected traffic. </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
+| **Security configuration**</br> [oneoe_security_cis2.json](oneoe_security_cis2.json) | • Cloud Guard</br> • [Security Zone Recipe 01 (CIS Level 2)](./sz_recipes_cis2.md)</br> • Vulnerability Scanning</br> • Vault and Software Key |
+| **Observability configuration**</br> [oneoe_observability_cis2.json](oneoe_observability_cis2.json) | • Events</br> • Alarms</br> • Logging, including network flow logs</br> • Notifications |
 
 &nbsp;
 
@@ -115,7 +112,7 @@ And follow these steps:
   6. Un-check run apply. Click Create.
 
 #### Step 2: 
-Follow the same procedure described in [Deploy with OCI Resource Manager (ORM) - CIS Level 1: Step 2](#step-2), using the JSON configuration files specific to CIS Level 2.
+Follow the [Active/Passive firewall integration](#step-2) and keep the CIS Level 2 security and observability inputs.
 
 
 ---
