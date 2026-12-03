@@ -5,13 +5,10 @@
 
 **Table of Contents**
 
-- [OCI Open LZ - Hub D](#oci-open-lz---hub-d)
-  - [A Hub with 3rd Party FW - Active/Passive](#a-hub-with-3rd-party-fw---activepassive)
-    - [1. Overview](#1-overview)
-    - [2. Components](#2-components)
-    - [3. Specifications and Considerations](#3-specifications-and-considerations)
-    - [4. Routing](#4-routing)
-- [License](#license)
+[1. Overview](#1-overview)</br>
+[2. Components](#2-components)</br>
+[3. Specifications and Considerations](#3-specifications-and-considerations)</br>
+[4. Routing](#4-routing)</br>
 
 &nbsp;
 
