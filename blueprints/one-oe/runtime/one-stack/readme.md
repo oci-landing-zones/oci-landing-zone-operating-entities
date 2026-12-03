@@ -77,8 +77,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
-        <br><br><br><br>
-        <em>Note: configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
        <div style="min-height: 420px;">
@@ -90,8 +88,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
-        <br><br><br><br><br><br>
-        <em>Note: configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
        <div style="min-height: 420px;">
@@ -121,10 +117,14 @@ The deployment menu includes several Hub architectures, each with distinct netwo
       <td valign="top">
         <strong>Cost:</strong> free<br>
         <em>(cost of third-party Firewalls must be accounted for separately)</em>
+        <br><br>
+        <strong>Note:</strong> configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
         <strong>Cost:</strong> free<br>
         <em>(cost of third-party Firewalls must be accounted for separately)</em>
+        <br><br>
+        <strong>Note:</strong> configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
         <strong>Cost:</strong> free
@@ -139,6 +139,8 @@ The deployment menu includes several Hub architectures, each with distinct netwo
     </tr>
   </tbody>
 </table>
+
+&nbsp; 
 
 &nbsp; 
 
