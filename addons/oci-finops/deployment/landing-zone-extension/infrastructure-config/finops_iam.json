@@ -1,0 +1,126 @@
+{
+    "compartments_configuration": {
+        "default_parent_id"                 : "CMP-LZ-PLATFORM-KEY",
+        "enable_delete"                     : false,
+
+        "compartments": {
+            "CMP-FINOPS-KEY": {
+                "name"                      : "cmp-finops",
+                "description"               : "FinOps platform services.",
+                "parent_id"                 : "CMP-LZ-PLATFORM-KEY"
+            }
+        }
+    },
+
+    "identity_domain_groups_configuration": {
+        "default_identity_domain_id"        : "COMMON-DOMAIN",
+        "ignore_external_membership_updates": true,
+
+        "groups": {
+            "GRP-LZ-FINOPS-DB-ADMINS": {
+                "name"                      : "grp-lz-finops-db-admins",
+                "description"               : "Autonomous Database administration and database connectivity."
+            },
+
+            "GRP-LZ-FINOPS-OAC-ADMINS": {
+                "name"                      : "grp-lz-finops-oac-admins",
+                "description"               : "Oracle Analytics Cloud administration and private data-source connectivity."
+            }
+        }
+    },
+
+     "identity_domain_dynamic_groups_configuration": {
+        "default_identity_domain_id"              : "COMMON-DOMAIN",
+
+        "dynamic_groups": {
+            "DG-LZ-FINOPS-ADB": {
+                "name"                            : "dg-lz-finops-adb",
+                "description"                     : "Autonomous Databases that ingest FinOps reports.",
+                "matching_rule"                   : "ALL {resource.type = 'autonomousdatabase', resource.compartment.id = '<FINOPS_COMPARTMENT_OCID>'}"
+            }
+        }
+    },
+
+
+    "policies_configuration": {
+        "enable_cis_benchmark_checks"       : false,
+
+        "supplied_policies": {
+            "PCY-LZ-FINOPS-DB-ADMINS": {
+                "name"                      : "pcy-lz-finops-db-admins",
+                "description"               : "Autonomous Database administration and database connectivity.",
+                "compartment_id"            : "TENANCY-ROOT",
+
+                "statements": [
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to read virtual-network-family in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to read instances in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to read vnic-attachments in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to inspect work-requests in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to use bastion in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to read bastion-session in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to manage bastion-session in compartment cmp-landingzone:cmp-lz-platform:cmp-finops where ALL {target.bastion-session.type = 'port_forwarding', target.bastion-session.ip in ['10.0.24.0/26']}",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to use bastion in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to read bastion-session in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to manage bastion-session in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to inspect work-requests in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to manage autonomous-database-family in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to read database-tools-family in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to use database-tools-connections in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to manage vnics in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to use vcns in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to use subnets in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to use network-security-groups in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to manage private-ips in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-db-admins' to manage vnics in compartment cmp-landingzone:cmp-lz-network"
+                ]
+            },
+
+            "PCY-LZ-FINOPS-OAC-ADMINS": {
+                "name"                      : "pcy-lz-finops-oac-admins",
+                "description"               : "Oracle Analytics Cloud administration and private data-source connectivity.",
+                "compartment_id"            : "TENANCY-ROOT",
+
+                "statements": [
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read virtual-network-family in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read instances in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read vnic-attachments in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read vnics in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to inspect work-requests in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to use bastion in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read bastion-session in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to manage bastion-session in compartment cmp-landingzone:cmp-lz-platform:cmp-finops where ALL {target.bastion-session.type = 'port_forwarding', target.bastion-session.ip in ['10.0.24.0/26']}",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to use bastion in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read bastion-session in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to manage bastion-session in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to inspect work-requests in compartment cmp-landingzone:cmp-lz-security",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to manage analytics-instances in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to read analytics-instance-work-requests in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to manage vnics in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to use private-ips in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to use vcns in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to use subnets in compartment cmp-landingzone:cmp-lz-network",
+                    "Allow group 'id_lz_common'/'grp-lz-finops-oac-admins' to use network-security-groups in compartment cmp-landingzone:cmp-lz-network"
+                ]
+            },
+
+            "PCY-LZ-FINOPS-ADB-RESOURCE-PRINCIPAL": {
+                "name"                            : "pcy-lz-finops-adb-rp",
+                "description"                     : "Allow FinOps Autonomous Databases to read OCI cost and usage reports and publish operational notifications.",
+                "compartment_id"                  : "TENANCY-ROOT",
+
+                "statements": [
+                    "define tenancy reporting as ocid1.tenancy.oc1..aaaaaaaaned4fkpkisbwjlr56u7cj63lf3wffbilvqknstgtvzub7vhqkggq",
+                    "endorse dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read objects in tenancy reporting",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to {ONS_TOPIC_PUBLISH} in compartment cmp-landingzone:cmp-lz-platform:cmp-finops",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read tag-namespaces in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read usage-budgets in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read optimizer-api-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read costad-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read usage-report in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read organizations-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to {ORGANIZATIONS_SUBSCRIPTION_INSPECT, SUBSCRIPTION_INFO_READ, SUBSCRIBED_SERVICE_INSPECT} in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'"
+                ]
+            }
+        }
+    }
+}
