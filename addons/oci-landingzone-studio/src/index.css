@@ -13,6 +13,9 @@
   --oracle-text-muted: #5C5C5C;
   --oracle-success: #2e7d32;
   --oracle-focus: #C74634;
+  --studio-feedback-width: 9.5rem;
+  --studio-feedback-bottom: max(1rem, env(safe-area-inset-bottom));
+  --studio-feedback-clearance: calc(3.5rem + var(--studio-feedback-bottom));
 }
 
 * {
@@ -155,6 +158,41 @@ select:not([multiple]) {
 button:focus:not(:focus-visible),
 a:focus:not(:focus-visible) {
   outline: none;
+}
+
+.studio-feedback-link {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: var(--studio-feedback-bottom);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: var(--studio-feedback-width);
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--oracle-white);
+  background: var(--oracle-bark);
+  box-shadow: 0 2px 6px rgba(32, 31, 28, 0.2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.studio-feedback-link svg {
+  flex: none;
+}
+
+.studio-feedback-link:hover {
+  background: color-mix(in srgb, var(--oracle-bark), var(--oracle-white) 12%);
+}
+
+.studio-feedback-link:active {
+  background: color-mix(in srgb, var(--oracle-bark), black 25%);
 }
 
 /* OCI Landing Zone Studio responsive layout */
@@ -608,6 +646,10 @@ a:focus:not(:focus-visible) {
     flex-shrink: 0;
   }
 
+  .studio-page--visual .wizard-next-button {
+    margin-inline-end: var(--studio-feedback-width);
+  }
+
   .studio-page--visual .studio-workspace {
     flex: 1;
     min-height: 0;
@@ -692,7 +734,7 @@ a:focus:not(:focus-visible) {
 
 @media (max-width: 760px) {
   .studio-page {
-    padding: 14px 12px 40px !important;
+    padding: 14px 12px var(--studio-feedback-clearance) !important;
   }
 
   .studio-stepper > button {
