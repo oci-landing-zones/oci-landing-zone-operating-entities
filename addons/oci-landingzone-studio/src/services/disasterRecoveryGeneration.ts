@@ -5,7 +5,7 @@ import { defaultDrPlatformCidrs, drRegionOptions, type DrDesignDraft } from './d
 import { normalizeCidr, overlaps, validateSubnetCidr, validateVcnCidr } from './cidr';
 import { validateIdentityDomain } from './identityDomains';
 import { validateCloudGuard } from './cloudGuard';
-import { notificationEmailError, validateNotificationEmails } from './notificationEmails';
+import { notificationEmailError, deploymentNotificationErrors } from './notificationEmails';
 import { drPlatformNotificationScopes } from './disasterRecoveryNotifications';
 import { deploymentReadme } from './deployment';
 import { costCenterReferenceErrors, defaultCostGovernance, ownerEmail, ownerEmailError } from './costGovernance';
@@ -59,8 +59,7 @@ export function buildDrFileConfigs(model: LzModel, draft: DrDesignDraft): { home
   if (!region || !draft.regionConfirmed) throw new Error('Select and confirm a different DR region before generating.');
   if (!draft.hubNetwork) throw new Error('Configure the DR hub VCN and subnets before generating.');
   const issues = [...validateCloudGuard(model), ...validateIdentityDomain(model),
-    ...validateNotificationEmails(model.foundation.notifications, false, model.foundation.cloudGuardEnabled !== false),
-    ...validateNotificationEmails(draft.notifications ?? model.foundation.notifications, true, false)];
+    ...deploymentNotificationErrors(model, draft)];
   if (issues.length) throw new Error(issues.join('\n'));
   const home: RegionalFileConfig = { ...structuredClone(buildConfig(model)), stack_scope: 'complete', dr_region: region.id };
   const dr: RegionalFileConfig = {

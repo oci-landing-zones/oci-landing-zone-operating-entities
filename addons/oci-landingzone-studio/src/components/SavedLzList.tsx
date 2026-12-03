@@ -17,6 +17,7 @@ import { CONFIG_FILENAME, isCurrentOutputSet } from '../generator/outputNames';
 import { bundleFilename, downloadBlob, zipTextFiles } from '../export/zip';
 import { drRegionOptions } from '../services/disasterRecoveryDesign';
 import { drDesignFingerprint, isCurrentDrOutputSet } from '../services/disasterRecoverySavedDesign';
+import { deploymentNotificationErrors } from '../services/notificationEmails';
 import { generateDeploymentFiles } from '../services/deploymentGeneration';
 import { containsInlineSecrets } from '../services/hybridConnectivity';
 import { ErrorNotice } from './FieldError';
@@ -156,6 +157,10 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
         ? drDesignFingerprint(current.model, current.disasterRecovery.draft)
         : current && serializeConfig(current.model);
       if (currentConfig !== config) throw new Error('The saved design changed while generating. Try downloading it again.');
+      if (current) {
+        const errors = deploymentNotificationErrors(current.model, current.disasterRecovery?.draft);
+        if (errors.length) { setStorageError(errors.join('\n')); return; }
+      }
       const persisted = saveOutputs(id, { config, files });
       const downloadable = scope ? Object.fromEntries(Object.entries(files)
         .filter(([path]) => path.startsWith(`${scope}/`) || (path === 'README.txt' && !Object.hasOwn(files, `${scope}/README.txt`)))
@@ -213,6 +218,9 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
           const out = outputs[r.id];
           const combined = combinedDesigns.has(r.id);
           const record = getLZ(r.id);
+          const emailErrors = record && (combined || out)
+            ? deploymentNotificationErrors(record.model, record.disasterRecovery?.draft) : [];
+          const downloadDisabled = !!downloading || emailErrors.length > 0;
           const regional = record?.model.foundation.stackScope === 'regional';
           return (
             <div key={r.id} style={isCurrent ? { ...s.card, ...s.cardCurrent } : s.card}>
@@ -240,18 +248,19 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
                         : <span style={s.outMeta}>Last generated {formatTime(out.generatedAt)}</span>}
                     </div>
                   )}
+                  {emailErrors.length > 0 && <ErrorNotice>{emailErrors.join('\n')}</ErrorNotice>}
                   <div style={s.outRow}>
                     {combined && <>
-                      <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'Home' ? 0.5 : 1 }} disabled={!!downloading}
+                      <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'Home' ? 0.5 : 1 }} disabled={downloadDisabled}
                         title="Download the Home stack configuration" onClick={() => downloadConfig(r.id, 'Home')}>Download LZ config</button>
-                      <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'DR' ? 0.5 : 1 }} disabled={!!downloading}
+                      <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'DR' ? 0.5 : 1 }} disabled={downloadDisabled}
                         title="Download the DR stack configuration" onClick={() => downloadConfig(r.id, 'DR')}>Download LZ DR config</button>
                     </>}
                     {!combined && out && !out.stale && (
                       <button
                         type="button"
                         style={{ ...s.zipBtn, opacity: downloading?.id === r.id ? 0.5 : 1 }}
-                        disabled={!!downloading}
+                        disabled={downloadDisabled}
                         title="Generate and download the current configuration"
                         onClick={() => downloadConfig(r.id)}
                       >

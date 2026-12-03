@@ -51,6 +51,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { kind: 'fixed', text: 'Importing a configuration without cost governance preserves its empty budget selection when the design is saved, reopened and exported.' },
       { kind: 'added', text: 'Manage environments in Foundation. Use IAM to review the common identity domain. Open Advanced to edit its name and see the generated IAM groups. Linked DR designs inherit the domain name and environments from Home.' },
       { kind: 'changed', text: 'In Hub Network, you can remove or restore the monitoring, management and DNS subnets independently in hubs A, B, C and E. OCI Bastion requires the management subnet.' },
+      { kind: 'fixed', text: 'Saved designs and Review show the same Observability email errors before downloading deployment files.' },
       { kind: 'added', text: 'Set notification recipients in Observability, immediately before Review. Use a shared email list or set recipients for each topic.' },
       { kind: 'changed', text: 'Review uses the final security and observability files from the first deployment. A second phase appears only when the design requires it. Review and the ZIP guide list the separate environment Security Zones stack as step 3, or step 4 for two-phase deployments.' },
       { kind: 'changed', text: 'Observability opens with the entire diagram centered. Select View alarms to zoom to the security compartment’s Alarms box, then Fit all objects to return to the full diagram.' },

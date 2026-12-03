@@ -1,4 +1,5 @@
-import type { OneOeNotifications } from '../model/types';
+import type { DrDesignDraft } from './disasterRecoveryDesign';
+import type { LzModel, OneOeNotifications } from '../model/types';
 
 export function notificationEmailError(value: string | undefined): string | null {
   if (!value?.trim()) return 'Enter at least one notification email address.';
@@ -19,4 +20,13 @@ export function validateNotificationEmails(notifications: OneOeNotifications | u
     const error = notificationEmailError(notifications?.[topic]);
     return error ? [`Observability notifications (${topic === 'default' ? 'all topics' : topic}): ${error}`] : [];
   });
+}
+
+/** Validate recipients before serialization removes empty list entries. */
+export function deploymentNotificationErrors(model: LzModel, legacyDr?: DrDesignDraft): string[] {
+  const { notifications, stackScope, cloudGuardEnabled } = model.foundation;
+  const errors = validateNotificationEmails(notifications, !legacyDr && stackScope === 'regional', cloudGuardEnabled !== false);
+  return legacyDr
+    ? [...new Set([...errors, ...validateNotificationEmails(legacyDr.notifications ?? notifications, true, false)])]
+    : errors;
 }

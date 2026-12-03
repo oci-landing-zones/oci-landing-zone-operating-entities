@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyLzModel } from '../model/defaults';
 import { generateDeploymentFiles, type DeploymentGenerationResult } from './deploymentGeneration';
 
+function validModel() {
+  const model = emptyLzModel();
+  model.foundation.notifications!.default = 'ops@example.com';
+  return model;
+}
+
 function installWorker() {
   const worker = {
     postMessage: vi.fn(),
@@ -18,7 +24,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('deployment generation worker', () => {
   it('forwards the request and releases the worker after receiving the files', async () => {
     const worker = installWorker();
-    const request = { model: emptyLzModel() };
+    const request = { model: validModel() };
     const pending = generateDeploymentFiles(request, new AbortController().signal);
     const outputs = { config: '{}', files: { 'network.json': '{}' } };
 
@@ -29,10 +35,19 @@ describe('deployment generation worker', () => {
     expect(worker.terminate).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects invalid recipients before starting a worker', async () => {
+    installWorker();
+    const model = validModel();
+    model.foundation.notifications!.default += ',';
+    await expect(generateDeploymentFiles({ model }, new AbortController().signal))
+      .rejects.toThrow('Observability notifications (all topics): Enter valid email addresses separated by commas.');
+    expect(Worker).not.toHaveBeenCalled();
+  });
+
   it('terminates the worker when the request is cancelled', async () => {
     const worker = installWorker();
     const controller = new AbortController();
-    const pending = generateDeploymentFiles({ model: emptyLzModel() }, controller.signal);
+    const pending = generateDeploymentFiles({ model: validModel() }, controller.signal);
 
     controller.abort();
 
@@ -42,7 +57,7 @@ describe('deployment generation worker', () => {
 
   it('releases the worker if its response cannot be deserialized', async () => {
     const worker = installWorker();
-    const pending = generateDeploymentFiles({ model: emptyLzModel() }, new AbortController().signal);
+    const pending = generateDeploymentFiles({ model: validModel() }, new AbortController().signal);
 
     worker.onmessageerror?.();
 

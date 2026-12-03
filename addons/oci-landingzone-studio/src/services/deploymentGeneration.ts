@@ -1,5 +1,6 @@
 import type { LzModel } from '../model/types';
 import type { DrDesignDraft } from './disasterRecoveryDesign';
+import { deploymentNotificationErrors } from './notificationEmails';
 
 export type DeploymentGenerationRequest = {
   model: LzModel;
@@ -13,6 +14,8 @@ export type DeploymentGenerationResult =
 
 export async function generateDeploymentFiles(request: DeploymentGenerationRequest, signal: AbortSignal): Promise<DeploymentFiles> {
   signal.throwIfAborted();
+  const errors = deploymentNotificationErrors(request.model, request.legacyDr);
+  if (errors.length) throw new Error(errors.join('\n'));
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./deploymentGeneration.worker.ts', import.meta.url), { type: 'module' });
     const cleanup = () => {

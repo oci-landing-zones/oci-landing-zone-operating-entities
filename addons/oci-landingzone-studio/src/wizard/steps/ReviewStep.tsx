@@ -29,7 +29,7 @@ import { reconcileExadata, validateExadataModel } from '../../services/exadata';
 import { exadataReadiness, platformReadiness } from '../../services/platformReadiness';
 import { DEFAULT_IDENTITY_DOMAIN_NAME, validateIdentityDomain } from '../../services/identityDomains';
 import { validateCloudGuard } from '../../services/cloudGuard';
-import { validateNotificationEmails } from '../../services/notificationEmails';
+import { deploymentNotificationErrors } from '../../services/notificationEmails';
 import { validateCostGovernance } from '../../services/costGovernance';
 import { costCenterCoverageError, type UncoveredCostResource } from '../../services/costCenterCoverage';
 import { validateRemotePeering } from '../../services/remotePeering';
@@ -134,8 +134,6 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
 
   const configText = useMemo(() => serializeConfig(model), [model]);
   const deploymentConfig = useMemo(() => buildConfig(model), [model]);
-  const currentConfig = useRef(configText);
-  useLayoutEffect(() => { currentConfig.current = configText; }, [configText]);
   const hub = getHubKind(model.network.hubKind);
   const exacc = exadataReadiness(model, 'exacc');
   const exacs = exadataReadiness(model, 'exacs');
@@ -148,13 +146,15 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
       ...validateIdentityDomain(model),
       ...validateBastion(model),
       ...validateCloudGuard(model),
-      ...validateNotificationEmails(model.foundation.notifications, regional, model.foundation.cloudGuardEnabled !== false),
+      ...deploymentNotificationErrors(model),
       ...validateCostGovernance(model),
       ...(coverageError ? [coverageError] : []),
       ...validateHybridConnectivity(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model),
       ...platformReadiness(model, 'oke_simple').errors,
     ])];
-  }, [model, regional, uncoveredCostResources]);
+  }, [model, uncoveredCostResources]);
+  const currentReview = useRef({ configText, contractErrors });
+  useLayoutEffect(() => { currentReview.current = { configText, contractErrors }; }, [configText, contractErrors]);
   const hasSecrets = containsInlineSecrets(model.hybridConnectivity);
   const prerequisites = deploymentPrerequisites(deploymentConfig);
   const handover = deploymentHandover(deploymentConfig);
@@ -184,7 +184,8 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
     try {
       const out = await generateDeploymentFiles({ model }, controller.signal);
       if (controller.signal.aborted) return null;
-      if (out.config !== currentConfig.current) {
+      if (currentReview.current.contractErrors.length) throw new Error(currentReview.current.contractErrors.join('\n'));
+      if (out.config !== currentReview.current.configText) {
         throw new Error('The model changed while generating. Review the updated design and try again.');
       }
       setResult(out);
@@ -212,7 +213,7 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
       return;
     }
     const generated = await run();
-    if (generated && isCurrentOutputSet(generated, currentConfig.current)) downloadResult(generated);
+    if (generated && isCurrentOutputSet(generated, currentReview.current.configText)) downloadResult(generated);
   }
 
   async function downloadDrawio() {

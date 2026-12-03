@@ -131,6 +131,52 @@ async function downloadedFiles() {
 }
 
 describe('deployment downloads use the current factory', () => {
+  it('blocks the same malformed recipient in Review and on the saved card, then accepts the corrected address', async () => {
+    const model = emptyLzModel();
+    model.foundation.notifications!.default = 'ops@example.com';
+    model.foundation.costGovernance!.recipients = 'ops@example.com';
+    const record = createLZ('Home', model).record!;
+    controls.id = record.id;
+    const config = serializeConfig(model);
+    const files = { 'network.json': '{}' };
+    saveOutputs(record.id, { config, files });
+    model.foundation.notifications!.default = 'ops@example.com,';
+    saveLZ(record.id, model);
+    expect(serializeConfig(model)).toBe(config);
+    const review = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
+    const card = () => renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+    const message = 'Observability notifications (all topics): Enter valid email addresses separated by commas.';
+    expect(review).toContain(message);
+    expect(card()).toContain(message);
+    expect(card()).toMatch(/<button[^>]*disabled=""[^>]*>Download LZ config/);
+
+    model.foundation.notifications!.default = 'ops@example.com';
+    saveLZ(record.id, model);
+    controls.buttons = [];
+    expect(card()).not.toContain(message);
+    vi.mocked(generateDeploymentFiles).mockResolvedValue({ config, files });
+    await button('Download LZ config')();
+    expect((await downloadedFiles())['network.json']).toBe('{}');
+  });
+
+  it('discards a pending download when the saved recipients become invalid without changing the serialized config', async () => {
+    const model = emptyLzModel();
+    model.foundation.notifications!.default = 'ops@example.com';
+    const record = createLZ('Home', model).record!;
+    const config = serializeConfig(model);
+    const files = { 'network.json': '{}' };
+    saveOutputs(record.id, { config, files });
+    vi.mocked(generateDeploymentFiles).mockImplementationOnce(async () => {
+      model.foundation.notifications!.default += ',';
+      saveLZ(record.id, model);
+      return { config, files };
+    });
+    renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+    await button('Download LZ config')();
+    expect(generateDeploymentFiles).toHaveBeenCalledOnce();
+    expect(downloadBlob).not.toHaveBeenCalled();
+  });
+
   it('discards files when the saved design changes during generation', async () => {
     const model = emptyLzModel();
     const record = createLZ('Home', model).record!;
@@ -207,6 +253,7 @@ describe('deployment downloads use the current factory', () => {
 
   it('regenerates each legacy regional download without merging cached files', async () => {
     const model = emptyLzModel();
+    model.foundation.notifications!.default = 'ops@example.com';
     const draft = createDrDraft(model);
     const record = saveDisasterRecoveryLZ({ name: 'Combined', model, draft, sourceLabel: 'Home' }).record!;
     saveOutputs(record.id, { config: drDesignFingerprint(model, draft), files: {
@@ -226,6 +273,7 @@ describe('deployment downloads use the current factory', () => {
 
   it('uses the scope-specific guide instead of the combined guide for legacy downloads', async () => {
     const model = emptyLzModel();
+    model.foundation.notifications!.default = 'ops@example.com';
     const draft = createDrDraft(model);
     saveDisasterRecoveryLZ({ name: 'Combined', model, draft, sourceLabel: 'Home' });
     vi.mocked(generateDeploymentFiles).mockResolvedValue({ config: drDesignFingerprint(model, draft), files: {
