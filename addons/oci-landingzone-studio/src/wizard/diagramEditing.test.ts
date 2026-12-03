@@ -43,6 +43,7 @@ describe('diagram edit boundaries', () => {
   it('waits for text edits while keeping discrete controls immediate', () => {
     const control = (tagName: string, type: string) => ({ tagName, type }) as unknown as EventTarget;
     expect(isDiagramTextControl(control('INPUT', 'text'))).toBe(true);
+    expect(isDiagramTextControl({ tagName: 'INPUT', type: 'text', dataset: { governanceValueEntry: '' } } as unknown as EventTarget)).toBe(false);
     expect(isDiagramTextControl(control('INPUT', 'number'))).toBe(true);
     expect(isDiagramTextControl(control('TEXTAREA', 'textarea'))).toBe(true);
     expect(isDiagramTextControl(control('SELECT', 'select-one'))).toBe(false);

@@ -5,6 +5,8 @@ import { platformInEnv } from '../services/platforms';
 /** Text edits commit the diagram on blur/Enter; discrete controls remain immediate. */
 export function isDiagramTextControl(target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement {
   const element = target as HTMLInputElement | HTMLTextAreaElement | null;
+  // Value editors commit their local draft explicitly and handle Enter themselves.
+  if (element?.dataset?.governanceValueEntry !== undefined) return false;
   return element?.tagName === 'TEXTAREA' || (element?.tagName === 'INPUT'
     && !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'file', 'hidden'].includes(element.type));
 }

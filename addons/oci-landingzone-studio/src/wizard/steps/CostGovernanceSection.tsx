@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BusinessUnitScope, CostBudget, CostGovernance, LzModel } from '../../model/types';
-import { setFinOpsTagsEnabled, activeProjectNames, budgetTagValues, budgetDefinitions, budgetFieldError, budgetRecipientError, costTagDefinitions, defaultCostGovernance, ownerEmail, ownerEmailError, businessUnitAssignments, unassignedCostCenterErrors, assignCostCenterBusinessUnit, syncBusinessUnitAssignments, businessUnitScopeOptions, inheritedCostTagNames, studioExcludedBudgetKeys, inactiveBusinessUnitBudgetKeys, tagValueLists, parseTagValues, costCenterFilter, costCenterReferenceErrors, syncCostCenterBudgets, addCostCenters, removeCostCenter, customBudgetError } from '../../services/costGovernance';
+import { setFinOpsTagsEnabled, activeProjectNames, budgetTagValues, budgetDefinitions, budgetFieldError, budgetRecipientError, costTagDefinitions, defaultCostGovernance, ownerEmail, ownerEmailError, businessUnitAssignments, unassignedCostCenterErrors, assignCostCenterBusinessUnit, syncBusinessUnitAssignments, businessUnitScopeOptions, studioExcludedBudgetKeys, inactiveBusinessUnitBudgetKeys, tagValueLists, parseTagValues, costCenterFilter, costCenterReferenceErrors, syncCostCenterBudgets, addCostCenters, removeCostCenter, customBudgetError } from '../../services/costGovernance';
 import { fieldErrorProps } from '../../services/fieldErrors';
 import FieldError from '../../components/FieldError';
 import InfoButton from '../../components/InfoButton';
+import Switch from '../../components/Switch';
 import CostCenterCoverageNotice from '../../components/CostCenterCoverageNotice';
 import CostTagHelp from '../../components/CostTagHelp';
 import type { UncoveredCostResource } from '../../services/costCenterCoverage';
@@ -11,12 +12,12 @@ import { createModelId } from '../../model/defaults';
 import DeleteButton from '../../components/DeleteButton';
 import { oracle } from '../../theme';
 import { s as form } from './networkEditorStyles';
-import { governanceTheme } from './costGovernanceStyles';
+import { governanceButtons, governanceTheme } from './costGovernanceStyles';
+import BusinessUnitValuesEditor from './BusinessUnitValuesEditor';
 import './CostGovernanceSection.css';
 
 const order = ['platform', 'environment', 'project', 'cost-center', 'business-unit', 'owner'];
 const tags = [...costTagDefinitions].sort((a, b) => order.indexOf(a.name.replace('tag-lz-', '')) - order.indexOf(b.name.replace('tag-lz-', '')));
-const compactTagNames = [...inheritedCostTagNames, 'tag-lz-business-unit'];
 const compactInput: CSSProperties = form.input;
 const cell: CSSProperties = { padding: '12px', textAlign: 'left', verticalAlign: 'top', overflowWrap: 'anywhere' };
 const choice: CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: oracle.ink };
@@ -73,7 +74,6 @@ export default function CostGovernanceSection({ model, regional = model.foundati
   const [addingCostCenter, setAddingCostCenter] = useState(false);
   const [editingCostCenter, setEditingCostCenter] = useState<number | null>(null);
   const [editingNewCostCenter, setEditingNewCostCenter] = useState(false);
-  const businessUnitBeforeEdit = useRef<string | null>(null);
   const costCenterBeforeEdit = useRef<string | null>(null);
   const [newBudgetKey, setNewBudgetKey] = useState<string | null>(null);
   const projects = activeProjectNames(model);
@@ -147,6 +147,29 @@ export default function CostGovernanceSection({ model, regional = model.foundati
       ...(field === 'tagName' && !budgetTagValues(model, value).includes(budget.tagValue) ? { tagValue: '' } : {}) } } });
   }
 
+  function renderCostCenters(unit: string) {
+    const selected = costCenters.filter((center) => assignments[center] === unit);
+    return <fieldset disabled={regional} aria-label={`Cost centers for business unit ${unit}`} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      <legend style={form.label}>Cost centers</legend>
+      <details>
+        <summary style={{ ...compactInput, cursor: 'pointer', overflowWrap: 'anywhere' }} aria-label={`Cost centers for ${unit}`} {...fieldErrorProps(`cost-business-unit-${encodeURIComponent(unit)}-error`, !selected.length ? 'Assign at least one cost center to this business unit.' : null)}>{selected.join(', ') || 'Select cost centers'}</summary>
+        <div style={{ padding: 8, border: `1px solid ${oracle.border}`, borderRadius: 4, marginTop: 4 }}>
+          {costCenters.length === 0 && <p style={form.help}>Add a cost center first.</p>}
+          {costCenters.map((center) => {
+            const owner = assignments[center];
+            const unavailable = !!owner && owner !== unit;
+            return <label key={center} style={{ display: 'flex', gap: 6, alignItems: 'center', minHeight: 44, padding: '6px 0', fontSize: 13, color: unavailable ? oracle.textMuted : oracle.ink }}>
+              <input type="checkbox" aria-label={`${center} for business unit ${unit}`} disabled={unavailable} checked={owner === unit}
+                onChange={(event) => onChange(assignCostCenterBusinessUnit(cfg, center, event.target.checked ? unit : null))} />
+              {center}{unavailable ? ` · Assigned to ${owner}` : ''}
+            </label>;
+          })}
+        </div>
+      </details>
+      <FieldError id={`cost-business-unit-${encodeURIComponent(unit)}-error`} error={!selected.length ? 'Assign at least one cost center to this business unit.' : null} />
+    </fieldset>;
+  }
+
   return <div className="cost-governance" style={{ ...form.col, ...governanceTheme }}>
     <GovernancePanel id="cost-governance-tags-title" title="FinOps/Governance tags" help={!tagsOnly ? <>
       <p>The blueprint includes IAM role tags for tag-based access control (TBAC) in IAM policies and compartment-based budgets by default. Both remain available with or without FinOps tags.</p>
@@ -156,17 +179,16 @@ export default function CostGovernanceSection({ model, regional = model.foundati
         <p style={form.intro}>Add cost allocation tags and tag-based budgets to your landing zone.</p>
         <div className="cost-governance-actions">
           <label style={{ ...choice, justifyContent: 'flex-start', minHeight: 44, cursor: regional ? 'default' : 'pointer' }}>
-            <input id="cost-finops-enabled" type="checkbox" disabled={regional} checked={tagsEnabled} aria-describedby="cost-tags-enabled-help"
-              onChange={(event) => onChange(setFinOpsTagsEnabled(cfg, event.target.checked))} />
-            Enable FinOps tags
+            <Switch label="Enable FinOps tags" checked={tagsEnabled} disabled={regional} describedBy="cost-tags-enabled-help"
+              onChange={(enabled) => onChange(setFinOpsTagsEnabled(cfg, enabled))} />
           </label>
           {tagsEnabled && tagConfigurationAction}
         </div>
       </>}
       {tagsEnabled && <fieldset aria-labelledby="cost-governance-tags-title" style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-        <p style={{ ...form.help, margin: '8px 0 12px' }}>Separate editable lists with commas. Platform, environment and project values are inherited. Owner uses one email for all resources. Blueprint Factory includes reserved values in the generated tag definitions.</p>
+        <p style={{ ...form.help, margin: '8px 0 12px' }}>Platform, environment and project values come from your design. Owner uses one email for all resources. Blueprint Factory includes reserved values in the generated tag definitions.</p>
         <div className="cost-governance-table-wrap" role="region" aria-label="FinOps tag configuration" tabIndex={0}><table className={`cost-governance-table${tagsOnly ? ' cost-governance-table--scopes' : ''}`} aria-label="Cost governance tags">
-          <thead><tr><th scope="col">Tag</th><th scope="col">LOV (List of values)</th>{tagsOnly && <th scope="col">Configuration</th>}</tr></thead>
+          <thead><tr><th scope="col">Tag</th><th scope="col">Allowed values</th>{tagsOnly && <th scope="col">Configuration</th>}</tr></thead>
           <tbody>{tags.map((tag) => <tr key={tag.name}>
             <td style={cell}><CostTagHelp name={tag.name} /></td>
             <td style={cell}>{tag.name === 'tag-lz-cost-center' ? <div style={{ display: 'grid', gap: 14 }}>
@@ -184,9 +206,9 @@ export default function CostGovernanceSection({ model, regional = model.foundati
                       costCenterBeforeEdit.current = null;
                     }} />
                   <button type="button" disabled={regional} aria-label={`Edit cost center ${value.trim()}`} aria-expanded={editingCostCenter === index} aria-controls={`cost-center-advanced-${index}`}
-                    style={{ ...form.addBtn, minHeight: 44, background: oracle.surface, color: oracle.redDark, padding: '9px 0', width: '100%' }}
+                    style={governanceButtons.edit}
                     onClick={() => setEditingCostCenter(editingCostCenter === index ? null : index)}>Edit</button>
-                  <DeleteButton disabled={regional} label={`Remove cost center ${value.trim()}`} style={{ width: 44, height: 44, flexShrink: 0 }} onClick={() => { setEditingCostCenter(null); onChange(removeCostCenter(cfg, value.trim())); }} />
+                  <DeleteButton disabled={regional} label={`Remove cost center ${value.trim()}`} style={governanceButtons.remove} onClick={() => { setEditingCostCenter(null); onChange(removeCostCenter(cfg, value.trim())); }} />
                   </div>
                   <div id={`cost-center-advanced-${index}`} hidden={editingCostCenter !== index}>
                     <strong style={{ display: 'block', marginBottom: 10 }}>Advanced cost configuration</strong>
@@ -201,10 +223,13 @@ export default function CostGovernanceSection({ model, regional = model.foundati
               {addingCostCenter ? <>
                 <div style={{ display: 'grid', gap: 8 }}>
                   <div className="cost-center-actions">
-                  <input autoFocus disabled={regional} aria-label="New cost center" placeholder="New cost center" style={{ ...form.input, minWidth: 0 }} value={newCostCenter} onChange={(event) => setNewCostCenter(event.target.value)} />
+                  <input autoFocus disabled={regional} data-governance-value-entry="" aria-label="New cost center" placeholder="New cost center" style={{ ...form.input, minWidth: 0 }}
+                    value={newCostCenter} onChange={(event) => setNewCostCenter(event.target.value)} onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); addCostCenter(); }
+                    }} />
                   <button type="button" disabled={regional} aria-label="Edit new cost center" aria-expanded={editingNewCostCenter} aria-controls="cost-center-advanced-new"
-                    style={{ ...form.addBtn, minHeight: 44, background: oracle.surface, color: oracle.redDark, padding: '9px 0', width: '100%' }} onClick={() => setEditingNewCostCenter(!editingNewCostCenter)}>Edit</button>
-                  <DeleteButton disabled={regional} label="Discard new cost center" style={{ width: 44, height: 44 }} onClick={() => {
+                    style={governanceButtons.edit} onClick={() => setEditingNewCostCenter(!editingNewCostCenter)}>Edit</button>
+                  <DeleteButton disabled={regional} label="Discard new cost center" style={governanceButtons.remove} onClick={() => {
                     setAddingCostCenter(false); setNewCostCenter(''); setEditingNewCostCenter(false);
                     setNewCostCenterFilter({ platform: null, environment: null, project: null });
                   }} />
@@ -218,70 +243,32 @@ export default function CostGovernanceSection({ model, regional = model.foundati
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="button" disabled={regional || !parseTagValues(newCostCenter).some((value) => !costCenters.includes(value))} style={{ ...form.addBtn, minHeight: 44 }} onClick={addCostCenter}>Add</button>
-                  <button type="button" style={{ ...form.addBtn, background: oracle.surface, color: oracle.text, minHeight: 44 }} onClick={() => { setAddingCostCenter(false); setNewCostCenter(''); setNewCostCenterFilter({ platform: null, environment: null, project: null }); }}>Cancel</button>
+                  <button type="button" disabled={regional || !parseTagValues(newCostCenter).some((value) => !costCenters.includes(value))} style={governanceButtons.add} onClick={addCostCenter}>Add</button>
+                  <button type="button" style={governanceButtons.cancel} onClick={() => { setAddingCostCenter(false); setNewCostCenter(''); setNewCostCenterFilter({ platform: null, environment: null, project: null }); }}>Cancel</button>
                 </div>
-              </> : <button type="button" disabled={regional} style={{ ...form.addBtn, minHeight: 44 }} onClick={() => { setEditingNewCostCenter(false); setAddingCostCenter(true); }}>Add cost center</button>}
+              </> : <button type="button" className="cost-tag-add" disabled={regional} style={governanceButtons.add} onClick={() => { setEditingNewCostCenter(false); setAddingCostCenter(true); }}>Add cost center</button>}
 
-              <p style={form.help}>A resource without an explicit cost center must match exactly one center before download. Restrict each center by platform, environment or project to avoid overlapping rules. Select Not apply to skip a filter.</p>
               {!regional && <CostCenterCoverageNotice resources={uncoveredCostResources} model={model} />}
-              <figure aria-label="Cost Centers to Business Unit: N:1 relationship" style={{ margin: 0, padding: 12, border: `1px solid ${oracle.border}`, borderRadius: 6, background: oracle.surfaceAlt }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 20px minmax(0, 1fr)', gap: 8, alignItems: 'center', textAlign: 'center' }}>
-                  <div style={{ padding: '10px 4px', border: `1px solid ${oracle.borderStrong}`, borderRadius: 4, background: oracle.surface }}>
-                    <strong style={{ display: 'block', color: oracle.redDark, fontSize: 18 }}>N</strong>
-                    <span style={{ fontSize: 12 }}>Cost Centers</span>
-                  </div>
-                  <span aria-hidden="true" style={{ fontSize: 20, color: oracle.textMuted }}>→</span>
-                  <div style={{ padding: '10px 4px', border: `1px solid ${oracle.borderStrong}`, borderRadius: 4, background: oracle.surface }}>
-                    <strong style={{ display: 'block', color: oracle.redDark, fontSize: 18 }}>1</strong>
-                    <span style={{ fontSize: 12 }}>Business Unit</span>
-                  </div>
-                </div>
-                <figcaption style={{ ...form.help, fontSize: 12, marginTop: 8 }}>Several cost centers can share a business unit. Each cost center belongs to only one.</figcaption>
-              </figure>
             </div> : tag.name === 'tag-lz-owner' ? <div>
               <input type="email" aria-label="Owner email" required disabled={regional} style={form.input} value={ownerEmail(cfg)}
                 placeholder="email.address@example.com" onChange={(event) => patch({ ownerEmail: event.target.value })}
                 {...fieldErrorProps('cost-owner-email-error', ownerError)} aria-invalid={!!ownerError} />
               <FieldError id="cost-owner-email-error" error={ownerError} />
               <p style={{ ...form.help, marginTop: 8 }}>One owner email for all resources. Per-resource owners are outside Studio’s current scope.</p>
-            </div> : <><textarea disabled={regional} readOnly={inheritedCostTagNames.includes(tag.name)} aria-label={`LOV for ${tag.name}`} rows={compactTagNames.includes(tag.name) ? 2 : 3}
-              title={tag.name === 'tag-lz-environment' ? 'Inherited from Foundation' : tag.name === 'tag-lz-project' ? 'Inherited from Projects; notapplicable is fixed' : tag.name === 'tag-lz-platform' ? 'Base classifications and platforms selected in your configuration' : undefined}
-              style={{ ...form.input, minHeight: compactTagNames.includes(tag.name) ? 56 : 80, resize: inheritedCostTagNames.includes(tag.name) ? 'none' : 'vertical',
-                ...(inheritedCostTagNames.includes(tag.name) ? { color: oracle.textMuted, backgroundColor: oracle.surfaceAlt, borderColor: oracle.border } : {}) }}
-              value={inheritedCostTagNames.includes(tag.name) ? lov[tag.name].join(', ') : cfg.tagValueLists?.[tag.name] ?? lov[tag.name].join(', ')}
-              onFocus={tag.name === 'tag-lz-business-unit' ? () => { businessUnitBeforeEdit.current = cfg.tagValueLists?.[tag.name] ?? lov[tag.name].join(', '); } : undefined}
-              onBlur={tag.name === 'tag-lz-business-unit' ? () => {
-                if (businessUnitBeforeEdit.current !== null) onChange(syncBusinessUnitAssignments(cfg, businessUnitBeforeEdit.current));
-                businessUnitBeforeEdit.current = null;
-              } : undefined}
-              onChange={inheritedCostTagNames.includes(tag.name) ? undefined : (event) => updateTagValues(tag.name, event.target.value)} />
-              {tag.name === 'tag-lz-business-unit' && <div style={{ display: 'grid', gap: 16, marginTop: 14 }}>
-                {businessUnits.map((unit) => {
-                  const selected = costCenters.filter((center) => assignments[center] === unit);
-                  return <fieldset key={unit} disabled={regional} aria-label={`Cost centers for business unit ${unit}`} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-                    <strong style={{ display: 'block', marginBottom: 8 }}>{unit}</strong>
-                    <details>
-                      <summary style={{ ...compactInput, cursor: 'pointer', overflowWrap: 'anywhere' }} aria-label={`Cost centers for ${unit}`} {...fieldErrorProps(`cost-business-unit-${encodeURIComponent(unit)}-error`, !selected.length ? 'Assign at least one cost center to this business unit.' : null)}>{selected.join(', ') || 'Select cost centers'}</summary>
-                      <div style={{ padding: 8, border: `1px solid ${oracle.border}`, borderRadius: 4, marginTop: 4 }}>
-                        {costCenters.length === 0 && <p style={form.help}>Add a cost center first.</p>}
-                        {costCenters.map((center) => {
-                          const owner = assignments[center];
-                          const unavailable = !!owner && owner !== unit;
-                          return <label key={center} style={{ display: 'flex', gap: 6, alignItems: 'center', minHeight: 44, padding: '6px 0', fontSize: 13, color: unavailable ? oracle.textMuted : oracle.ink }}>
-                            <input type="checkbox" aria-label={`${center} for business unit ${unit}`} disabled={unavailable} checked={owner === unit}
-                              onChange={(event) => onChange(assignCostCenterBusinessUnit(cfg, center, event.target.checked ? unit : null))} />
-                            {center}{unavailable ? ` · Assigned to ${owner}` : ''}
-                          </label>;
-                        })}
-                      </div>
-                    </details>
-                    <FieldError id={`cost-business-unit-${encodeURIComponent(unit)}-error`} error={!selected.length ? 'Assign at least one cost center to this business unit.' : null} />
-                  </fieldset>;
-                })}
-                {!regional && <FieldError id="cost-center-business-unit-error" error={unassignedCostCenterErrors(cfg)} />}
-                <p style={form.help}>Business unit values are assigned to generated resources through their cost centers. Each business unit requires at least one cost center; each cost center belongs to one business unit.</p>
-              </div>}
+            </div> : tag.name === 'tag-lz-business-unit' ? <>
+              {regional && <p style={form.help}>Business units are read-only in DR. Open your Home Region design to add, rename or remove a business unit.</p>}
+              <BusinessUnitValuesEditor values={businessUnits} disabled={regional} renderCostCenters={renderCostCenters} onChange={(values) => {
+                const next = { ...cfg, tagValueLists: { ...cfg.tagValueLists, [tag.name]: values.join(', ') } };
+                onChange(syncBusinessUnitAssignments(next, businessUnits.join(', ')));
+              }} />
+              {!regional && <FieldError id="cost-center-business-unit-error" error={unassignedCostCenterErrors(cfg)} />}
+            </> : <>
+              <ul className="cost-tag-values" aria-label={`Values for ${tag.name}`}>
+                {lov[tag.name].map((value) => <li key={value}>{value}</li>)}
+              </ul>
+              <p style={{ ...form.help, marginTop: 8 }}>{tag.name === 'tag-lz-environment' ? 'Inherited from Foundation.'
+                : tag.name === 'tag-lz-project' ? 'Inherited from Projects. The value notapplicable is always included.'
+                : 'Base classifications and platforms selected in your design.'}</p>
             </>}</td>
             {tagsOnly && <td style={{ ...cell, verticalAlign: 'middle' }}><div style={{ display: 'flex', flexDirection: 'column', gap: 10, justifyContent: 'center', alignItems: 'center' }}>
               <button type="button" className="cost-tag-locator" aria-label={`Show scope of ${tag.name}`} title={`Show where ${tag.name} applies in the diagram`}

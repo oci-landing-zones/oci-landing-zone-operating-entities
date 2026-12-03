@@ -1,33 +1,28 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import CostTagHelp from './CostTagHelp';
-import { tagHelpPosition } from './tagHelpPosition';
 
-it('describes inherited Platform values separately from the base values', () => {
-  const html = renderToStaticMarkup(<CostTagHelp name="tag-lz-platform" />);
-  expect(html).toContain('aria-describedby=');
-  expect(html).toContain('popover="auto" role="tooltip"');
-  expect(html).toContain('network, security, observability, iam and governance');
-  expect(html).toContain('workload extensions');
-});
-
-it('explains customer choices and initial assignments for each remaining tag', () => {
-  for (const [name, text] of Object.entries({
-    'tag-lz-environment': 'Edit environment names in Foundation.', 'tag-lz-project': 'notapplicable',
-    'tag-lz-cost-center': 'CC12345', 'tag-lz-business-unit': 'IT', 'tag-lz-owner': 'email.address@example.com',
-  })) {
-    const html = renderToStaticMarkup(<CostTagHelp name={name} />);
-    expect(html).toContain(text);
-    expect(html).toContain('Configuration');
-  }
-});
-
-it('positions help to the left when space is available and keeps it within narrow viewports', () => {
-  const left = tagHelpPosition({ left: 350, top: 400, bottom: 430 }, 1200, 800, 200);
-  expect(left.left + left.width).toBeLessThan(350);
-  expect(left.top + 200).toBeLessThanOrEqual(788);
-  const narrow = tagHelpPosition({ left: 20, top: 500, bottom: 530 }, 360, 640, 250);
-  expect(narrow.left).toBeGreaterThanOrEqual(12);
-  expect(narrow.left + narrow.width).toBeLessThanOrEqual(348);
-  expect(narrow.top + 250).toBeLessThanOrEqual(628);
+it.each([
+  ['tag-lz-platform', ['network, security, observability, iam and governance', 'workload extensions']],
+  ['tag-lz-environment', ['shared', 'prod and preprod', 'Edit environment names in Foundation.']],
+  ['tag-lz-project', ['notapplicable', 'projects configured in Studio', 'read-only']],
+  ['tag-lz-owner', ['email.address@example.com', 'all tagged resources']],
+  ['tag-lz-cost-center', ['CC12345', 'exactly one cost center', 'Not apply']],
+  ['tag-lz-business-unit', ['IT', 'Resources inherit their business unit from their cost center.',
+    'Each business unit needs at least one cost center. Each cost center belongs to only one business unit.']],
+] as const)('links %s and its help button to a named dialog with assignment guidance', (name, guidance) => {
+  const html = renderToStaticMarkup(<CostTagHelp name={name} />);
+  const trigger = html.match(new RegExp(`<code[^>]*>${name}</code>\\s*(<button\\b[^>]*>)`))?.[1];
+  expect(trigger).toContain(`aria-label="About ${name}"`);
+  expect(trigger).toContain('class="studio-info-button"');
+  expect(trigger).toContain('aria-haspopup="dialog"');
+  const dialogId = trigger?.match(/popoverTarget="([^"]+)"/i)?.[1];
+  expect(dialogId).toBeTruthy();
+  expect(html).toContain(`id="${dialogId}" popover="auto" role="dialog" aria-labelledby="${dialogId}-title"`);
+  expect(html).toContain(`id="${dialogId}-title">${name}</h3>`);
+  const close = html.match(new RegExp(`<button[^>]*aria-label="Close ${name}"[^>]*>`))?.[0];
+  expect(close).toContain(`popoverTarget="${dialogId}"`);
+  expect(close).toContain('popoverTargetAction="hide"');
+  const dialogText = html.slice(html.indexOf(`id="${dialogId}"`)).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+  for (const text of guidance) expect(dialogText).toContain(text);
 });

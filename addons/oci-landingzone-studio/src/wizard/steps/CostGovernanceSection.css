@@ -2,8 +2,14 @@
   container-type: inline-size;
 }
 
-.cost-governance .cost-tag-help-trigger {
-  min-height: 44px;
+.cost-tag-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cost-tag-info > code {
+  white-space: nowrap;
 }
 
 .cost-governance-intro {
@@ -24,6 +30,62 @@
   justify-self: center;
 }
 
+.cost-tag-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cost-tag-values > li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+  border: 1px solid var(--oracle-border);
+  border-radius: 12px;
+  background: var(--governance-surface-alt);
+}
+
+.cost-tag-add {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.business-unit-editor,
+.business-unit-rows {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.business-unit-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.business-unit-rows > li {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--oracle-border);
+  overflow-wrap: anywhere;
+}
+
+.business-unit-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.business-unit-entry > input {
+  min-width: 0;
+  flex-basis: 100%;
+}
+
 .cost-governance-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--oracle-border);
@@ -32,7 +94,7 @@
 
 .cost-governance-table {
   width: 100%;
-  min-width: 320px;
+  min-width: 26rem;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -51,7 +113,11 @@
 }
 
 .cost-governance-table th:first-child {
-  width: 30%;
+  width: 14rem;
+}
+
+.cost-governance-table--scopes {
+  min-width: 32rem;
 }
 
 .cost-governance-table--scopes th:last-child {
@@ -153,11 +219,8 @@
     grid-template-columns: minmax(0, 1fr) 44px;
   }
 
-  .cost-center-actions > input {
+  .cost-center-actions > input,
+  .business-unit-rows .cost-center-actions > span {
     grid-column: 1 / -1;
-  }
-
-  .cost-governance-table--scopes th:last-child {
-    width: 76px;
   }
 }

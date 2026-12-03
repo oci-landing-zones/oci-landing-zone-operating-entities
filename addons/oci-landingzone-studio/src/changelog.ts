@@ -46,7 +46,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-02',
     title: 'IAM, Security, Observability and Governance in the design wizard',
     changes: [
-      { kind: 'added', text: 'Use Governance to enable the six FinOps tags, assign an owner, map cost centers to business units and configure budget alerts. The diagram shows which resources each tag covers.' },
+      { kind: 'added', text: 'In Governance, turn on the Enable FinOps tags switch to configure the six tags, assign an owner, map cost centers to business units and configure budget alerts. Each tag has an information button explaining its purpose and configuration. Inherited tag values are listed individually. Each business unit groups its cost center assignments with its edit and delete controls. Add new business units and cost centers below their respective lists, and see which resources each tag covers in the diagram.' },
       { kind: 'added', text: 'Use Security to select a CIS level and configure Cloud Guard, Vulnerability Scanning and OCI Bastion. New Home designs enable only Recipe 01. Under Advanced, select individual environments for Recipe 02.' },
       { kind: 'fixed', text: 'Importing a configuration without cost governance preserves its empty budget selection when the design is saved, reopened and exported.' },
       { kind: 'added', text: 'Manage environments in Foundation. Use IAM to review the common identity domain. Open Advanced to edit its name and see the generated IAM groups. Linked DR designs inherit the domain name and environments from Home.' },
