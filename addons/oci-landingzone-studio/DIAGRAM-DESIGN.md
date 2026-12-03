@@ -17,7 +17,7 @@ The diagram presents the generated landing zone as a readable architecture drawi
 - Service groups use up to three columns, with a minimum 180px cell width. Long names wrap and grow their blocks; names are never clipped or shortened to pass a size check.
 - Resource blocks have no semantic display order. Measured heights determine compact shortest-column placement, with stable IDs breaking equal-height ties. Each column uses a 12px gap without reserving the height of an unrelated taller block. Compartment height follows the lowest occupied block plus padding.
 - Icons and complete heading blocks share a vertical centre. Text remains inside the block and resource rows retain consistent line spacing.
-- Shared compartments use `#FAF8D6`. Yellow compartments within environments use `#FCF9BD`. Environment wrappers remain green; environment platform compartments retain `#999999` with white text, and project compartments retain their distinct neutral hierarchy.
+- Shared compartments use `#FAF8D6`. Yellow compartments within environments use `#FCF9BD`. Environment wrappers are green. Inside each environment, Network, Security and Platform stack in that order. Platform uses the environment yellow with dark text at every step. Project compartments use the neutral project palette.
 - The palette is resolved once from semantic compartment scope and reused by the canvas, minimap and export.
 - Names, resource entries, owners and ancestor relationships come from the selected final Blueprint Factory outputs. Layout must not invent, omit or move resources to improve appearance.
 

@@ -85,8 +85,7 @@ const PROJ_W = 184;        // a generated project-compartment name without clipp
 const PROJ_H = 42;
 const PROJ_GAP_V = 12;     // vertical gap between stacked project blocks
 const ENV_COMP_W = PAD * 2 + NET_COMP_W + PROJ_GAP + PROJ_COMP_W;
-// Platform VCNs stay in the environment network compartment. Their management
-// compartments stack below projects in the right column.
+// Platform VCNs stay in the environment network compartment.
 const PLAT_COMP_W = PROJ_COMP_W;
 const PLAT_VCN_GAP = 16;   // vertical gap between stacked platform VCNs
 const nestedHeight = (count: number) => count
@@ -488,6 +487,17 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   const envs = model.environments.map((e, i) => {
     const hasProjectNetwork = e.projectNetworkEnabled !== false && (!projection?.projectEnvironmentIds || projection.projectEnvironmentIds.includes(e.id));
     const name = e.name.trim() || `env${i + 1}`;
+    const label = generatorNames.environmentCompartment(name);
+    const environment = opts.wizardStep === undefined ? undefined : inventory?.compartments.find((entry) =>
+      entry.name === label && generatedCompartments.get(entry.parentKey ?? '')?.name === generatorNames.landingZone);
+    const baseCompartments = new Map<string, string>();
+    if (environment && inventory) {
+      const children = inventory.compartments.filter((entry) => entry.parentKey === environment.key);
+      for (const role of ['network', 'security', 'platform', 'projects']) {
+        const child = children.find((entry) => entry.name === generatorNames.environmentChildCompartment(name, role));
+        if (child) baseCompartments.set(role, child.key);
+      }
+    }
     // Stale in-memory records may predate Environment.network — fall back to defaults.
     const net = e.network ?? envNetworkDefaults(i);
     const subnets: SubnetSpec[] = net.subnets.map((sn, subnetIndex) => {
@@ -549,15 +559,19 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       ? TITLE + PAD + platformRows.reduce((sum, row) => sum + row.height, 0) + (platformCompCount - 1) * PROJ_GAP_V + PAD
       : COMP_H;
     const hasPlatforms = platformCompCount > 0;
-    const platformCompTop = opts.wizardStep !== undefined ? TITLE + PAD
+    const securityTop = TITLE + PAD + netH + COMP_GAP;
+    const platformCompTop = opts.wizardStep !== undefined
+      ? securityTop + (baseCompartments.has('security') ? COMP_H + COMP_GAP : 0)
       : Math.max(TITLE + PAD + projCompH + COMP_GAP, projection?.environmentLayout?.[e.id]?.platformTop ?? 0);
-    const projectCompTop = opts.wizardStep !== undefined ? platformCompTop + platCompH + COMP_GAP : TITLE + PAD;
-    const rightColH = Math.max(platformCompTop + platCompH, projectCompTop + projCompH) - TITLE - PAD;
+    const projectCompTop = TITLE + PAD;
+    const compartmentContentHeight = Math.max(platformCompTop + platCompH, projectCompTop + projCompH) - TITLE - PAD;
     return {
       id: `cmp-env-${i}`,
       sourceId: e.id,
       name,
-      label: generatorNames.environmentCompartment(name),
+      label,
+      baseCompartments,
+      securityTop,
       secure: showSecurityZones && model.foundation.stackScope !== 'regional' && e.securityZone,
       netLabel: generatorNames.environmentChildCompartment(name, 'network'),
       vcnLabel: `${generatorNames.environmentVcn(regionTok, name)}\n${net.vcnCidr}`,
@@ -576,7 +590,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       platformCompTop,
       hasPlatforms,
       hasProjectNetwork,
-      compH: showSpokes ? wrapHeight(Math.max(netH, rightColH)) : opts.wizardStep !== undefined ? wrapHeight(COMP_H) : COMP_H,
+      compH: showSpokes ? wrapHeight(Math.max(netH, compartmentContentHeight)) : opts.wizardStep !== undefined ? wrapHeight(COMP_H) : COMP_H,
     };
   });
   const gutterItems: { id: string; label: string; vcn: string }[] = [];
@@ -645,7 +659,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // The shared platform compartment exists from Foundation onward.
   const leftH = netCompH + COMP_GAP + COMP_H + COMP_GAP + sharedChildrenH;
 
-  // Project and platform compartments share the right column beside the networks.
+  // Expanded environments reserve a separate column for projects beside their networks.
   const environmentWidths = inventory?.compartments.filter((compartment) => {
     const parent = generatedCompartments.get(compartment.parentKey ?? '');
     return parent?.name === generatorNames.landingZone && envs.some((env) => env.label === compartment.name);
@@ -924,10 +938,19 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       }));
     });
 
+    const securityKey = env.baseCompartments.get('security');
+    if (securityKey) {
+      nodes.push({
+        id: `cmp-generated-${securityKey}`, kind: 'compartment', tone: 'yellow', container: true,
+        label: generatorNames.environmentChildCompartment(env.name, 'security'), parentId: env.id,
+        x: PAD, y: env.securityTop, width: NET_COMP_W, height: COMP_H,
+      });
+    }
     nodes.push({
       id: `${env.id}-platforms`, kind: 'compartment', tone: 'platform', container: env.hasPlatforms || undefined,
       label: generatorNames.environmentChildCompartment(env.name, 'platform'), parentId: env.id,
-      x: PAD + NET_COMP_W + PROJ_GAP, y: env.platformCompTop, width: PLAT_COMP_W, height: env.platCompH,
+      x: opts.wizardStep === undefined ? PAD + NET_COMP_W + PROJ_GAP : PAD, y: env.platformCompTop,
+      width: opts.wizardStep === undefined ? PLAT_COMP_W : NET_COMP_W, height: env.platCompH,
     });
     env.platformInstances.forEach((pl, k) => {
       const id = `${env.id}-platform-comp-${k}`;
@@ -968,15 +991,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
     nodes.some((node) => ['landingzone', 'tenancy'].includes(node.kind) && matchesCompartmentPath(compartment.key, node))).map((compartment) => compartment.key));
   if (inventory) {
     // Foundation introduces the environment's immediate compartments with the environment itself.
-    const baseOwners = opts.wizardStep === undefined ? [] : envs.flatMap((env) => {
-      const environment = inventory.compartments.find((entry) => entry.name === env.label
-        && generatedCompartments.get(entry.parentKey ?? '')?.name === generatorNames.landingZone);
-      if (!environment) return [];
-      const children = new Map(inventory.compartments.filter((entry) => entry.parentKey === environment.key)
-        .map((entry) => [entry.name, entry.key]));
-      return ['network', 'security', 'platform', 'projects'].flatMap((role) =>
-        children.get(generatorNames.environmentChildCompartment(env.name, role)) ?? []);
-    });
+    const baseOwners = envs.flatMap((env) => [...env.baseCompartments.values()]);
     pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) =>
       (group.kind !== 'bastion' || !showHub) && !outerResourceOwners.has(group.compartmentKey)) }, baseOwners);
   }

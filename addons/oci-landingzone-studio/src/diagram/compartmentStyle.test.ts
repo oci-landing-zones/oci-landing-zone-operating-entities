@@ -9,7 +9,7 @@ describe('compartment palette contract', () => {
 
   it('retains the environment hierarchy and dark platform text contrast', () => {
     expect(compartmentStyle({ tone: 'green', compartmentScope: 'environment' }).fill).toBe('#E3F3E3');
-    expect(compartmentStyle({ tone: 'platform', compartmentScope: 'environment' })).toMatchObject({ fill: '#999999', text: '#ffffff' });
+    expect(compartmentStyle({ tone: 'platform', compartmentScope: 'environment' })).toEqual(compartmentStyle({ tone: 'yellow', compartmentScope: 'environment' }));
     expect(compartmentStyle({ tone: 'projects', compartmentScope: 'environment' }).fill).toBe('#F5F3F1');
   });
 });

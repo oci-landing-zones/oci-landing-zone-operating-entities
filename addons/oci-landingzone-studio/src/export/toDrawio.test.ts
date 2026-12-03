@@ -229,8 +229,8 @@ describe('toDrawioXml', () => {
     expect(projectCompartment).toContain('fillColor=#ECEAE8;');
     expect(xml.match(/id="cmp-platform"[^>]+/)?.[0]).toContain('fillColor=#FAF8D6;');
     expect(xml.match(/id="cmp-platform"[^>]+/)?.[0]).toContain('fontColor=#3f4750;');
-    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fillColor=#999999;');
-    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fontColor=#ffffff;');
+    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fillColor=#FCF9BD;');
+    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fontColor=#3f4750;');
     // none of this before step 3
     expect(toDrawioXml(buildGraph(emptyLzModel(), 2))).not.toContain('-projects"');
   });

@@ -47,7 +47,6 @@ export const oracle = {
   compGreenBorder:  '#3A8A4E',
   compGrayFill:     '#EEEDEB',
   compGrayBorder:   '#9B9690',
-  compPlatformFill: '#999999',
   compProjectsFill: '#F5F3F1',
   compProjectFill:  '#ECEAE8',
 } as const;

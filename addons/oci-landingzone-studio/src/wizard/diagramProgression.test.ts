@@ -34,7 +34,13 @@ describe('wizard diagram progression', () => {
       const expectedOrder = ['network', 'security', 'platform', 'projects'].map((role) => `cmp-lz-${name}-${role}`);
       for (const step of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
         const compartments = view(step).nodes.filter((node) => node.parentId === environment?.id && node.kind === 'compartment');
-        expect(compartments.sort((a, b) => a.x - b.x || a.y - b.y).map((node) => node.label)).toEqual(expectedOrder);
+        const ordered = compartments.sort((a, b) => a.x - b.x || a.y - b.y);
+        expect(ordered.map((node) => node.label)).toEqual(expectedOrder);
+        const [network, security, platform] = ordered;
+        expect(platform.x).toBe(network.x);
+        expect(security.x).toBe(network.x);
+        expect(security.y).toBeGreaterThan(network.y + network.height);
+        expect(platform.y).toBeGreaterThan(security.y + security.height);
       }
       expect(children.every((node) => node.kind === 'compartment')).toBe(true);
     }

@@ -58,7 +58,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       { kind: 'changed', text: 'Observability and Review show separate Events and Alarms boxes in each owning compartment. The security compartment lists resources on the left and alarms in a wider column on the right, including in the diagram export.' },
       { kind: 'changed', text: 'Use Show network flows in Network or Review to trace the complete path across hubs, spokes and platforms. Closing flows in Network restores the hub view.' },
       { kind: 'changed', text: 'IAM group icons line up in rows of up to four in the diagram and Draw.io export.' },
-      { kind: 'changed', text: 'Each diagram shows resources from its own and earlier tabs. Foundation shows each environment’s compartments in the order Network, Security, Platform and Projects, plus the tenancy’s Default identity domain with Administrators. IAM adds the configured domain and its groups. Security introduces security services and Security Zones.' },
+      { kind: 'changed', text: 'Each diagram shows resources from its own and earlier tabs. Foundation shows each environment’s compartments in the order Network, Security, Platform and Projects, plus the tenancy’s Default identity domain with Administrators. Each green environment shows its yellow Platform compartment below Network and Security throughout the wizard. IAM adds the configured domain and its groups. Security introduces security services and Security Zones.' },
     ],
   },
   {
