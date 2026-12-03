@@ -113,7 +113,7 @@ And follow these steps:
   6. Un-check run apply. Click Create.
 
 #### Step 2: 
-Follow the [Active/Passive firewall integration](#step-2) and keep the CIS Level 2 security and observability inputs.
+Follow the [Step 2: Active/Passive firewall integration](#step-2-activepassive-firewall-integration) and keep the CIS Level 2 security and observability inputs.
 
 
 ---
