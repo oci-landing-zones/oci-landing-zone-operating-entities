@@ -86,7 +86,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
-        <br><br><br><br><br>
+        <br><br><br><br><br><br>
         <em>Note: configuration does not include third-party Firewalls.</em>
       </td>
       <td valign="top">
@@ -126,11 +126,11 @@ The deployment menu includes several Hub architectures, each with distinct netwo
       </td>
     </tr>
     <tr>
-      <td><a href="one_oe_hub_a.md">Overview&nbsp;and&nbsp;Deployment</a></td>
-      <td><a href="one_oe_hub_b.md">Overview&nbsp;and&nbsp;Deployment</a></td>
-      <td><a href="one_oe_hub_c.md">Overview&nbsp;and&nbsp;Deployment</a></td>
-      <td><a href="one_oe_hub_d.md">Overview&nbsp;and&nbsp;Deployment</a></td>
-      <td><a href="one_oe_hub_e.md">Overview&nbsp;and&nbsp;Deployment</a></td>
+      <td valign="top"><a href="one_oe_hub_a.md">Overview and Deployment</a></td>
+      <td valign="top"><a href="one_oe_hub_b.md">Overview and Deployment</a></td>
+      <td valign="top"><a href="one_oe_hub_c.md">Overview and Deployment</a></td>
+      <td valign="top"><a href="one_oe_hub_d.md">Overview and Deployment</a></td>
+      <td valign="top"><a href="one_oe_hub_e.md">Overview and Deployment</a></td>
     </tr>
   </tbody>
 </table>
