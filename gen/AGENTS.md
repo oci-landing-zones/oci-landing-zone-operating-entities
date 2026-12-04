@@ -318,7 +318,8 @@ Extensions live in `workload-extensions/` and are registered in `landing_zone.li
   metadata(params):: {
     network_mode: 'required'|'forbidden'|'optional', // optional, defaults to required
     default_subnets,              // required when network is used
-    subnet_order,                 // optional when network is used
+    subnet_order,                 // optional order for sequential allocation
+    fixed_subnets,                // optional role-to-CIDR map for fixed profile slots
   }
   render(params):: {
     network,            // required when network is used

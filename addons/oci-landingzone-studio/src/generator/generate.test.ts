@@ -14,6 +14,8 @@ import type { HubKind, LzModel } from '../model/types';
 import { createRegionalModel } from '../services/regionalDeployment';
 import { buildRouteTables } from '../services/routeTables';
 import { buildGraph } from '../diagram/buildGraph';
+import { importConfig } from '../services/importConfig';
+import { buildConfig } from '../services/lzConfig';
 import ipsecOptions from '../../../../gen/addons/oci-hybrid-connectivity/ipsec-options.json';
 
 /** The browser fetches the engine over HTTP; under vitest we read it off disk. */
@@ -549,6 +551,94 @@ describe('generator (go-jsonnet wasm)', () => {
     expect(out.config).toContain("cluster_size: 'small'");
     expect(out.config).not.toContain('subnets: {}');
     expect(out.files['network.json']).toContain('SN-FRA-LZ-PROD-PLATFORM-OKE-FSS-KEY');
+  }, 60_000);
+
+  it('shows the generated OKE database and messaging subnet CIDRs in the diagram', async () => {
+    const model = emptyLzModel();
+    model.environments = [{ id: 'environment-1', name: 'prod', securityZone: false, network: envNetworkDefaults(0) }];
+    const oke = newPlatform('oke_simple', [], model.environments);
+    model.platforms = [{
+      ...oke,
+      okeParams: { ...oke.okeParams!, createDbSubnet: true, createMsgSubnet: true },
+    }];
+    const out = await generateOutputs(model);
+    expect(out.config).toContain('create_db_subnet: true');
+    expect(out.config).toContain('create_msg_subnet: true');
+    const network = JSON.parse(out.files['network.json']).network_configuration;
+    const subnets = network.network_configuration_categories['prod-platform-oke']
+      .vcns['VCN-FRA-LZ-PROD-PLATFORM-OKE-KEY'].subnets;
+    const preview = platformEnvInstances(model.platforms[0], model.environments)[0].subnets;
+    const { nodes } = buildGraph(model);
+    for (const role of ['database', 'messaging']) {
+      const cidr = subnets[`SN-FRA-LZ-PROD-PLATFORM-OKE-${role.toUpperCase()}-KEY`].cidr_block;
+      expect(preview.find(({ name }) => name === role)?.cidr).toBe(cidr);
+      expect(nodes.some((node) => JSON.stringify(node).includes(cidr))).toBe(true);
+    }
+  }, 60_000);
+
+  it.each([
+    { cniType: 'native', role: 'pods', client: 'Pod NSG', messagingSubnet: false, separate: false },
+    { cniType: 'overlay', role: 'workers', client: 'Worker NSG', messagingSubnet: true, separate: false },
+    { cniType: 'native', role: 'pods', client: 'Streaming client NSG', messagingSubnet: true, separate: true },
+    { cniType: 'overlay', role: 'workers', client: 'Streaming client NSG', messagingSubnet: false, separate: true },
+  ] as const)('generates and diagrams OCI Streaming connections for $cniType OKE with separate=$separate', async ({ cniType, role, client, messagingSubnet, separate }) => {
+    const model = emptyLzModel();
+    model.environments = [{ id: 'environment-1', name: 'prod', securityZone: false, network: envNetworkDefaults(0) }];
+    const oke = newPlatform('oke_simple', [], model.environments);
+    model.platforms = [{
+      ...oke,
+      okeParams: {
+        ...oke.okeParams!, cniType, createStreamingNsg: true, createMsgSubnet: messagingSubnet, separateStreamingNsg: separate,
+        createDatabaseNsgs: true, dbServiceList: ['postgres'],
+        ...(cniType === 'overlay' ? { podsCidr: '10.244.0.0/16' } : {}),
+      },
+    }];
+    const config = buildConfig(model);
+    const imported = importConfig(config).model;
+    expect(buildConfig(imported)).toEqual(config);
+    const { nodes, edges } = buildGraph(imported);
+    const panel = nodes.find(({ id }) => id.endsWith('-streaming-access'))!;
+    const database = nodes.find(({ id }) => id.endsWith('-database-access'))!;
+    expect(panel.y).toBeGreaterThan(database.y + database.height);
+    expect(panel.resourceItems?.map(({ name }) => name)).toEqual([
+      `${client} → Kafka (TCP 9092)`,
+      `${client} → REST (TCP 443)`,
+      'Attach the Streaming NSG to your OCI Streaming private endpoint.',
+      ...(separate ? ['Attach the client NSG to the intended workload network interfaces.'] : []),
+    ]);
+    const link = edges.find(({ target }) => target === panel.id);
+    if (separate) expect(link).toBeUndefined();
+    else expect(nodes.find(({ id }) => id === link?.source)?.label).toContain(`-${role}`);
+
+    const out = await generateOutputs(imported);
+    const vcn = JSON.parse(out.files['network.json']).network_configuration.network_configuration_categories['prod-platform-oke']
+      .vcns['VCN-FRA-LZ-PROD-PLATFORM-OKE-KEY'];
+    const sharedKey = `NSG-FRA-LZ-PROD-PLATFORM-OKE-${role.toUpperCase()}-KEY`;
+    const dedicatedKey = 'NSG-FRA-LZ-PROD-PLATFORM-OKE-STREAMING-CLIENT-KEY';
+    const clientKey = separate ? dedicatedKey : sharedKey;
+    const endpointKey = 'NSG-FRA-LZ-PROD-PLATFORM-OKE-STREAMING-KEY';
+    const endpoint = vcn.network_security_groups[endpointKey];
+    const clientNsg = vcn.network_security_groups[clientKey];
+    expect(Object.keys(endpoint.ingress_rules)).toEqual(['streaming_kafka', 'streaming_rest']);
+    expect(Object.keys(endpoint.egress_rules)).toEqual(['streaming_kafka', 'streaming_rest']);
+    const sharedNsg = vcn.network_security_groups[sharedKey];
+    expect(sharedNsg.egress_rules.db_postgres_5432_5432).toBeDefined();
+    if (separate) {
+      expect(sharedNsg.egress_rules.streaming_kafka).toBeUndefined();
+      expect(sharedNsg.ingress_rules.streaming_rest).toBeUndefined();
+      expect(out.files['oke.json']).not.toContain(dedicatedKey);
+    } else expect(vcn.network_security_groups[dedicatedKey]).toBeUndefined();
+    for (const [api, port] of [['kafka', 9092], ['rest', 443]] as const) {
+      const key = `streaming_${api}`;
+      const base = { protocol: 'TCP', stateless: true };
+      expect(endpoint.ingress_rules[key]).toMatchObject({ ...base, src: clientKey, src_type: 'NETWORK_SECURITY_GROUP', dst_port_min: String(port), dst_port_max: String(port) });
+      expect(endpoint.egress_rules[key]).toMatchObject({ ...base, dst: clientKey, dst_type: 'NETWORK_SECURITY_GROUP', src_port_min: String(port), src_port_max: String(port) });
+      expect(clientNsg.egress_rules[key]).toMatchObject({ ...base, dst: endpointKey, dst_type: 'NETWORK_SECURITY_GROUP', dst_port_min: String(port), dst_port_max: String(port) });
+      expect(clientNsg.ingress_rules[key]).toMatchObject({ ...base, src: endpointKey, src_type: 'NETWORK_SECURITY_GROUP', src_port_min: String(port), src_port_max: String(port) });
+    }
+    expect(Boolean(vcn.subnets['SN-FRA-LZ-PROD-PLATFORM-OKE-MESSAGING-KEY'])).toBe(messagingSubnet);
+    imported.platforms[0].okeParams!.createStreamingNsg = false;
+    expect(buildGraph(imported).nodes.some(({ id }) => id.endsWith('-streaming-access'))).toBe(false);
   }, 60_000);
 
   it('exports named One-OE networks and distinct additional networks through Jsonnet', async () => {

@@ -1,3 +1,4 @@
+import { OKE_DATABASE_SERVICES } from './okeDatabase';
 /** Reconstruct only configurations that Studio can edit without losing values. */
 import { emptyLzModel } from '../model/defaults';
 import type { ExadataNotifications, HubKind, LzModel, OkePlatformParams, PlatformConfig, Subnet } from '../model/types';
@@ -64,6 +65,16 @@ function okeParams(params: ObjectValue, path: string): OkePlatformParams {
     workerBootVolumeSize: number(params.create_node_pools === false ? 60 : params.worker_boot_volume_size, `${path}.worker_boot_volume_size`),
     cniType: choice(params.cni_type, ['native', 'overlay'], `${path}.cni_type`),
     createFss: bool(params.create_fss, `${path}.create_fss`),
+    ...(params.create_db_subnet === undefined ? {} : { createDbSubnet: bool(params.create_db_subnet, `${path}.create_db_subnet`) }),
+    ...(params.create_msg_subnet === undefined ? {} : { createMsgSubnet: bool(params.create_msg_subnet, `${path}.create_msg_subnet`) }),
+    ...(params.create_streaming_nsg === undefined ? {} : { createStreamingNsg: bool(params.create_streaming_nsg, `${path}.create_streaming_nsg`) }),
+    ...(params.separate_streaming_nsg === undefined ? {} : { separateStreamingNsg: bool(params.separate_streaming_nsg, `${path}.separate_streaming_nsg`) }),
+    ...(params.create_database_nsgs === undefined ? {} : { createDatabaseNsgs: bool(params.create_database_nsgs, `${path}.create_database_nsgs`) }),
+    ...(params.separate_db_nsg === undefined ? {} : { separateDbNsg: bool(params.separate_db_nsg, `${path}.separate_db_nsg`) }),
+    ...(params.db_service_list === undefined ? {} : {
+      dbServiceList: strings(params.db_service_list, `${path}.db_service_list`)
+        .map((id) => choice(id, OKE_DATABASE_SERVICES, `${path}.db_service_list`)),
+    }),
     publicLoadBalancer: bool(params.public_load_balancer, `${path}.public_load_balancer`),
     ...(params.cluster_size === undefined ? {} : { clusterSize: choice(params.cluster_size, ['small', 'medium', 'large'] as const, `${path}.cluster_size`) }),
     ...(params.pods_cidr === undefined ? {} : { podsCidr: text(params.pods_cidr, `${path}.pods_cidr`) }),
@@ -76,7 +87,7 @@ function platform(value: ObjectValue, key: string, path: string, id: string): Om
   const params = ext ? object(ext.params, `${path}.extension.params`) : {};
   return {
     id, key, type, ...net,
-    ...(type === 'oke_simple' ? { okeParams: okeParams(params, `${path}.extension.params`), subnets: net.subnets.map((sn) => ({ ...sn, locked: ['int-lb', 'control-plane', 'workers', 'pods', 'fss'].includes(sn.name) })) } : {}),
+    ...(type === 'oke_simple' ? { okeParams: okeParams(params, `${path}.extension.params`), subnets: net.subnets.map((sn) => ({ ...sn, locked: ['int-lb', 'control-plane', 'workers', 'pods', 'fss', 'database', 'messaging'].includes(sn.name) })) } : {}),
   };
 }
 
