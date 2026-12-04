@@ -87,7 +87,7 @@ Create a configuration file, for example `oke-native.jsonnet`:
           extension: {
             type: 'oke_simple',
             params: {
-              kubernetes_version: 'v1.35.2',
+              kubernetes_version: 'v1.37.1',
               services_cidr: '10.96.0.0/16',
               cni_type: 'native',
               cni: 'vcn_native',
@@ -147,7 +147,7 @@ Create a configuration file, for example `oke-overlay-hub-a.jsonnet`:
           extension: {
             type: 'oke_simple',
             params: {
-              kubernetes_version: 'v1.35.2',
+              kubernetes_version: 'v1.37.1',
               services_cidr: '10.96.0.0/16',
               cni_type: 'overlay',
               cni: 'flannel',
@@ -175,7 +175,7 @@ Create a configuration file, for example `oke-overlay-hub-a.jsonnet`:
           extension: {
             type: 'oke_simple',
             params: {
-              kubernetes_version: 'v1.35.2',
+              kubernetes_version: 'v1.37.1',
               services_cidr: '10.97.0.0/16',
               cni_type: 'overlay',
               cni: 'flannel',
@@ -224,6 +224,10 @@ The FSS subnet is generated only when `create_fss: true`.
 
 If `cluster_size` is set, do not also define OKE platform subnets in the configuration. To use the default `small` profile, omit both `cluster_size` and manual OKE platform subnets.
 
+Enable either private service subnet with `create_db_subnet: true` or `create_msg_subnet: true` in the OKE extension parameters. Both options default to off and appear under **Optional features** in Studio. In an automatic profile, database occupies the second-to-last block and messaging the last block of the VCN. Each block is /26 for Small, /25 for Medium, and /24 for Large. Enabling either option leaves existing subnet CIDRs in place.
+
+Each subnet has its own Service Gateway route table and ICMP-only security list. Deploy database and messaging endpoints separately and configure their access rules before connecting workloads.
+
 ## **7. Manual OKE Subnet CIDRs**
 
 Use manual subnet CIDRs only when the standard cluster size profiles do not fit the required address plan.
@@ -249,6 +253,8 @@ network: {
   },
 },
 ```
+
+For the optional service subnets, add a `database` CIDR when `create_db_subnet` is enabled and a `messaging` CIDR when `create_msg_subnet` is enabled. Both CIDRs must fit inside the OKE VCN without overlapping another subnet.
 
 When `create_fss: true`, add `fss` to either manual subnet map:
 
@@ -288,7 +294,7 @@ OCI File Storage support is disabled by default. Enable its network and IAM prer
 extension: {
   type: 'oke_simple',
   params: {
-    kubernetes_version: 'v1.35.2',
+    kubernetes_version: 'v1.37.1',
     services_cidr: '10.96.0.0/16',
     api_endpoint_allowed_cidrs: ['10.0.1.0/24'],
     create_fss: true,
@@ -306,6 +312,36 @@ This adds:
 The extension does not create a file system, mount target, export, Kubernetes `StorageClass`, or persistent volume claim. After deployment, create a mount target in the generated FSS subnet and associate the generated FSS NSG with it. Configure the OCI File Storage CSI StorageClass with that existing `mountTargetOcid` and the OKE platform `compartmentOcid`. The CSI provisioner then manages file systems and Kubernetes persistent volumes while the mount target remains infrastructure-managed.
 
 See [Provisioning PVCs on the File Storage Service](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcreatingpersistentvolumeclaim_Provisioning_PVCs_on_FSS.htm) for the supported `fss.csi.oraclecloud.com` StorageClass parameters and provisioning workflow.
+
+### Database access rules
+
+In Studio, enable **Create database NSGs**, select your services, and choose a **Client NSG mode**. Blueprint Factory accepts the equivalent extension parameters:
+
+```jsonnet
+create_database_nsgs: true,
+db_service_list: ['oracledb', 'postgres'],
+separate_db_nsg: false,
+```
+
+| Service | Identifier | TCP ports |
+| --- | --- | --- |
+| Oracle Database | `oracledb` | 1521–1522, 27017 |
+| PostgreSQL | `postgres` | 5432 |
+| MySQL | `mysql` | 3306, 33060 |
+| OCI Cache | `cache` | 6379 |
+| OpenSearch | `opensearch` | 9200, 5601 |
+
+- **Shared OKE NSG** is the default mode. Client rules go on the existing pod NSG for VCN Native or worker NSG for Flannel.
+- **Separate client NSGs** creates a client NSG per selected service. Attach the corresponding group to the intended workload network interfaces where supported. The diagram shows these groups without a link from the whole pod or worker subnet.
+- In both modes, attach the generated database-side NSG to the service's private endpoint in the OKE VCN. Find the NSG OCIDs in the network outputs. OCI combines permissions from all attached NSGs and subnet security lists.
+
+The rules are stateless and include both request and response directions. The database subnet switch is independent, so the endpoint can also use an existing subnet in the same VCN. Database services are provisioned separately.
+
+### OCI Streaming access rules
+
+In Studio, go to **Messaging access** and enable **Create OCI Streaming NSG**. In Blueprint Factory, set `create_streaming_nsg: true` in the OKE extension parameters. The generator pairs stateless TCP request and response rules for Kafka on port 9092 and REST on port 443. Use **Client NSG mode** to select **Shared OKE NSG** or **Separate client NSG** for Streaming. Shared mode uses the pod NSG for VCN Native or the worker NSG for Flannel. Separate mode (`separate_streaming_nsg: true`) creates one client NSG for both protocols. Attach it to the intended workload network interfaces where supported. The diagram shows the selected client and highlights any required attachments.
+
+Attach the generated Streaming NSG to your OCI Streaming private endpoint in the same OKE VCN. Find its OCID in the network outputs. You can use the optional messaging subnet or an existing private subnet. Provision the Streaming pool and configure application authentication separately.
 
 ## **9. Generate the JSON Files**
 

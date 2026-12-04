@@ -4,6 +4,7 @@ import { evaluate, setAssetLoader } from '../generator/jsonnetVm';
 import { generateFromConfigCode } from '../generator/generate';
 import { environmentSecurityZonesFile } from '../generator/outputNames';
 import { emptyLzModel } from '../model/defaults';
+import { buildGraph } from '../diagram/buildGraph';
 import type { HubKind, LzModel } from '../model/types';
 import { buildConfig, serializeConfig } from './lzConfig';
 import { importConfig } from './importConfig';
@@ -40,6 +41,36 @@ describe('Studio config import', () => {
     if (selected.length) expect(addOn).toContain('CMP-LZ-PREPROD-KEY');
     else expect(addOn).toBeUndefined();
   }, 60_000);
+
+  it.each([
+    { cniType: 'native', separate: false, client: 'Pod NSG' },
+    { cniType: 'overlay', separate: false, client: 'Worker NSG' },
+    { cniType: 'native', separate: true, client: 'PostgreSQL client NSG' },
+  ] as const)('round trips $cniType database access with separate=$separate and draws its client NSG', ({ cniType, separate, client }) => {
+    const model = emptyLzModel();
+    const oke = newPlatform('oke_simple', [], model.environments);
+    model.platforms = [{
+      ...oke, environments: [model.environments[0].id],
+      okeParams: {
+        ...oke.okeParams!, cniType, createDatabaseNsgs: true, dbServiceList: ['postgres'],
+        ...(separate ? { separateDbNsg: true } : {}),
+        ...(cniType === 'overlay' ? { podsCidr: '10.244.0.0/16' } : {}),
+      },
+    }];
+    const config = buildConfig(model);
+    const imported = importConfig(config).model;
+    expect(buildConfig(imported)).toEqual(config);
+    expect(imported.platforms[0].okeParams?.kubernetesVersion).toBe('v1.37.1');
+    const { nodes, edges } = buildGraph(imported);
+    const panel = nodes.find(({ id }) => id.endsWith('-database-access'))!;
+    expect(panel.label).toContain(separate ? 'Separate client NSGs' : 'Shared OKE NSG');
+    expect(panel.resourceItems?.[0].name).toBe(`${client} → PostgreSQL DB NSG (TCP 5432)`);
+    const link = edges.find(({ target }) => target === panel.id);
+    if (separate) expect(link).toBeUndefined();
+    else {
+      expect(nodes.find(({ id }) => id === link?.source)?.label).toContain(cniType === 'native' ? '-pods' : '-workers');
+    }
+  });
 
   it('restores root Bastion settings without changing the exported configuration', async () => {
     const model = emptyLzModel();

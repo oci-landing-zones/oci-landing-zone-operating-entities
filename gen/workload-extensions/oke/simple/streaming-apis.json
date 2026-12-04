@@ -1,0 +1,11 @@
+{
+    "kafka": {
+        "port" : 9092,
+        "label": "Kafka"
+    },
+
+    "rest": {
+        "port" : 443,
+        "label": "REST"
+    }
+}

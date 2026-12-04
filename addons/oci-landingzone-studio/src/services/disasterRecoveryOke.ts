@@ -2,7 +2,7 @@ import type { LzModel, PlatformConfig, Subnet } from '../model/types';
 import { defaultDrPlatformCidrs, type DrDesignDraft } from './disasterRecoveryDesign';
 import { firstFreeBlock, overlaps, parseCidr } from './cidr';
 import { configuredVcnCidrs } from './exadata';
-import { okeDefaultParams, okeDefaultSubnets, platformVcnForEnv, platformSubnetsForEnv, okeProfileSubnets } from './platforms';
+import { okeDefaultParams, okeDefaultSubnets, platformVcnForEnv, platformSubnetsForEnv, okeProfileSubnets, syncOkeServiceSubnets } from './platforms';
 import { drEnvironmentNetworkError, rebaseDrEnvironmentNetwork } from './disasterRecoveryNetwork';
 import { validateOkePlatform } from './okeValidation';
 
@@ -27,13 +27,14 @@ export function drOkePlatform(model: LzModel, draft: DrDesignDraft, id: string):
     if (okeParams.createFss && !subnets.some((subnet) => subnet.name === 'fss')) {
       subnets = [...subnets, { name: 'fss', cidr: firstFreeBlock(vcnCidr, subnets.map((subnet) => subnet.cidr), 24) ?? '', locked: true }];
     }
+    subnets = syncOkeServiceSubnets(vcnCidr, subnets, okeParams);
   }
   return { ...source, vcnCidr, subnets, okeParams, overrides: {}, environments: [env.id] };
 }
 
 export function drOkeSubnets(platform: PlatformConfig): Subnet[] {
   const params = platform.okeParams!;
-  return params.clusterSize ? okeProfileSubnets(platform.vcnCidr, params.clusterSize, params.cniType, params.createFss) : platform.subnets;
+  return params.clusterSize ? okeProfileSubnets(platform.vcnCidr, params.clusterSize, params.cniType, params.createFss, params) : platform.subnets;
 }
 
 export function drOkeErrors(model: LzModel, draft: DrDesignDraft, id: string, platform: PlatformConfig): string[] {

@@ -133,6 +133,28 @@ local oke_context = import './oke_context.libsonnet';
           ['control-plane'],
       },
     },
+    local optional_subnets = [
+      entry
+      for entry in [
+        { name: 'database', flag: 'create_db_subnet', slot: 2 },
+        { name: 'messaging', flag: 'create_msg_subnet', slot: 1 },
+      ]
+      if
+        local enabled = if std.objectHas(params.config_params, entry.flag) then params.config_params[entry.flag] else false;
+        assert std.type(enabled) == 'boolean' : 'config_params.%s must be a boolean' % entry.flag;
+        enabled
+    ],
+    local cidrs = import '../../../lib/cidrs.libsonnet',
+    local vcn = cidrs.parse('OKE platform VCN', params.platform_config.network.vcn),
+    local service_prefix = { small: 26, medium: 25, large: 24 }[auto_cluster_size],
+    // Reserve fixed slots at the end so toggling either subnet preserves all other CIDRs.
+    fixed_subnets: {
+      [entry.name]: cidrs.format_cidr(
+        vcn.end_int + 1 - entry.slot * cidrs.block_size(service_prefix),
+        service_prefix
+      )
+      for entry in optional_subnets
+    },
     local subnet_profile =
       sized_profiles[auto_cluster_size],
     default_subnets:
