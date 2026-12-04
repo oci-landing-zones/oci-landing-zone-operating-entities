@@ -98,7 +98,9 @@ export default function BusinessUnitValuesEditor({ values, disabled, renderCostC
     <ul className="business-unit-rows" aria-label="Business units">
       {values.map((unit) => <li key={unit}>
         {!disabled && editing === unit ? editor : <div className="cost-center-actions">
-          <span>{unit}</span>
+          {disabled ? <span className="business-unit-name" style={form.input}>{unit}</span> :
+            <button type="button" className="business-unit-name" style={form.input} aria-label={`Rename ${unit}`}
+              onClick={() => openEntry(unit)}>{unit}</button>}
           {!disabled && <>
             <button type="button" aria-label={`Edit business unit ${unit}`} style={governanceButtons.edit}
               onClick={() => openEntry(unit)}>Edit</button>

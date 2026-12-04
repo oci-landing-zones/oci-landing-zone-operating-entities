@@ -75,6 +75,18 @@
   overflow-wrap: anywhere;
 }
 
+.business-unit-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.business-unit-name {
+  cursor: text;
+}
+
 .business-unit-entry {
   display: flex;
   flex-wrap: wrap;
@@ -220,7 +232,7 @@
   }
 
   .cost-center-actions > input,
-  .business-unit-rows .cost-center-actions > span {
+  .cost-center-actions > .business-unit-name {
     grid-column: 1 / -1;
   }
 }
