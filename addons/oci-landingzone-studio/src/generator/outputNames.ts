@@ -26,6 +26,7 @@ export function isCurrentOutputSet(output: { config: string; files: Record<strin
   return output !== null
     && output.config === config
     && Object.hasOwn(output.files, 'network.json')
+    && !Object.keys(output.files).some((file) => /^(security|observability)_cis[12]_pre\.json$/.test(file))
     && !Object.hasOwn(output.files, 'network_pre.json')
     && !Object.hasOwn(output.files, 'oke_clusters.json')
     && !Object.hasOwn(output.files, 'oke_workers.json');
@@ -59,16 +60,17 @@ export function deploymentStages(availableFiles: string[], completionNetwork: 'n
     && !file.startsWith('observability_cis'),
   );
 
-  return [
-    {
-      title: '1. Create the landing zone',
-      description: 'Deploy the network, security controls, and observability together.',
-      files: keep([...persistent, 'network.json', ...controls]),
-    },
-    {
-      title: '2. Complete networking and workloads',
-      description: 'Keep the security and observability files, select the completion network, and add any workload files.',
-      files: keep([...persistent, completionNetwork, ...controls, ...extensionFiles]),
-    },
-  ];
+  const firstFiles = keep([...persistent, 'network.json', ...controls]);
+  const first = {
+    title: '1. Create the landing zone',
+    description: 'Deploy the network, security controls, and observability together.',
+    files: firstFiles,
+  };
+  const finalFiles = keep([...persistent, completionNetwork, ...controls, ...extensionFiles]);
+  if (firstFiles.length === finalFiles.length && firstFiles.every((file) => finalFiles.includes(file))) return [first];
+  return [first, {
+    title: '2. Complete networking and workloads',
+    description: 'Update the same stack with the listed files, then plan and apply again.',
+    files: finalFiles,
+  }];
 }

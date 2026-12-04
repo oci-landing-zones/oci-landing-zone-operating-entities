@@ -2,6 +2,7 @@
 // Per-environment and per-project IAM policy construction.
 
 function(ctx)
+  local scanning(statements) = if std.get(ctx.config, 'enable_vulnerability_scanning', true) then statements else [];
   local n = ctx.n;
   local topo = ctx.topo;
   local desc = ctx.desc;
@@ -113,7 +114,9 @@ function(ctx)
           grp + ' to read ons-topics in compartment ' + sec_cmp,
           grp + ' to use vaults in compartment ' + sec_cmp,
           grp + ' to manage instance-images in compartment ' + sec_cmp,
+        ] + scanning([
           grp + ' to use vss-family in compartment ' + sec_cmp,
+        ]) + [
           grp + ' to read logging-family in compartment ' + sec_cmp,
         ],
       } + tags,

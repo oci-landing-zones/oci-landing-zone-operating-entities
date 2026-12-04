@@ -1,0 +1,238 @@
+.cost-governance {
+  container-type: inline-size;
+}
+
+.cost-tag-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cost-tag-info > code {
+  white-space: nowrap;
+}
+
+.cost-governance-intro {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cost-governance-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.cost-governance-actions > button {
+  justify-self: center;
+}
+
+.cost-tag-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cost-tag-values > li {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+  border: 1px solid var(--oracle-border);
+  border-radius: 12px;
+  background: var(--governance-surface-alt);
+}
+
+.cost-tag-add {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.business-unit-editor,
+.business-unit-rows {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.business-unit-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.business-unit-rows > li {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--oracle-border);
+  overflow-wrap: anywhere;
+}
+
+.business-unit-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.business-unit-name {
+  cursor: text;
+}
+
+.business-unit-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.business-unit-entry > input {
+  min-width: 0;
+  flex-basis: 100%;
+}
+
+.cost-governance-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--oracle-border);
+  border-radius: 6px;
+}
+
+.cost-governance-table {
+  width: 100%;
+  min-width: 26rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--oracle-text);
+  font-size: 13px;
+}
+
+.cost-governance-table th {
+  padding: 10px 12px;
+  background: var(--governance-surface-alt);
+  border-bottom: 1px solid var(--oracle-border);
+  color: var(--oracle-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.cost-governance-table th:first-child {
+  width: 14rem;
+}
+
+.cost-governance-table--scopes {
+  min-width: 32rem;
+}
+
+.cost-governance-table--scopes th:last-child {
+  width: 108px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cost-governance-table td {
+  border-bottom: 1px solid var(--oracle-border);
+}
+
+.cost-center-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 44px;
+  gap: 8px;
+  align-items: center;
+}
+
+.cost-governance-table tr:last-child > td {
+  border-bottom: 0;
+}
+
+.cost-governance summary[aria-invalid="true"] {
+  border-color: #9f1d1d !important;
+  background: #fff8f7 !important;
+}
+
+.cost-budget-card {
+  position: relative;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--oracle-border);
+  border-radius: 8px;
+}
+
+.cost-budget-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 12px 72px 12px 16px;
+  background: var(--governance-surface-alt);
+  color: var(--oracle-text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  list-style: none;
+}
+
+.cost-budget-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cost-budget-summary > svg {
+  flex-shrink: 0;
+}
+
+.cost-budget-card details[open] > .cost-budget-summary > svg {
+  transform: rotate(90deg);
+}
+
+.cost-budget-heading {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cost-budget-heading > strong {
+  font-size: 15px;
+}
+
+.cost-budget-amount {
+  color: var(--oracle-text-muted);
+  font-size: 13px;
+}
+
+.cost-budget-issues {
+  color: var(--governance-red-dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cost-budget-editor {
+  padding: 16px;
+  border-top: 1px solid var(--oracle-border);
+}
+
+@container (max-width: 520px) {
+  .cost-governance-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cost-governance-actions > button {
+    justify-self: end;
+  }
+
+  .cost-center-actions {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .cost-center-actions > input,
+  .cost-center-actions > .business-unit-name {
+    grid-column: 1 / -1;
+  }
+}

@@ -14,9 +14,23 @@ import type { ResourceKind } from '../services/generatedResources';
 import type { HybridConnectivity } from './hybridConnectivity';
 
 export interface FoundationConfig {
+  /** Display name of the common identity domain managed by the Home deployment. */
+  identityDomainName?: string;
+  costGovernance?: CostGovernance;
+  cloudGuardEnabled?: boolean;
+  /** Confirmation of a tenancy prerequisite. Kept only in the Studio design. */
+  cloudGuardExistingConfirmed?: boolean;
+  landingZoneSecurityZone?: boolean;
+  vulnerabilityScanningEnabled?: boolean;
   stackScope?: 'complete' | 'regional';
-  /** Regional stacks reuse tenancy-level prerequisites from this Home region. */
+  /** Deployment workflow selected on the Primary design. */
+  deploymentMode?: 'primary-only' | 'primary-secondary';
+  /** OCI tenancy Home, distinct from the deployment regions. */
+  tenancyHomeRegion?: string;
+  /** Primary deployment region whose resources this Secondary design reuses. */
   homeRegion?: string;
+  /** Custom naming code of the linked Primary, when it differs from the regional catalog. */
+  homeRegionShortName?: string;
   /** Complete stacks grant DR Object Storage access to their encryption keys. */
   drRegion?: string;
   /** Browser-only note for distinguishing saved designs; not a generator input. */
@@ -30,6 +44,44 @@ export interface FoundationConfig {
   notifications?: OneOeNotifications;
 }
 
+export interface CostBudget {
+  name: string;
+  amount: number;
+  thresholdValue: number;
+  recipients: string;
+}
+
+export interface TagCostBudget extends CostBudget {
+  tagName: string;
+  tagValue: string;
+}
+
+export interface BusinessUnitScope {
+  platform: string[] | null;
+  environment: string[] | null;
+  project: string[] | null;
+}
+
+export interface CostGovernance {
+  importedDefaultBudgetRecipients?: string[];
+  tagsEnabled?: boolean;
+  tagResourceLabels?: boolean;
+  ownerEmail?: string;
+  costCenterBusinessUnits?: Record<string, string>;
+  costCenterFilters?: Record<string, BusinessUnitScope>;
+  businessUnitScopes?: Record<string, BusinessUnitScope>;
+  costCenterScopes?: Record<string, string>;
+  costCenterCustomScopes?: { id: string; name: string; target: string }[];
+  costCenterBudgetKeys?: Record<string, string>;
+  tagValueLists?: Record<string, string>;
+  additionalBudgets?: Record<string, TagCostBudget>;
+  removedBudgets?: string[];
+  requireTagValues: boolean;
+  useSingleRecipient: boolean;
+  recipients: string;
+  budgets: Record<string, CostBudget>;
+}
+
 export interface OneOeNotifications {
   useSingleRecipient?: boolean;
   default: string;
@@ -39,7 +91,7 @@ export interface OneOeNotifications {
   security: string;
 }
 
-/** Per-environment spoke network — seeded with defaults, user-adjustable in step 2. */
+/** Per-environment spoke network — seeded with defaults, user-adjustable in Projects. */
 export interface EnvNetworkConfig {
   vcnCidr: string;
   subnets: Subnet[];
@@ -112,7 +164,7 @@ export interface PlatformEnvOverride {
 }
 
 /**
- * An environment platform (step 4): a compartment + VCN dropped inside one or
+ * An environment platform: a compartment + VCN dropped inside one or
  * more environments. Unlike a project (compartment only), a platform carries its
  * own network. The base `vcnCidr`/`subnets` describe the first environment; every
  * other environment derives its VCN by index shift unless an override pins it.
@@ -225,11 +277,11 @@ export interface LzModel {
   foundation: FoundationConfig;
   environments: Environment[];
   network: NetworkConfig;
-  /** Projects dropped into environments (step 3). */
+  /** Projects dropped into environments. */
   projects: ProjectConfig[];
-  /** Environment platforms — VCN-bearing compartments inside environments (step 4). */
+  /** Environment platforms — VCN-bearing compartments inside environments. */
   platforms: PlatformConfig[];
-  /** Optional shared platforms outside all environments (step 4). */
+  /** Optional shared platforms outside all environments. */
   sharedPlatforms: SharedPlatformConfig[];
   /** Optional Exadata extensions, configured in the Platforms step. */
   exadata: ExadataDesign;
@@ -291,7 +343,7 @@ export interface DiagramNode {
   publicSubnet?: boolean;
   /** Resource names and grouping come from the generated deployment artifacts. */
   resourceKind?: ResourceKind;
-  resourceItems?: { key: string; name: string }[];
+  resourceItems?: { key: string; name: string; scope?: { platform: string; environment: string; project: string } }[];
   /** Public connectivity topology only; authentication material never enters the diagram. */
   premises?: {
     equipmentLabel: string;
@@ -381,6 +433,11 @@ export interface DiagramModel {
 
 /** Toggle layers on the diagram (route-table dots/boxes, endpoints, a flow). */
 export interface DiagramOptions {
+  /** Current wizard tab, independent of the topology needed to trace a packet. */
+  wizardStep?: number;
+  showIdentityDomains?: boolean;
+  showSecurityZones?: boolean;
+  showEventsAndAlarms?: boolean;
   /** Show the route-table dots (click a dot to open its table). */
   showDots?: boolean;
   /** Ids of the route tables currently opened on the diagram. */

@@ -165,7 +165,7 @@
         },
       ],
 
-      ingress_rules: $._icmp_ingress_rules(hub_vcn_cidr) + [
+      ingress_rules: $._icmp_ingress_rules(hub_vcn_cidr) + (if bastion_ip == null then [] else [
         {
           description: 'EXAMPLE: Allow inbound traffic from the Bastion Service private endpoint IP address',
           src: bastion_ip,
@@ -175,7 +175,7 @@
           protocol: 'TCP',
           stateless: false,
         },
-      ],
+      ]),
     },
   },
 
@@ -210,7 +210,7 @@
         security_list_keys: [n.key('SL', ['HUB', 'LB'])],
       },
 
-      [n.key('SN', ['HUB', 'MGMT'])]: tag_fields + {
+      [if std.objectHas(subnets, 'mgmt') then n.key('SN', ['HUB', 'MGMT'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'mgmt']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'mgmt']),
         cidr_block: subnets.mgmt,
@@ -221,7 +221,7 @@
         security_list_keys: [n.key('SL', ['HUB', 'MGMT'])],
       },
 
-      [n.key('SN', ['HUB', 'MON'])]: tag_fields + {
+      [if std.objectHas(subnets, 'mon') then n.key('SN', ['HUB', 'MON'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'mon']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'mon']),
         cidr_block: subnets.mon,
@@ -233,7 +233,7 @@
       },
 
       // Fixed DNS subnet bug: was 'SN-FRA-LZ-HUB-DNS' (missing -KEY), now uses n.key()
-      [n.key('SN', ['HUB', 'DNS'])]: tag_fields + {
+      [if std.objectHas(subnets, 'dns') then n.key('SN', ['HUB', 'DNS'])]: tag_fields + {
         display_name: n.display('sn', ['hub', 'dns']),
         dns_label: n.dns_label(['sn', n.region, 'hub', 'dns']),
         cidr_block: subnets.dns,
@@ -469,25 +469,12 @@
   // NATGW route rules pointing MGMT/MON/DNS traffic through a firewall entity (for hubs A, B).
   // n: naming object, subnets: { mgmt, mon, dns, ... } from normalized config
   _natgw_firewall_routes(n, subnets, entity_id, fw_desc='OCI Network Firewall'):: {
-    [n.route_rule(['vcn', n.region, 'hub', 'mgmt', 'sn'])]: {
-      description: 'Route to mgmt subnet in Hub VCN through %s' % fw_desc,
-      destination: subnets.mgmt,
+    [n.route_rule(['vcn', n.region, 'hub', name, 'sn'])]: {
+      description: 'Route to %s subnet in Hub VCN through %s' % [name, fw_desc],
+      destination: subnets[name],
       destination_type: 'CIDR_BLOCK',
       network_entity_id: entity_id,
-    },
-
-    [n.route_rule(['vcn', n.region, 'hub', 'mon', 'sn'])]: {
-      description: 'Route to mon subnet in Hub VCN through %s' % fw_desc,
-      destination: subnets.mon,
-      destination_type: 'CIDR_BLOCK',
-      network_entity_id: entity_id,
-    },
-
-    [n.route_rule(['vcn', n.region, 'hub', 'dns', 'sn'])]: {
-      description: 'Route to dns subnet in Hub VCN through %s' % fw_desc,
-      destination: subnets.dns,
-      destination_type: 'CIDR_BLOCK',
-      network_entity_id: entity_id,
-    },
+    }
+    for name in ['mgmt', 'mon', 'dns'] if std.objectHas(subnets, name)
   },
 }

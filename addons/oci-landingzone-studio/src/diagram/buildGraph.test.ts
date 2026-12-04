@@ -225,12 +225,16 @@ describe('generator-aligned graph', () => {
     const graph = buildGraph(model, 4);
 
     expect(graph.nodes.find((node) => node.id === 'landingzone')?.secure).toBe(true);
-    expect(graph.nodes.find((node) => node.id === 'cmp-network')?.secure).toBe(true);
+    expect(graph.nodes.find((node) => node.id === 'cmp-network')?.secure).toBeUndefined();
     expect(graph.nodes.find((node) => node.id === 'cmp-env-0')?.secure).toBe(true);
     expect(graph.nodes.find((node) => node.id === 'cmp-env-1')?.secure).toBe(false);
     expect(graph.nodes.find((node) => node.id === 'cmp-security')?.secure).toBeUndefined();
     expect(graph.nodes.find((node) => node.id === 'cmp-platform')?.secure).toBeUndefined();
     expect(graph.nodes.find((node) => node.id === 'cmp-env-0-network')?.secure).toBeUndefined();
+    model.foundation.landingZoneSecurityZone = false;
+    const envOnly = buildGraph(model, 4);
+    expect(envOnly.nodes.find((node) => node.id === 'landingzone')?.secure).toBe(false);
+    expect(envOnly.nodes.find((node) => node.id === 'cmp-env-0')?.secure).toBe(true);
   });
 
   it.each([

@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { emptyLzModel } from '../model/defaults';
-import { createLZ, saveDisasterRecoveryLZ, saveOutputs } from '../services/lzStore';
+import { configureSecondaryLZ, createLZ, saveDisasterRecoveryLZ, saveOutputs } from '../services/lzStore';
 import { createDrDraft } from '../services/disasterRecoveryDesign';
 import { drDesignFingerprint } from '../services/disasterRecoverySavedDesign';
 import SavedLzList from './SavedLzList';
+import { defaultCostGovernance } from '../services/costGovernance';
+import { serializeConfig } from '../services/lzConfig';
 
 beforeEach(() => {
   const data = new Map<string, string>();
@@ -17,6 +19,19 @@ beforeEach(() => {
 });
 
 describe('saved combined Landing Zone cards', () => {
+  it('renders a saved design with cached outputs and a deleted cost-center reference', () => {
+    const model = emptyLzModel();
+    model.foundation.costGovernance = { ...defaultCostGovernance(), costCenterFilters: {
+      CC12345: { platform: null, environment: [`environment:${model.environments[0].id}`], project: null },
+    } };
+    const previous = serializeConfig(model);
+    model.environments = model.environments.slice(1);
+    const record = createLZ('Needs filter review', model).record!;
+    saveOutputs(record.id, { config: previous, files: { 'network.json': '{}' } });
+    const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+    expect(html).toContain('Needs filter review');
+    expect(html).toContain('>Open</button>');
+  });
   it('offers Create DR only for complete designs and removes Duplicate from all cards', () => {
     createLZ('Home', emptyLzModel());
     const regional = emptyLzModel();
@@ -30,6 +45,15 @@ describe('saved combined Landing Zone cards', () => {
     expect(html).not.toContain('Duplicate');
     expect(html.match(/>Open<\/button>/g)).toHaveLength(3);
     expect(html.match(/>Delete<\/button>/g)).toHaveLength(3);
+  });
+
+  it('links Edit DR to the Secondary selected in the Primary configuration', () => {
+    const primary = createLZ('Primary', emptyLzModel()).record!;
+    const first = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    const second = configureSecondaryLZ(primary.id, 'eu-madrid-1').record!;
+    const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+    expect(html).toMatch(new RegExp(`<a[^>]*href="/lz/${second.id}"[^>]*>Edit DR</a>`));
+    expect(html).not.toContain(`href="/lz/${first.id}"`);
   });
 
   it('keeps Create DR available on the current complete design without reopening it', () => {

@@ -27,7 +27,7 @@ if [[ -n "${CI:-}" && "${CI:-}" != "0" && "${CI:-}" != "false" ]]; then
     exit 1
   fi
 elif [[ -z "$JSONNET_BIN" ]]; then
-  if command -v jrsonnet &>/dev/null; then
+  if command -v jrsonnet &>/dev/null && jrsonnet -e 'std.get({}, "probe", true)' &>/dev/null; then
     JSONNET_BIN=jrsonnet
   else
     JSONNET_BIN=jsonnet

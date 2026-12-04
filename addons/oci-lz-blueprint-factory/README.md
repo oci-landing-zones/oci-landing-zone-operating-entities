@@ -143,8 +143,8 @@ At a high level, the factory:
 1. Produces a generated output package in the selected output directory.
 1. Leaves the generated files ready for review before Terraform or OCI Resource Manager deployment.
 
-The output package includes the common files below and only the security and
-observability pair selected by `cis_level` (`2` by default):
+The output package includes the common files below and the security and
+observability files selected by `cis_level` (`2` by default):
 
 - `network.json`
 - `iam.json`

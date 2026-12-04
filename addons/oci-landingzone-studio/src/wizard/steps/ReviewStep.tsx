@@ -1,5 +1,5 @@
 /**
- * ReviewStep — step 5 ("Review"). Summarises the model, then runs the *real* OCI
+ * ReviewStep — summarises the model, then runs the *real* OCI
  * landing-zone jsonnet generator over the config the wizard has been building and
  * packages the resulting artifacts as one complete ZIP download.
  *
@@ -17,7 +17,7 @@ import { s } from './networkEditorStyles';
 import { buildConfig, serializeConfig } from '../../services/lzConfig';
 import { getHubKind } from '../../services/hubKinds';
 import { getOutputs, saveOutputs } from '../../services/lzStore';
-import { CONFIG_FILENAME, deploymentStages, isCurrentOutputSet } from '../../generator/outputNames';
+import { CONFIG_FILENAME, isCurrentOutputSet } from '../../generator/outputNames';
 import { generateDeploymentFiles } from '../../services/deploymentGeneration';
 import { bundleFilename, downloadBlob, zipTextFiles } from '../../export/zip';
 import { toDrawioPagesXml, toDrawioXml } from '../../export/toDrawio';
@@ -27,21 +27,25 @@ import { downloadTextFile } from '../../export/download';
 import { validatePlatformContracts } from '../../services/platformValidation';
 import { reconcileExadata, validateExadataModel } from '../../services/exadata';
 import { exadataReadiness, platformReadiness } from '../../services/platformReadiness';
-import { validateNotificationEmails } from '../../services/notificationEmails';
+import { DEFAULT_IDENTITY_DOMAIN_NAME, validateIdentityDomain } from '../../services/identityDomains';
+import { validateCloudGuard } from '../../services/cloudGuard';
+import { deploymentNotificationErrors } from '../../services/notificationEmails';
+import { validateCostGovernance } from '../../services/costGovernance';
+import { costCenterCoverageError, type UncoveredCostResource } from '../../services/costCenterCoverage';
 import { validateRemotePeering } from '../../services/remotePeering';
+import { tenancyHomeRegionFor } from '../../services/deploymentTopology';
 import { validateRegionalDeployment } from '../../services/regionalDeployment';
 import { BASTION_DOCUMENTATION_URL, validateBastion } from '../../services/bastion';
 import { regionShortNameError } from '../../services/regions';
 import {
-  APPLY_STEP, DEPLOY_TO_OCI_URL, ENVIRONMENT_SECURITY_ZONES_GUIDE, EXISTING_DEPLOYMENT_STEP, HUB_C_BACKEND_STEPS, ORCHESTRATOR_VERSION, UPDATE_STEP,
+  APPLY_STEP, DEPLOY_TO_OCI_URL, EXISTING_DEPLOYMENT_STEP, HUB_C_BACKEND_STEPS, ORCHESTRATOR_VERSION, UPDATE_STEP,
   ORCHESTRATOR_URL as LANDING_ZONE_ORCHESTRATOR_URL,
   ORCHESTRATOR_RELEASE_URL as LANDING_ZONE_ORCHESTRATOR_RELEASE_URL,
-  PRIVATE_SOURCE_STEP, RESOURCE_MANAGER_STACKS_URL, completionNetwork,
-  deploymentCliSteps, deploymentHandover, deploymentOutputs, deploymentPrerequisites, deploymentReadme, deploymentSettings, expectedDeploymentFiles,
-  environmentSecurityZonesSteps,
+  PRIVATE_SOURCE_STEP, RESOURCE_MANAGER_STACKS_URL, completionNetwork, ENVIRONMENT_SECURITY_ZONES_GUIDE, environmentSecurityZonesSteps,
+  deploymentCliSteps, deploymentFollowUpHeadings, deploymentHandover, deploymentOutputs, deploymentPrerequisites, deploymentReadme, deploymentSettings, expectedDeploymentFiles, plannedDeploymentStages,
 } from '../../services/deployment';
 import { ErrorNotice } from '../../components/FieldError';
-import type { DiagramModel } from '../../model/types';
+import type { DiagramModel, LzModel } from '../../model/types';
 
 interface RunResult {
   config: string;
@@ -99,12 +103,25 @@ function DeploymentText({ text }: { text: string }) {
   })}</>;
 }
 
-export default function ReviewStep({ designName, getDiagram, diagramReady = true, generatedFiles }: { designName: string; getDiagram?: () => DiagramModel; diagramReady?: boolean; generatedFiles?: readonly string[] }) {
+interface ReviewProps {
+  designName: string;
+  getDiagram?: () => DiagramModel;
+  diagramStatus?: 'ready' | 'editing' | 'loading' | 'error';
+  diagramFields?: readonly string[];
+  diagramError?: string;
+  onRetryPreview?: () => void;
+  generatedFiles?: readonly string[];
+  uncoveredCostResources?: readonly UncoveredCostResource[];
+}
+
+export default function ReviewStep({ designName, getDiagram, diagramStatus = 'ready', diagramFields = [], diagramError, onRetryPreview,
+  generatedFiles, uncoveredCostResources }: ReviewProps) {
   const { model, homeSource } = useWizard();
   const regional = model.foundation.stackScope === 'regional';
   const { id } = useParams();
   const [busy, setBusy] = useState(false);
   const [diagramBusy, setDiagramBusy] = useState(false);
+  const [exportFailure, setExportFailure] = useState<{ model: LzModel; message: string }>();
   const generationRequest = useRef<AbortController | null>(null);
   const diagramRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { generationRequest.current?.abort(); }, []);
@@ -118,22 +135,27 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
 
   const configText = useMemo(() => serializeConfig(model), [model]);
   const deploymentConfig = useMemo(() => buildConfig(model), [model]);
-  const currentConfig = useRef(configText);
-  useLayoutEffect(() => { currentConfig.current = configText; }, [configText]);
   const hub = getHubKind(model.network.hubKind);
   const exacc = exadataReadiness(model, 'exacc');
   const exacs = exadataReadiness(model, 'exacs');
   const contractErrors = useMemo(() => {
     const shortNameError = regionShortNameError(model.foundation.regionShortName);
+    const coverageError = costCenterCoverageError(uncoveredCostResources ?? [], model);
     return [...new Set([
       ...(shortNameError ? [shortNameError] : []),
       ...validatePlatformContracts(model), ...validateExadataModel(model),
+      ...validateIdentityDomain(model),
       ...validateBastion(model),
-      ...validateNotificationEmails(model.foundation.notifications, regional),
-      ...validateHybridConnectivity(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model),
+      ...validateCloudGuard(model),
+      ...deploymentNotificationErrors(model),
+      ...validateCostGovernance(model),
+      ...(coverageError ? [coverageError] : []),
+      ...validateHybridConnectivity(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model, homeSource?.model),
       ...platformReadiness(model, 'oke_simple').errors,
     ])];
-  }, [model, regional]);
+  }, [model, homeSource?.model, uncoveredCostResources]);
+  const currentReview = useRef({ configText, contractErrors });
+  useLayoutEffect(() => { currentReview.current = { configText, contractErrors }; }, [configText, contractErrors]);
   const hasSecrets = containsInlineSecrets(model.hybridConnectivity);
   const prerequisites = deploymentPrerequisites(deploymentConfig);
   const handover = deploymentHandover(deploymentConfig);
@@ -142,9 +164,10 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
   const deployFiles = generatedFiles ? [...generatedFiles] : result && !stale
     ? Object.keys(result.files)
     : expectedDeploymentFiles(deploymentConfig);
-  const deployStages = deploymentStages(deployFiles, completionNetwork(deploymentConfig));
-  const [firstStage, secondStage] = deployStages;
-  const securityZones = environmentSecurityZonesSteps(deploymentConfig, deployFiles);
+  const [firstStage, secondStage] = plannedDeploymentStages(deploymentConfig, deployFiles);
+  const zoneSteps = environmentSecurityZonesSteps(deploymentConfig, deployFiles);
+  const followUpHeadings = deploymentFollowUpHeadings(Boolean(secondStage), zoneSteps.length > 0);
+  const outputSteps = deploymentOutputs(deploymentConfig, deployFiles).map((step) => <p key={step}><DeploymentText text={step} /></p>);
 
   function downloadResult(runResult: RunResult) {
     downloadBlob(
@@ -162,7 +185,8 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
     try {
       const out = await generateDeploymentFiles({ model }, controller.signal);
       if (controller.signal.aborted) return null;
-      if (out.config !== currentConfig.current) {
+      if (currentReview.current.contractErrors.length) throw new Error(currentReview.current.contractErrors.join('\n'));
+      if (out.config !== currentReview.current.configText) {
         throw new Error('The model changed while generating. Review the updated design and try again.');
       }
       setResult(out);
@@ -190,7 +214,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
       return;
     }
     const generated = await run();
-    if (generated && isCurrentOutputSet(generated, currentConfig.current)) downloadResult(generated);
+    if (generated && isCurrentOutputSet(generated, currentReview.current.configText)) downloadResult(generated);
   }
 
   async function downloadDrawio() {
@@ -199,24 +223,24 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
     diagramRequest.current?.abort();
     diagramRequest.current = controller;
     setDiagramBusy(true);
-    setError(null);
+    setExportFailure(undefined);
     try {
       if (!getDiagram) throw new Error('Wait for the current diagram preview before exporting.');
       const diagram = getDiagram();
       let xml: string;
       if (regional && homeSource) {
-        if (!homeSource.model) throw new Error('The linked Home Region design is unavailable. Restore it before exporting both diagrams.');
+        if (!homeSource.model) throw new Error('The linked Primary configuration is unavailable. Restore it before exporting both diagrams.');
         const homeModel = reconcileExadata(homeSource.model);
         const preview = await loadDiagramPreview(homeModel, controller.signal);
         if (controller.signal.aborted) return;
         const homeDiagram = createDiagramGraph(homeModel, preview)(5, REVIEW_DIAGRAM_OPTIONS);
-        xml = toDrawioPagesXml([{ name: 'DR', diagram }, { name: 'Home Region', diagram: homeDiagram }]);
+        xml = toDrawioPagesXml([{ name: 'DR', diagram }, { name: 'Primary', diagram: homeDiagram }]);
       } else {
         xml = toDrawioXml(diagram, regional ? 'DR' : 'Landing Zone');
       }
       if (!controller.signal.aborted) downloadTextFile(filename, xml, 'application/xml');
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted) setExportFailure({ model, message: error instanceof Error ? error.message : String(error) });
     } finally {
       if (diagramRequest.current === controller) {
         diagramRequest.current = null;
@@ -227,6 +251,8 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
 
   const envCount = model.environments.filter((e) => e.name.trim()).length;
 
+  const hasSecondary = regional || (model.foundation.deploymentMode
+    ? model.foundation.deploymentMode === 'primary-secondary' : Boolean(model.foundation.drRegion));
   return (
     <div style={s.col}>
       <section style={s.panel}>
@@ -236,10 +262,20 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
           {regional && <p style={local.note}><strong>DR regional stack.</strong> IAM, governance, Cloud Guard and Security Zones are excluded from this download.</p>}
           <dl className="review-summary-grid" style={local.sumGrid}>
             {[
-              ['Deployment', regional ? 'DR' : 'Home Region'],
-              ['Region', model.foundation.region],
+              ['Deployment', regional ? 'Secondary (DR)' : hasSecondary ? 'Primary + Secondary' : 'Only Primary'],
+              ['Tenancy home region', tenancyHomeRegionFor(model.foundation) || 'Select in Foundation'],
+              ['Primary region', (regional ? model.foundation.homeRegion : model.foundation.region) || 'Select in Foundation'],
+              ...(hasSecondary
+                ? [['Secondary region', (regional ? model.foundation.region : model.foundation.drRegion) || 'Select in Foundation']] : []),
+              ['Identity domain', model.foundation.identityDomainName ?? DEFAULT_IDENTITY_DOMAIN_NAME],
               ['CIS benchmark', `Level ${model.foundation.cisLevel}`],
               ['Hub', hub?.label ?? model.network.hubKind],
+              ...(!regional ? [
+                ['Cloud Guard', model.foundation.cloudGuardEnabled !== false ? 'Managed by this stack' : 'Managed externally'],
+                ['Landing zone Security Zone', model.foundation.landingZoneSecurityZone !== false ? 'Recipe 01' : 'Off'],
+                ['Environment Security Zones', model.environments.filter((env) => env.securityZone).map((env) => env.name).join(', ') || 'Off'],
+              ] : []),
+              ['Vulnerability Scanning', model.foundation.vulnerabilityScanningEnabled !== false ? 'On' : 'Off'],
               ['OCI Bastion', model.bastion?.enabled ? 'Hub management subnet' : 'Off'],
             ].map(([label, value]) => (
               <div key={label} style={local.sumCell}>
@@ -278,15 +314,27 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
             >
               {busy ? 'Preparing download…' : 'Download files'}
             </button>
-            <button type="button" style={local.secondary} onClick={downloadDrawio} disabled={!diagramReady || !getDiagram || diagramBusy}>
+            <button type="button" style={local.secondary} onClick={downloadDrawio} disabled={diagramStatus !== 'ready' || !getDiagram || diagramBusy}>
               {diagramBusy ? 'Preparing diagram…' : 'Export diagram (.drawio)'}
             </button>
           </div>
 
+          {diagramStatus === 'editing' && <ErrorNotice title="Complete these settings before exporting the diagram">
+            {diagramFields.length ? <><p>Enter a complete CIDR in each field listed below.</p>
+              <ul>{diagramFields.map((field, index) => <li key={index}>{field}</li>)}</ul></>
+              : <p>Finish editing the active field to update the preview.</p>}
+          </ErrorNotice>}
+          {diagramStatus === 'loading' && <p role="status" style={local.note}>Preparing the diagram preview…</p>}
+          {diagramStatus === 'error' && <ErrorNotice title="Could not prepare the diagram preview">
+            <p>{diagramError || 'The diagram preview could not be generated.'}</p>
+            {onRetryPreview && <button type="button" style={local.secondary} onClick={onRetryPreview}>Retry preview</button>}
+          </ErrorNotice>}
+          {diagramStatus === 'ready' && exportFailure?.model === model &&
+            <ErrorNotice title="Could not export the diagram">{exportFailure.message}</ErrorNotice>}
+
           {regional && <p style={s.help}>{homeSource
-            ? 'The .drawio file includes separate DR and Home Region pages. The linked Home Region design must be available.'
-            : 'This standalone DR design has no linked Home Region. Its export contains only the DR diagram.'}</p>}
-          {!diagramReady && <p role="status" style={local.note}>Diagram export is waiting for the current preview.</p>}
+            ? 'The .drawio file includes separate DR and Primary pages. The linked Primary configuration must be available.'
+            : 'This standalone DR design has no linked Primary configuration. Its export contains only the DR diagram.'}</p>}
 
           {error && (
             <ErrorNotice title="Could not prepare the download">{error}</ErrorNotice>
@@ -299,12 +347,12 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
         <div style={s.body}>
           <h2 style={s.title}>Deploy with OCI Resource Manager</h2>
           <div style={local.note}>
-            Resource Manager runs the <a className="guide-link" href={LANDING_ZONE_ORCHESTRATOR_RELEASE_URL} target="_blank" rel="noreferrer">Landing Zone Orchestrator {ORCHESTRATOR_VERSION} ↗</a> with your generated JSON files. Follow these steps in order, using the same stack for both phases.
+            Resource Manager runs the <a className="guide-link" href={LANDING_ZONE_ORCHESTRATOR_RELEASE_URL} target="_blank" rel="noreferrer">Landing Zone Orchestrator {ORCHESTRATOR_VERSION} ↗</a> with your generated JSON files. {secondStage ? 'Use the same stack for both phases.' : 'Deploy these files in one stack with one plan and apply.'}
           </div>
           {(!result || stale) && <p style={local.note}>File lists are a preview of this design. Download the current files before deployment.</p>}
           <div className="deployment-step">
             <h3>1. Prepare the files</h3>
-            {regional && homeSource && <p><Link className="guide-link" to={`/lz/${homeSource.id}?step=review`} target="_blank" rel="noreferrer">Open Home Region Review ↗</Link> to follow its deployment steps.</p>}
+            {regional && homeSource && <p><Link className="guide-link" to={`/lz/${homeSource.id}?step=review`} target="_blank" rel="noreferrer">Open Primary deployment Review ↗</Link> to follow its deployment steps.</p>}
             <ul className="deployment-list">
               {prerequisites.map((step) => <li key={step}><DeploymentText text={step} /></li>)}
               <li>{PRIVATE_SOURCE_STEP}</li>
@@ -312,33 +360,34 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
             </ul>
           </div>
           <div className="deployment-step">
-            <h3>2. Create and apply phase 1</h3>
+            <h3>{secondStage ? '2. Create and apply phase 1' : '2. Create and apply'}</h3>
             <p>Open <a className="guide-link" href={DEPLOY_TO_OCI_URL} target="_blank" rel="noreferrer">Deploy to OCI ↗</a> for a prefilled <strong>Create Stack</strong> wizard using the Landing Zone Orchestrator and private Object Storage configuration source. Select <code className="deployment-code">rms-facade</code> as the working directory.</p>
-            <p>In the stack variables, confirm <Setting name="configuration_source" value="ocibucket" />. Enter your bucket name in <Setting name="oci_configuration_bucket" /> and set <Setting name="oci_configuration_objects" /> to exactly these phase 1 files:</p>
-            <ul className="deployment-files" aria-label="Phase 1 files">{firstStage.files.map((file) => <li key={file}><code className="deployment-file">{file}</code></li>)}</ul>
-            {deploymentSettings(deploymentConfig).map((step) => <p key={step}><DeploymentText text={step} /></p>)}
+            <p>In the stack variables, confirm <Setting name="configuration_source" value="ocibucket" />. Enter your bucket name in <Setting name="oci_configuration_bucket" /> and set <Setting name="oci_configuration_objects" /> to exactly these {secondStage ? 'phase 1' : 'deployment'} files:</p>
+            <ul className="deployment-files" aria-label={secondStage ? 'Phase 1 files' : 'Deployment files'}>{firstStage.files.map((file) => <li key={file}><code className="deployment-file">{file}</code></li>)}</ul>
+            {deploymentSettings(deploymentConfig, deployFiles).map((step) => <p key={step}><DeploymentText text={step} /></p>)}
             <p>{APPLY_STEP}</p>
+            {!secondStage && outputSteps}
           </div>
-          <div className="deployment-step">
+          {secondStage && <div className="deployment-step">
             <h3>3. Update and apply phase 2</h3>
             {model.network.hubKind === 'hub_c' && <ul className="deployment-list">
               {HUB_C_BACKEND_STEPS.map((step) => <li key={step}><DeploymentText text={step} /></li>)}
             </ul>}
-            <p>In the same stack, edit the variables. Replace <Setting name="oci_configuration_objects" /> with exactly these phase 2 files, keeping the same security and observability files.</p>
+            <p>In the same stack, edit the variables. Replace <Setting name="oci_configuration_objects" /> with exactly these phase 2 files. Keep the files listed again and include the remaining controls and workloads:</p>
             <ul className="deployment-files" aria-label="Phase 2 files">{secondStage.files.map((file) => <li key={file}><code className="deployment-file">{file}</code></li>)}</ul>
             <p>{UPDATE_STEP}</p>
-            {deploymentOutputs(deploymentConfig).map((step) => <p key={step}><DeploymentText text={step} /></p>)}
-          </div>
+            {outputSteps}
+          </div>}
+          {zoneSteps.length > 0 && <div className="deployment-step">
+            <h3>{followUpHeadings.securityZones}</h3>
+            <ol className="deployment-list">{zoneSteps.map((step) => <li key={step}><DeploymentText text={step} /></li>)}</ol>
+            <a className="guide-link" href={ENVIRONMENT_SECURITY_ZONES_GUIDE} target="_blank" rel="noreferrer">Security Zones add-on deployment guide ↗</a>
+          </div>}
           {handover.length > 0 && <div className="deployment-step">
-            <h3>4. Complete external setup</h3>
+            <h3>{followUpHeadings.externalSetup}</h3>
             <ul className="deployment-list">{handover.map((step) => <li key={step}>{step}</li>)}</ul>
             {Object.keys(model.hybridConnectivity?.ipsecs ?? {}).length > 0 && <p><a className="guide-link" href="https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/settingupIPsec.htm" target="_blank" rel="noreferrer">Oracle VPN setup</a></p>}
             {(Object.values(model.hybridConnectivity?.fast_connect_virtual_circuits ?? {}).some((circuit) => circuit.provision_fc_virtual_circuit !== false) || Object.keys(model.hybridConnectivity?.cross_connect_groups ?? {}).length > 0) && <p><a className="guide-link" href="https://docs.oracle.com/en-us/iaas/Content/Network/Concepts/fastconnectoverview.htm" target="_blank" rel="noreferrer">Oracle FastConnect setup</a></p>}
-          </div>}
-          {securityZones.length > 0 && <div className="deployment-step">
-            <h3>Deploy optional environment Security Zones</h3>
-            <ol className="deployment-list">{securityZones.map((step) => <li key={step}><DeploymentText text={step} /></li>)}</ol>
-            <p><a className="guide-link" href={ENVIRONMENT_SECURITY_ZONES_GUIDE} target="_blank" rel="noreferrer">OCI Security Zones add-on guide ↗</a></p>
           </div>}
           {model.bastion?.enabled && <div style={local.guide}>
             <h3 style={local.guideTitle}>After deployment</h3>
@@ -352,8 +401,8 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
           </details>
           <details className="deployment-step deployment-alternative">
             <summary>Terraform CLI or CI/CD alternative</summary>
-            <p>Use the same phase file lists and applicable prerequisites above. Replace the Resource Manager actions with this sequence:</p>
-            <ol className="deployment-list">{deploymentCliSteps(deploymentConfig).map((step) => <li key={step}><DeploymentText text={step} /></li>)}</ol>
+            <p>Use the files and prerequisites listed above. Replace the Resource Manager actions with this sequence:</p>
+            <ol className="deployment-list">{deploymentCliSteps(deploymentConfig, !!secondStage, deployFiles).map((step) => <li key={step}><DeploymentText text={step} /></li>)}</ol>
           </details>
           <div className="deployment-links-heading">OCI Resource Manager resources</div>
           <div className="deployment-links" style={local.links} aria-label="OCI Resource Manager resources">

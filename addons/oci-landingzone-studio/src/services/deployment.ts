@@ -12,12 +12,16 @@ export const DEPLOY_TO_OCI_URL = `${RESOURCE_MANAGER_STACKS_URL}/create?${new UR
 })}`;
 
 export const PRIVATE_SOURCE_STEP = 'Unzip the download and review the generated JSON files. Replace required placeholders, then upload the files listed for the base deployment to your private Object Storage bucket.';
-export const APPLY_STEP = 'Select Create without running an apply. From the stack details page, select Plan, review the changes and policy impact, then select Apply. Wait for a successful apply before starting phase 2.';
+export const APPLY_STEP = 'Select Create without running an apply. From the stack details page, select Plan, review the changes and policy impact, then select Apply.';
 export const UPDATE_STEP = 'Save the updated variables. Run Plan, review the changes, then Apply in the same stack. Wait for a successful apply.';
 export const EXISTING_DEPLOYMENT_STEP = 'Use the existing stack and Terraform state. Retain the complete desired configuration, including resources already managed by that stack.';
 
 export function completionNetwork(config: LzConfig): 'network.json' | 'network_backends.json' {
   return config.hub.kind === 'hub_c' ? 'network_backends.json' : 'network.json';
+}
+
+export function plannedDeploymentStages(config: LzConfig, files: string[]) {
+  return deploymentStages(files, completionNetwork(config));
 }
 
 function selectedSecurityZonesFile(config: LzConfig): string | undefined {
@@ -39,11 +43,11 @@ export function expectedDeploymentFiles(config: LzConfig): string[] {
 }
 
 export function environmentSecurityZonesSteps(config: LzConfig, files: readonly string[]): string[] {
-  const file = selectedSecurityZonesFile(config);
-  if (!file || !files.includes(file)) return [];
+  const file = environmentSecurityZonesFile(config.cis_level);
+  if (config.stack_scope === 'regional' || !files.includes(file)) return [];
   return [
-    `After the Home deployment succeeds, use \`${file}\` from the ZIP as the only configuration input for a separate Security Zones stack and state.`,
-    'Supply Home’s `compartments_output.json` as the dependency file. Verify that each recipe and zone `compartment_id` resolves to the intended compartment OCID. If using literal OCIDs, substitute the verified security and environment compartment OCIDs in the file.',
+    `After the Primary deployment succeeds, use \`${file}\` from the ZIP as the only configuration input for a separate Security Zones stack and state.`,
+    'Supply the Primary stack’s `compartments_output.json` as the dependency file. Verify that each recipe and zone `compartment_id` resolves to the intended compartment OCID. If using literal OCIDs, substitute the verified security and environment compartment OCIDs in the file.',
     'Verify the Cloud Guard reporting region and review the plan for the selected environments before applying. For an existing zone, verify which stack owns it.',
   ];
 }
@@ -53,10 +57,14 @@ export function deploymentPrerequisites(config: LzConfig): string[] {
   const peers = Object.values(config.remote_peering_connections ?? {});
   const tunnels = Object.values(config.hybrid_connectivity?.ipsecs ?? {}).flatMap((vpn) => Object.values(vpn.tunnels_management));
   return [
+    `Create the ${regional ? 'Secondary (DR)' : 'Primary'} deployment stack in ${config.region}.`,
+    ...(!regional && config.tenancy_home_region && config.tenancy_home_region !== config.region
+      ? [`The tenancy Home region is ${config.tenancy_home_region}. Use the Primary configuration for both global and Primary regional resources.`] : []),
+    ...(!regional && config.enable_cloud_guard === false ? ['Cloud Guard must already be enabled and managed externally before deploying Security Zones. This package excludes the Cloud Guard configuration and its dedicated event rule and notification topic.'] : []),
     ...(regional ? [
-      'Deploy the Home Region stack first with matching compartments, project and platform IAM, and governance.'
-        + (config.cis_level === 2 ? ' Select this DR region in Home to grant Object Storage access to its encryption keys.' : ''),
-      'On Home, set `save_output = true` and complete its deployment to obtain `compartments_output.json` and `network_output.json`. These runtime outputs are not included in the Studio download.',
+      'Deploy the Primary stack first with matching compartments, project and platform IAM, and governance.'
+        + (config.cis_level === 2 ? ' Select this Secondary region in the Primary configuration to grant Object Storage access to its encryption keys.' : ''),
+      'On Primary, set `save_output = true` and complete its deployment to obtain `compartments_output.json` and `network_output.json`. These runtime outputs are not included in the Studio download.',
     ] : []),
     ...(peers.length ? [
       ...(peers.some((peer) => peer.peer_id) ? ['RPC requester: deploy the acceptor first. Use its RPC OCID or the RPC resource key from its `network_output.json` as the peer ID.'] : []),
@@ -72,26 +80,26 @@ function dependencyFiles(config: LzConfig): string[] {
     ? ['network_output.json'] : [];
 }
 
-function outputFiles(config: LzConfig): string[] {
+function outputFiles(config: LzConfig, files: readonly string[]): string[] {
   if (config.stack_scope === 'regional') return [];
   const hasAcceptor = Object.values(config.remote_peering_connections ?? {}).some((peer) => !peer.peer_id);
   return [
-    ...(config.dr_region || selectedSecurityZonesFile(config) ? ['compartments_output.json'] : []),
+    ...(config.dr_region || files.includes(environmentSecurityZonesFile(config.cis_level)) ? ['compartments_output.json'] : []),
     ...(config.dr_region || hasAcceptor ? ['network_output.json'] : []),
   ];
 }
 
-export function deploymentSettings(config: LzConfig): string[] {
+export function deploymentSettings(config: LzConfig, files: readonly string[] = expectedDeploymentFiles(config)): string[] {
   const dependencies = dependencyFiles(config);
   const names = dependencies.map((file) => '`' + file + '`').join(' and ');
   return [
-    ...(dependencies.length ? [`Copy ${names} from the completed ${config.stack_scope === 'regional' ? 'Home' : 'RPC acceptor'} deployment to this stack's private configuration bucket. Set \`oci_dependency_objects\` to ${names}. Keep these files out of \`oci_configuration_objects\`.`] : []),
-    ...(outputFiles(config).length ? ['Set `save_output = true` to write runtime outputs for the dependent deployment.'] : []),
+    ...(dependencies.length ? [`Copy ${names} from the completed ${config.stack_scope === 'regional' ? 'Primary' : 'RPC acceptor'} deployment to this stack's private configuration bucket. Set \`oci_dependency_objects\` to ${names}. Keep these files out of \`oci_configuration_objects\`.`] : []),
+    ...(outputFiles(config, files).length ? ['Set `save_output = true` to write runtime outputs for the dependent deployment.'] : []),
   ];
 }
 
-export function deploymentOutputs(config: LzConfig): string[] {
-  const outputs = outputFiles(config);
+export function deploymentOutputs(config: LzConfig, files: readonly string[] = expectedDeploymentFiles(config)): string[] {
+  const outputs = outputFiles(config, files);
   const names = outputs.map((file) => '`' + file + '`').join(' and ');
   return outputs.length ? [`Retain ${names} from this stack's configuration bucket for the dependent deployment.`] : [];
 }
@@ -117,55 +125,65 @@ export function deploymentHandover(config: LzConfig): string[] {
   ];
 }
 
-export function deploymentCliSteps(config: LzConfig): string[] {
+export function deploymentCliSteps(config: LzConfig, hasSecondPhase = plannedDeploymentStages(config, expectedDeploymentFiles(config)).length > 1, files: readonly string[] = expectedDeploymentFiles(config)): string[] {
   const dependencies = dependencyFiles(config);
-  const outputs = outputFiles(config);
+  const outputs = outputFiles(config, files);
   const dependencyNames = dependencies.map((file) => '`' + file + '`').join(' and ');
   const outputNames = outputs.map((file) => '`' + file + '`').join(' and ');
   return [
     `Download and extract Orchestrator ${ORCHESTRATOR_VERSION}. Use \`rms-facade\` as the working directory, with your approved OCI authentication and Terraform state. Keep the generated JSON files locally instead of uploading them to a bucket.`,
-    'In a private `deployment.tfvars` file, set `configuration_source = "file"`, `tenancy_ocid` and `region`. Set `local_config_file_paths` to absolute paths for the phase 1 files listed above.',
-    ...(dependencies.length ? [`Set \`local_dependency_file_paths\` to the absolute paths of ${dependencyNames} from the completed ${config.stack_scope === 'regional' ? 'Home' : 'RPC acceptor'} deployment.`] : []),
+    'In a private `deployment.tfvars` file, set `configuration_source = "file"`, `tenancy_ocid` and `region`. Set `local_config_file_paths` to absolute paths for the initial stack files listed above.',
+    ...(dependencies.length ? [`Set \`local_dependency_file_paths\` to the absolute paths of ${dependencyNames} from the completed ${config.stack_scope === 'regional' ? 'Primary' : 'RPC acceptor'} deployment.`] : []),
     ...(outputs.length ? [`Set \`save_output = true\`. Retain ${outputNames} written locally for the dependent deployment.`] : []),
     'Run `terraform init`, then `terraform plan -var-file=deployment.tfvars -out=deployment.tfplan`. Review the plan, then run `terraform apply deployment.tfplan`.',
-    `After phase 1 succeeds, ${config.hub.kind === 'hub_c' ? 'prepare the firewall backends and edit `network_backends.json` as described above. Then ' : ''}replace \`local_config_file_paths\` with the phase 2 list. Save \`deployment.tfvars\`, then plan, review and apply again using the same commands and state.`,
+    ...(hasSecondPhase ? [`After phase 1 succeeds, ${config.hub.kind === 'hub_c' ? 'prepare the firewall backends and edit `network_backends.json` as described above. Then ' : ''}replace \`local_config_file_paths\` with the phase 2 list. Save \`deployment.tfvars\`, then plan, review and apply again using the same commands and state.`] : []),
   ];
 }
 
+export function deploymentFollowUpHeadings(hasSecondPhase: boolean, hasEnvironmentZones: boolean) {
+  const nextStep = hasSecondPhase ? 4 : 3;
+  return {
+    securityZones: `${nextStep}. Deploy optional environment Security Zones`,
+    externalSetup: `${hasEnvironmentZones ? nextStep + 1 : nextStep}. Complete external setup`,
+  };
+}
+
 export function deploymentReadme(config: LzConfig, files: string[]): string {
-  const scope = config.stack_scope === 'regional' ? 'DR' : 'Home Region';
-  const [first, second] = deploymentStages(files, completionNetwork(config));
+  const scope = config.stack_scope === 'regional' ? 'Secondary (DR)' : 'Primary';
+  const [first, second] = plannedDeploymentStages(config, files);
   const handover = deploymentHandover(config);
   const securityZones = environmentSecurityZonesSteps(config, files);
+  const headings = deploymentFollowUpHeadings(Boolean(second), securityZones.length > 0);
   return [
     `${scope} deployment (${config.region})`,
     `Landing Zone Orchestrator ${ORCHESTRATOR_VERSION}: ${ORCHESTRATOR_RELEASE_URL}`,
     '',
     'Deploy with OCI Resource Manager',
-    'Use one stack for both phases.',
+    second ? 'Use one stack for both phases.' : 'Deploy the base stack in one plan and apply.',
     '',
     '1. Prepare the files',
     ...deploymentPrerequisites(config),
     PRIVATE_SOURCE_STEP,
     'Upload only the generated deployment JSON files; do not mix them with published blueprint files.',
     '',
-    '2. Create and apply phase 1',
+    second ? '2. Create and apply phase 1' : '2. Create and apply the stack',
     `Open ${DEPLOY_TO_OCI_URL} and select rms-facade as the working directory.`,
-    'Confirm configuration_source = "ocibucket". Enter your bucket in oci_configuration_bucket and set oci_configuration_objects to exactly these phase 1 files:',
+    `Confirm configuration_source = "ocibucket". Enter your bucket in oci_configuration_bucket and set oci_configuration_objects to exactly these ${second ? 'phase 1' : 'base stack'} files:`,
     ...first.files.map((file) => `  ${file}`),
-    ...deploymentSettings(config),
+    ...deploymentSettings(config, files),
     APPLY_STEP,
-    '',
-    '3. Update and apply phase 2',
-    ...(config.hub.kind === 'hub_c' ? HUB_C_BACKEND_STEPS : []),
-    'In the same stack, edit the variables. Replace oci_configuration_objects with exactly these phase 2 files, keeping the same security and observability files.',
-    ...second.files.map((file) => `  ${file}`),
-    UPDATE_STEP,
-    ...deploymentOutputs(config),
-    ...(handover.length ? ['', '4. Complete external setup', ...handover] : []),
-    ...(securityZones.length ? ['', 'Deploy optional environment Security Zones', ...securityZones, ENVIRONMENT_SECURITY_ZONES_GUIDE] : []),
+    ...(second ? [
+      '', '3. Update and apply phase 2',
+      ...(config.hub.kind === 'hub_c' ? HUB_C_BACKEND_STEPS : []),
+      'In the same stack, edit the variables. Replace oci_configuration_objects with exactly these phase 2 files:',
+      ...second.files.map((file) => `  ${file}`),
+      UPDATE_STEP,
+    ] : []),
+    ...deploymentOutputs(config, files),
+    ...(securityZones.length ? ['', headings.securityZones, ...securityZones, ENVIRONMENT_SECURITY_ZONES_GUIDE] : []),
+    ...(handover.length ? ['', headings.externalSetup, ...handover] : []),
     '', 'Updating an existing landing zone', EXISTING_DEPLOYMENT_STEP,
-    '', 'Alternative: Terraform CLI or CI/CD', ...deploymentCliSteps(config).map((step, i) => `${i + 1}. ${step}`),
+    '', 'Alternative: Terraform CLI or CI/CD', ...deploymentCliSteps(config, Boolean(second), files).map((step, i) => `${i + 1}. ${step}`),
     '',
   ].join('\n').replaceAll('`', '');
 }

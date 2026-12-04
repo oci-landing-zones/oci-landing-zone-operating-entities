@@ -26,7 +26,9 @@ def jsonnet_command() -> str:
         return configured
     if configured:
         return configured
-    if shutil.which("jrsonnet"):
+    if shutil.which("jrsonnet") and subprocess.run(
+        ["jrsonnet", "-e", 'std.get({}, "probe", true)'], capture_output=True
+    ).returncode == 0:
         return "jrsonnet"
     return "jsonnet"
 

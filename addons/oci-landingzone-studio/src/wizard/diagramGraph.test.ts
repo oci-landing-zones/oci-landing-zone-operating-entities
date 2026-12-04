@@ -7,6 +7,7 @@ import { buildRouteTables } from '../services/routeTables';
 import { toDrawioXml } from '../export/toDrawio';
 import * as graphBuilder from '../diagram/buildGraph';
 import { createDiagramGraph, REVIEW_DIAGRAM_OPTIONS } from './diagramGraph';
+import { managementGroupLayout } from '../diagram/resourceGroups';
 import { absoluteNodeRects } from '../diagram/flowGeometry';
 import { complexHybridModel } from '../diagram/complexHybrid.testSupport';
 import type { DiagramModel } from '../model/types';
@@ -62,9 +63,75 @@ describe('generated diagram geometry and export layers', () => {
     initialSnapshot = await generated();
     editedSnapshot = await generated({
       ...initialSnapshot.model,
-      foundation: { ...initialSnapshot.model.foundation, regionShortName: 'ams' },
+      foundation: { ...initialSnapshot.model.foundation, regionShortName: 'ams', identityDomainName: 'customer.domain_01-Prod' },
     });
   }, 30_000);
+
+  it('shows the tenancy Default domain in Foundation and keeps each domain with its own groups from Security onward', () => {
+    const { model, preview } = editedSnapshot;
+    const generatedDomains = preview.inventory.groups.filter((group) => group.kind === 'identitydomain');
+    expect(generatedDomains).toHaveLength(1);
+    const [common] = generatedDomains;
+    expect(common.items[0].name).toBe('customer.domain_01-Prod');
+    expect(common.items.length).toBeGreaterThan(1);
+
+    const diagram = createDiagramGraph(model, preview);
+    const defaultNames = ['Default', 'Administrators'];
+    const commonNames = common.items.map((item) => item.name);
+    const domainCards = (graph: DiagramModel) => graph.nodes.filter((node) => node.resourceKind === 'identitydomain');
+    const names = (card: DiagramModel['nodes'][number]) => card.resourceItems!.map((item) => item.name);
+
+    const foundation = diagram(1, { showIdentityDomains: false });
+    const [defaultCard] = domainCards(foundation);
+    expect(domainCards(foundation)).toHaveLength(1);
+    expect(names(defaultCard)).toEqual(defaultNames);
+    expect(defaultCard.parentId).toBe('tenancy');
+
+    for (const graph of [diagram(1, { showIdentityDomains: true }), diagram(6, REVIEW_DIAGRAM_OPTIONS)]) {
+      const cards = domainCards(graph);
+      expect(cards.map(names)).toEqual(expect.arrayContaining([defaultNames, commonNames]));
+      expect(cards).toHaveLength(2);
+      const xml = toDrawioXml(graph);
+      for (const card of cards) {
+        expect(card.parentId).toBe('tenancy');
+        const cell = xml.split('\n').find((line) => line.includes(`<mxCell id="${card.id}"`));
+        expect(cell).toContain('parent="tenancy"');
+        const svg = decodeURIComponent(cell!.match(/image=data:image\/svg\+xml,([^;]+);/)![1]);
+        for (const name of names(card)) expect(svg).toContain(`<title>${name}</title>`);
+      }
+    }
+    expect(preview.inventory.groups.filter((group) => group.kind === 'identitydomain')).toEqual(generatedDomains);
+  });
+
+  it('uses the same Administrators card size in Foundation and Security', () => {
+    const { model, preview } = initialSnapshot;
+    const diagram = createDiagramGraph(model, preview);
+    const card = (wizardStep: number) => {
+      const domain = diagram(1, { wizardStep }).nodes.find((node) => node.id === 'resource-tenancy-default-domain')!;
+      return managementGroupLayout('identitydomain', domain.resourceItems!, domain.width).rows[0];
+    };
+    expect(card(1)).toMatchObject({ name: 'Administrators', width: card(2).width, height: card(2).height });
+  });
+
+  it('shows separate event and alarm cards in Governance and the complete Review export', () => {
+    const { model, preview } = initialSnapshot;
+    const diagram = createDiagramGraph(model, preview);
+    const groups = (graph: DiagramModel) => graph.nodes.filter((node) => node.resourceKind === 'events' || node.resourceKind === 'alarms');
+    expect(groups(diagram(1, { showEventsAndAlarms: false }))).toHaveLength(0);
+
+    const cards = groups(diagram(1, { showEventsAndAlarms: true }));
+    const security = cards.filter((card) => card.parentId === 'cmp-security');
+    expect(security.map((card) => card.label).sort()).toEqual(['Alarms', 'Events']);
+    const exported = groups(diagram(6, REVIEW_DIAGRAM_OPTIONS));
+    const xml = toDrawioXml(diagram(6, REVIEW_DIAGRAM_OPTIONS));
+    for (const card of cards) {
+      expect(card.resourceItems?.length).toBeGreaterThan(0);
+      const prefix = card.resourceKind === 'events' ? 'rul-' : 'al-';
+      expect(card.resourceItems!.every((item) => item.name.startsWith(prefix))).toBe(true);
+      expect(exported.find((node) => node.id === card.id)?.resourceItems).toEqual(card.resourceItems);
+      expect(xml).toContain(`id="${card.id}"`);
+    }
+  });
 
   it('exports the chosen endpoints, table and flows after rendering a clean overview', () => {
     const { model, preview } = structuredClone(initialSnapshot);
@@ -155,6 +222,28 @@ describe('generated diagram geometry and export layers', () => {
     expect(xml).not.toContain('id="flow-');
     expect(xml).not.toContain('-ep-icon');
   }, 30_000);
+
+  it('shows only inherited Home identity groups in the regional Security diagram', async () => {
+    const home = editedSnapshot;
+    const regionalModel = emptyLzModel();
+    Object.assign(regionalModel.foundation, {
+      stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1',
+    });
+    const regional = await generated(regionalModel);
+    expect(regional.preview.inventory.groups.some((group) => group.kind === 'identitydomain')).toBe(false);
+    const domains = (graph: DiagramModel) => graph.nodes
+      .filter((node) => node.resourceKind === 'identitydomain')
+      .map((node) => node.resourceItems!.map((item) => item.name));
+    const standalone = createDiagramGraph(regional.model, regional.preview);
+    const linked = createDiagramGraph(regional.model, regional.preview, home.preview.inventory);
+    const defaultDomain = ['Default', 'Administrators'];
+    const homeDomain = home.preview.inventory.groups.find((group) => group.kind === 'identitydomain')!;
+    expect(domains(standalone(1, { showIdentityDomains: true }))).toEqual([defaultDomain]);
+    expect(domains(linked(1, { showIdentityDomains: false }))).toEqual([defaultDomain]);
+    const iamDomains = domains(linked(1, { showIdentityDomains: true }));
+    expect(iamDomains).toHaveLength(2);
+    expect(iamDomains).toEqual(expect.arrayContaining([defaultDomain, homeDomain.items.map((item) => item.name)]));
+  });
 
   it('builds edited export layers only when requested and uses their current generated snapshot', () => {
     const initial = structuredClone(initialSnapshot);

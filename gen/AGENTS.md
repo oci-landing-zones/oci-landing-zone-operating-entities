@@ -243,7 +243,7 @@ A landing zone config is a Jsonnet object passed to `landing_zone.libsonnet`:
 }
 ```
 
-Config normalization (`config.libsonnet`) treats `region` and `region_short_name` as a pair: either provide both or omit both. When both are omitted (or both are explicitly `null`), they default to `eu-frankfurt-1` and `fra`. `realm` defaults to `oc1` (including when explicitly set to `null`) and must be one of the realms in `constants.libsonnet`. `cis_level` defaults to `2` and must be `1` or `2`; config mode emits only the selected CIS security and observability files file. `stack_scope` defaults to `complete` and accepts `complete` or `regional`; it declares resource ownership in the source config. `security_targets` is optional and accepts environment names defined in the config. Omitted, null, and empty values select no environments. Hub and extension subnet defaults use `auto_subnets()`. For project-network shared subnets, omission auto-generates `web`, `app`, `db`, and `infra`; an explicit empty map emits none; a non-empty map is authoritative.
+Config normalization (`config.libsonnet`) treats `region` and `region_short_name` as a pair: either provide both or omit both. When both are omitted (or both are explicitly `null`), they default to `eu-frankfurt-1` and `fra`. `realm` defaults to `oc1` (including when explicitly set to `null`) and must be one of the realms in `constants.libsonnet`. `cis_level` defaults to `2` and must be `1` or `2`; config mode emits only the selected CIS security and observability files. `stack_scope` defaults to `complete` and accepts `complete` or `regional`; it declares resource ownership in the source config. `security_targets` is optional and accepts environment names defined in the config. Omitted, null, and empty values select no environments. Hub and extension subnet defaults use `auto_subnets()`. For project-network shared subnets, omission auto-generates `web`, `app`, `db`, and `infra`; an explicit empty map emits none; a non-empty map is authoritative.
 
 Plain platforms still require `platform.network`. Extension-backed platforms follow the registered extension's `metadata.network_mode`: `required` means `platform.network` must exist, `forbidden` means it must be omitted, and `optional` means the same extension can emit network when `platform.network` exists or non-network domains when it is absent.
 
@@ -373,6 +373,8 @@ Current extension ownership:
 - The local ExaDB-C@C guide owns extension-specific contracts, notification email semantics, publication layout, and tests.
 - `gen/workload-extensions/exacs/AGENTS.md` owns ExaDB-D / ExaCS placement mapping, component inference, network rules, and discovery addenda.
 
+An explicit `hub.network.subnets` map may omit `mgmt`, `mon` and `dns` independently in all four hubs. Omit the entire map to retain the canonical subnet allocation. Enabled OCI Bastion requires `mgmt`. Render NAT return routes for the configured subnets and management-sourced SSH only when `mgmt` exists.
+
 ## 7. How to Add a New Hub Type
 
 1. Create `hub/hub_x.libsonnet` following the builder signature above.
@@ -398,13 +400,13 @@ Keep extension-specific placement and parameter semantics in the extension's own
 
 ## 9. Generation Modes
 
-The core security outputs apply Recipe 01 to the landing-zone compartment and include Cloud Guard, scanning and CIS2 Vault resources. The Factory composes selected Recipe 02 environments through `gen/addons/oci-security-zones/combined.libsonnet` in a separate file.
+The core security outputs apply Recipe 01 by default to the landing-zone compartment and include the enabled Cloud Guard and scanning controls and CIS2 Vault resources. The Factory composes selected Recipe 02 environments through `gen/addons/oci-security-zones/combined.libsonnet` in a separate file.
 
 **Default mode** (`bash gen/generate.sh`):
 Walks all `.jsonnet` entry points under `gen/`, evaluates each one, and writes formatted JSON output to the repo root (mirroring the directory structure). Generic entry points may import `defaults.libsonnet` for reusable baselines, while published entry points import their local `profiles.libsonnet`. Published entry points either call `landing_zone.libsonnet` directly or select a single result field from a local profile output builder.
 
 **Config mode** (`bash gen/generate.sh --config my_config.libsonnet [output_dir]`):
-Evaluates `landing_zone_multi.jsonnet` with a user-supplied config file. Produces `network.json` and the selected CIS security and observability files file. Complete scope also emits `iam.json` and `governance.json`. `cis_level` defaults to `2`, so omitted `cis_level` emits `security_cis2.json` and `observability_cis2.json`; `cis_level: 1` emits the corresponding CIS1 files instead. A complete config with selected environment zones also emits one `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` for the add-on stack. Regional outputs omit the add-on. Hub C may also emit `network_backends.json`, and extensions may emit additional extra-derived outputs in either scope.
+Evaluates `landing_zone_multi.jsonnet` with a user-supplied config file. Produces `network.json` and the selected CIS security and observability files. Complete scope also emits `iam.json` and `governance.json`. `cis_level` defaults to `2`, so omitted `cis_level` emits `security_cis2.json` and `observability_cis2.json`; `cis_level: 1` emits the corresponding CIS1 files instead. A complete config with selected environment zones also emits one `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` for the add-on stack. Regional outputs omit the add-on. Hub C may also emit `network_backends.json`, and extensions may emit additional extra-derived outputs in either scope.
 
 Regional DR uses ordinary config mode twice. The complete home source defines the X-RPC acceptor and `dr_region` for the DR Object Storage key-use grant. The regional DR source defines the requester and uses `stack_scope: 'regional'`. Generate each source independently into a different output directory and deploy it with a separate stack or state. Regional scope supports platforms and registered extensions and retains their extra outputs and regional security contributions. The CIS2 security file creates DR-local Vaults and keys; Vault grant blocks are removed because their downstream module creates home-region IAM policies. The complete home stack owns all matching compartment, governance, and extension IAM prerequisites. IAM, governance, Cloud Guard, Security Zones, home-region events, and cross-tenancy RPCs remain excluded from regional output.
 

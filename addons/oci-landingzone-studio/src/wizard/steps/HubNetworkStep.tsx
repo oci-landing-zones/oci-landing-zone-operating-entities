@@ -1,7 +1,6 @@
 /**
- * HubNetworkStep — step 2 inputs: hub kind, hub VCN CIDR, and the subnet table
- * (default subnets per hub kind + custom subnets). Writes into the canonical
- * model's `network`. Diagram / JSON wiring comes later.
+ * HubNetworkStep — hub network inputs: hub kind, hub VCN CIDR, and the subnet table
+ * for each hub kind. Edits feed the diagram and generated configuration.
  *
  * Switching hub kind resets the subnets to that kind's canonical defaults.
  */
@@ -11,7 +10,7 @@ import { useWizard } from '../wizardContext';
 import DeleteButton from '../../components/DeleteButton';
 import RemotePeeringEditor from '../../components/RemotePeeringEditor';
 import { oracle } from '../../theme';
-import { HUB_KINDS, getHubKind, hubKindDefaults } from '../../services/hubKinds';
+import { HUB_KINDS, OPTIONAL_HUB_SUBNETS, getHubKind, hubKindDefaults } from '../../services/hubKinds';
 import {
   BASE_RANGES, baseRangeOf, moveToBaseRange, parseCidr, shiftCidr, prefixToMask,
   totalIps, usableIps, freeRanges, suggestSubnetCidrs, validateSubnetCidr, validateVcnCidr,
@@ -156,13 +155,14 @@ export function CidrCalculator({ vcnCidr, subnets }: { vcnCidr: string; subnets:
  * subnet re-basing, the subnet table, the add-subnet suggestions, and the live
  * CIDR calculator. Used by the hub VCN and by every environment VCN.
  */
-export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conflicts = [], readOnlySubnets = false }: {
+export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conflicts = [], readOnlySubnets = false, hub }: {
   idPrefix: string;
   vcnCidr: string;
   subnets: Subnet[];
   emptyNote: string;
   conflicts?: string[];
   readOnlySubnets?: boolean;
+  hub?: { subnetNames: string[]; bastionEnabled: boolean };
   onApply: (patch: { vcnCidr?: string; subnets?: Subnet[] }) => void;
 }) {
   const [newName, setNewName] = useState('');
@@ -214,6 +214,9 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
 
   // Add-subnet CIDR: suggestions continue counting from the allocated space.
   const suggestions = suggestSubnetCidrs(vcnCidr, subnets.map((sn) => sn.cidr));
+  const missingHubSubnets = hub?.subnetNames.filter((name) => !subnets.some((sn) => sn.name === name)) ?? [];
+  const restoreCidr = missingHubSubnets.length > 0 && !vcnError
+    ? suggestions[0] ?? suggestSubnetCidrs(vcnCidr, subnets.map((sn) => sn.cidr), 30)[0] : undefined;
   const newSubnetCidr = cidrChoice === 'custom' ? newCidr.trim() : cidrChoice === 'auto' ? (suggestions[0] ?? '') : cidrChoice;
   const newSubnetError = newSubnetCidr
     ? validateSubnetCidr(newSubnetCidr, vcnCidr, resolvedSubnets)
@@ -279,6 +282,7 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
             ))}</tbody>
           </table>
         ) : <>
+        {hub && <p style={s.help}>Hub subnet names are fixed. You can remove mgmt, mon and dns and add them again later.</p>}
         <div style={s.tableHead} className="network-subnet-grid network-subnet-heading">
           <span>Subnet</span>
           <span>CIDR</span>
@@ -287,6 +291,8 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
         {subnets.length === 0 && <div style={s.empty}>{emptyNote}</div>}
         {subnets.map((sn, i) => {
           const resolved = sn.name;
+          const fixedHubName = hub?.subnetNames.includes(sn.name) && subnets.findIndex((other) => other.name === sn.name) === i;
+          const requiredHubSubnet = fixedHubName && (!OPTIONAL_HUB_SUBNETS.includes(sn.name) || (sn.name === 'mgmt' && hub?.bastionEnabled));
           const err = subnetError(i);
           const errorId = `${idPrefix}-subnet-${i}-error`;
           const nameError = configKeyError(sn.name, subnets.filter((_, index) => index !== i).map((subnet) => subnet.name));
@@ -300,6 +306,7 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
                   {...fieldErrorProps(`${idPrefix}-subnet-${i}-name-error`, nameError)}
                   style={s.rowInput}
                   value={resolved}
+                  readOnly={fixedHubName}
                   onChange={(e) => updateSubnet(i, { name: e.target.value })}
                 />
                 <FieldError id={`${idPrefix}-subnet-${i}-name-error`} error={nameError} />
@@ -319,14 +326,21 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
                   ? <button type="button" style={{ ...s.addBtn, marginTop: 6, padding: '8px 10px', fontSize: 12, minHeight: 44 }} onClick={() => updateSubnet(i, { cidr: suggestion })}>Use {suggestion}</button>
                   : <div className="field-error">No free subnet range remains in this VCN.</div>)}
               </div>
-              {sn.locked
+              {sn.locked || requiredHubSubnet
                 ? <span title="Mandatory subnet — can't be removed" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 34, height: 34, color: oracle.textMuted, fontSize: 15 }} aria-label="Locked subnet">🔒</span>
                 : <DeleteButton label={`Delete subnet ${resolved}`} onClick={() => deleteSubnet(i)} />}
             </div>
           );
         })}
 
-        <div style={s.subCard}>
+        {hub ? <>
+          {hub.bastionEnabled && <p style={s.help}>OCI Bastion requires the mgmt subnet. Disable OCI Bastion in Security before removing it.</p>}
+          {missingHubSubnets.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+            {missingHubSubnets.map((name) => <button key={name} type="button" style={s.addBtn} disabled={!restoreCidr}
+              onClick={() => { if (restoreCidr) setSubnets([...subnets, { name, cidr: restoreCidr }]); }}>Add {name} subnet</button>)}
+            {!restoreCidr && !vcnError && <p style={s.help}>No free subnet range remains. Expand the VCN range to restore a subnet.</p>}
+          </div>}
+        </> : <div style={s.subCard}>
           <div style={s.subHead}>Add custom subnet</div>
           <div style={s.addGrid} className="network-add-subnet-grid">
             <div>
@@ -383,7 +397,7 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
               Add subnet
             </button>
           </div>
-        </div>
+        </div>}
         </>}
 
         <CidrCalculator vcnCidr={vcnCidr} subnets={resolvedSubnets} />
@@ -406,6 +420,7 @@ export default function HubNetworkStep() {
     setField('network', { ...n, ...patch });
   }
   function onHubKind(id: HubKind) {
+    if (id === n.hubKind) return;
     // Switching hub kind resets the VCN CIDR + subnet keys to that generator contract.
     setField('network', { ...n, hubKind: id, ...hubKindDefaults(id) });
   }
@@ -453,10 +468,11 @@ export default function HubNetworkStep() {
             <>
               <VcnEditor
                 idPrefix="hub"
+                hub={{ subnetNames: kind.defaultSubnets.map((subnet) => subnet.name), bastionEnabled: !!model.bastion?.enabled }}
                 conflicts={vcnErrors.hub}
                 vcnCidr={n.hubVcnCidr}
                 subnets={n.subnets}
-                emptyNote="No default subnets for this hub kind — add custom subnets below."
+                emptyNote="Add the subnets required for this hub model."
                 onApply={(patch) => setNetwork({
                   ...(patch.vcnCidr !== undefined ? { hubVcnCidr: patch.vcnCidr } : {}),
                   ...(patch.subnets ? { subnets: patch.subnets } : {}),

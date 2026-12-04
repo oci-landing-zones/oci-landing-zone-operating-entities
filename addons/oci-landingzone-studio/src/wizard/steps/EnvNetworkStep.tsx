@@ -1,5 +1,5 @@
 /**
- * EnvNetworkStep — step 3 ("Projects"). Two parts:
+ * EnvNetworkStep — Projects. Two parts:
  *   1. Projects — named compartments dropped into one/all/a subset of the
  *      environments. Add via a name + "Apply to" dropdown; Edit opens inline
  *      environment checkboxes so a project can target any subset.
@@ -222,7 +222,7 @@ export default function EnvNetworkStep() {
       ? { ...env, network: { ...current, ...patch } }
       : env));
   }
-  // Spoke networks only make sense once an implemented hub kind is chosen in step 2.
+  // Spoke networks only make sense once an implemented hub kind is chosen in Hub Network.
   if (!kind?.implemented) {
     return (
       <section style={s.panel}>
@@ -230,7 +230,7 @@ export default function EnvNetworkStep() {
         <div style={s.body}>
           <h2 style={s.title}>Projects</h2>
           <div style={{ ...s.empty, borderTop: `1px dashed ${oracle.border}`, borderRadius: 6 }}>
-            Choose an implemented hub model in step 2 first — the environment (spoke) networks and projects build on it.
+            Choose an implemented hub model in Hub Network first — the environment (spoke) networks and projects build on it.
           </div>
         </div>
       </section>

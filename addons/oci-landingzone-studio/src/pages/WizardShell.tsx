@@ -6,20 +6,25 @@
  */
 
 import React, { useMemo } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ReactFlowProvider } from '@xyflow/react';
 import { WizardProvider, useWizard, type HomeRegionSource } from '../wizard/wizardContext';
-import { getLZ, linkedHomeRecord, renameLZ, saveLZ } from '../services/lzStore';
+import { configureSecondaryLZ, getLZ, listLZs, linkedHomeRecord, renameLZ, saveLZ } from '../services/lzStore';
 import { normalizeModel } from '../model/defaults';
 import { legacyRegionalModel } from '../services/regionalDeployment';
 import type { DiagramOptions, LzModel } from '../model/types';
 import WizardStepper, { WIZARD_STEPS } from '../wizard/WizardStepper';
+import { WIZARD_STEP } from '../wizard/wizardSteps';
+import SecurityStep from '../wizard/steps/SecurityStep';
+import IamStep from '../wizard/steps/IamStep';
+import NotificationsSection from '../wizard/steps/NotificationsSection';
 import FoundationStep from '../wizard/steps/FoundationStep';
+import ObservabilityCostStep from '../wizard/steps/ObservabilityCostStep';
 import HubNetworkStep from '../wizard/steps/HubNetworkStep';
 import EnvNetworkStep from '../wizard/steps/EnvNetworkStep';
 import PlatformsStep from '../wizard/steps/PlatformsStep';
 import ReviewStep from '../wizard/steps/ReviewStep';
-import { createDiagramGraph, REVIEW_DIAGRAM_OPTIONS } from '../wizard/diagramGraph';
+import { createDiagramGraph, diagramPhase, REVIEW_DIAGRAM_OPTIONS } from '../wizard/diagramGraph';
 import { allFlowIds, buildFlowTraces, specFromId } from '../services/flowTrace';
 import { flowGroup } from '../diagram/flowOverlayGeometry';
 import LzDiagram, { DiagramZoomControls } from '../diagram/LzDiagram';
@@ -30,6 +35,7 @@ import JsonViewer from '../components/JsonViewer';
 import ViewModeToggle, { type ViewMode } from '../components/ViewModeToggle';
 import { flowPickerEnvironments } from '../services/flowNetworks';
 import FlowSidebar from '../components/FlowSidebar';
+import TagConfigurationSidebar from '../components/TagConfigurationSidebar';
 import { hasHubLoadBalancer } from '../services/hubKinds';
 import type { FlowFocus } from '../diagram/FlowOverlay';
 import TopBar from '../components/TopBar';
@@ -39,17 +45,20 @@ import FieldError, { ErrorNotice } from '../components/FieldError';
 import InfoButton from '../components/InfoButton';
 import { isDiagramTextControl } from '../wizard/diagramEditing';
 import { useDiagramPreview } from '../wizard/useDiagramPreview';
+import { costTagScope } from '../diagram/tagScope';
+import finOpsGovernanceImage from '../assets/finops-governance.png';
+import { governanceTheme } from '../wizard/steps/costGovernanceStyles';
 
 const FONT = '"Oracle Sans", "Helvetica Neue", system-ui, -apple-system, sans-serif';
-/** First step with spoke subnets — and therefore endpoints and traceable flows. */
-const FLOW_STEP = 3;
 
 const STEP_PROGRESS_LABELS: Record<number, string> = {
-  1: 'Set deployment type, location and environments',
-  2: 'Set up the shared network',
-  3: 'Organize projects and configure environment networks',
-  4: 'Add shared services and workload platforms',
-  5: 'Review and download your files',
+  [WIZARD_STEP.foundation]: 'Set deployment type, location and environments',
+  [WIZARD_STEP.security]: 'Configure identity domains, security services and Security Zones',
+  [WIZARD_STEP.network]: 'Set up the shared network',
+  [WIZARD_STEP.projects]: 'Organize projects and configure environment networks',
+  [WIZARD_STEP.platforms]: 'Add shared services and workload platforms',
+  [WIZARD_STEP.governance]: 'Configure cost tags, budgets and notifications for events and alarms',
+  [WIZARD_STEP.review]: 'Review and download your files',
 };
 
 const layout = {
@@ -91,20 +100,27 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   saveRevision: number;
 }) {
   const { model, reset, homeSource } = useWizard();
+  const { id: designId } = useParams();
+  const navigate = useNavigate();
+  const [deploymentError, setDeploymentError] = React.useState<string | null>(null);
   const [editingDiagramInput, setEditingDiagramInput] = React.useState(false);
   const [searchParams] = useSearchParams();
-  const [activeStep, setActiveStep] = React.useState(() => searchParams.get('step') === 'review' ? WIZARD_STEPS.length : 1);
+  const [activeStep, setActiveStep] = React.useState<number>(() => searchParams.get('step') === 'review' ? WIZARD_STEP.review : WIZARD_STEP.foundation);
   const [flowsCollapsed, setFlowsCollapsed] = React.useState(false);
   const [flowSteps, setFlowSteps] = React.useState<Record<string, number | null>>({});
   const [flowFocus, setFlowFocus] = React.useState<FlowFocus | null>(null);
   const [viewMode, setViewMode] = React.useState<ViewMode>('split');
+  const [selectedTag, setSelectedTag] = React.useState<string | null>(null);
+  const [diagramWorkspace, setDiagramWorkspace] = React.useState<'overview' | 'flows' | 'tags'>('overview');
+  const tagConfigurationButton = React.useRef<HTMLButtonElement>(null);
+  const diagramPanel = React.useRef<HTMLElement>(null);
   const [debugMode, setDebugMode] = React.useState(false);
   const debugClicks = React.useRef(EMPTY_DEBUG_SEQUENCE);
   const [diagramOpts, setDiagramOpts] = React.useState<DiagramOptions>({});
   const formPanel = React.useRef<HTMLDivElement>(null);
-  const activeStepLabel = STEP_PROGRESS_LABELS[activeStep]
-    ?? WIZARD_STEPS.find((s) => s.id === activeStep)?.label
-    ?? '';
+  const sectionName = WIZARD_STEPS.find((step) => step.id === activeStep)!.label;
+  const activeStepLabel = STEP_PROGRESS_LABELS[activeStep] ?? sectionName;
+  const diagramTitle = `${sectionName === 'Hub Network' ? 'Network' : sectionName} diagram`;
 
   // Changing step should start at the top, not wherever the previous step was scrolled.
   React.useEffect(() => {
@@ -112,9 +128,69 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     formPanel.current?.scrollTo({ top: 0 });
   }, [activeStep]);
 
+  const tagsEnabled = (homeSource?.model ?? model).foundation.costGovernance?.tagsEnabled !== false;
+  const tagsOpen = activeStep === WIZARD_STEP.governance && tagsEnabled && viewMode === 'diagram' && diagramWorkspace === 'tags';
   const showForm = viewMode === 'split' || viewMode === 'form';
   const showDiagram = viewMode === 'split' || viewMode === 'diagram';
+  function changeStep(step: number) {
+    setDiagramWorkspace('overview');
+    setActiveStep(step);
+  }
+  function changeView(mode: ViewMode) {
+    setDiagramWorkspace('overview');
+    setViewMode(mode);
+  }
+  function openTagConfiguration() {
+    setDiagramWorkspace('tags');
+    setViewMode('diagram');
+  }
+  function closeTagConfiguration() {
+    setDiagramWorkspace('overview');
+    setViewMode('split');
+    requestAnimationFrame(() => tagConfigurationButton.current?.focus());
+  }
+  const editorInputHandlers: React.HTMLAttributes<HTMLDivElement> = {
+    onChangeCapture: (event) => { if (isDiagramTextControl(event.target)) setEditingDiagramInput(true); },
+    onBlurCapture: (event) => { if (isDiagramTextControl(event.target)) setEditingDiagramInput(false); },
+    onKeyDownCapture: (event) => {
+      if (event.key === 'Enter' && !event.nativeEvent.isComposing && isDiagramTextControl(event.target)
+        && (event.target.tagName === 'INPUT' || event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        event.target.blur();
+      }
+    },
+  };
   const routing = useDiagramPreview(model, editingDiagramInput);
+  const regional = model.foundation.stackScope === 'regional';
+  const needsPrimaryList = activeStep === WIZARD_STEP.foundation && regional && !homeSource;
+  const primaryDesigns = useMemo(() => needsPrimaryList ? listLZs().flatMap(({ id }) => {
+    const record = getLZ(id);
+    if (!record || record.homeLzId || record.disasterRecovery || record.model.foundation.stackScope === 'regional') return [];
+    const { realm, region, drRegion } = record.model.foundation;
+    return [{ id, name: record.name, realm, region, secondaryRegion: drRegion }];
+  }) : [], [needsPrimaryList]);
+
+  function configureSecondary(primaryId: string, secondaryRegion: string) {
+    if (primaryId === designId) {
+      const saved = saveLZ(primaryId, model);
+      if (!saved.ok) {
+        setDeploymentError(saved.message ?? 'Could not save the Primary configuration.');
+        return;
+      }
+    }
+    const result = configureSecondaryLZ(primaryId, secondaryRegion);
+    if (!result.ok || !result.record) {
+      setDeploymentError(result.message ?? 'Could not open the Secondary configuration.');
+      return;
+    }
+    navigate(`/lz/${result.record.id}`);
+  }
+  const secondaryRegion = model.foundation.drRegion;
+  const identityModel = regional ? homeSource?.model : model;
+  const loadHomeInventory = activeStep >= WIZARD_STEP.security && regional && !!identityModel && (showDiagram || activeStep === WIZARD_STEP.security || activeStep === WIZARD_STEP.review);
+  const homePreview = useDiagramPreview(identityModel ?? model, !loadHomeInventory);
+  const homeInventory = loadHomeInventory && homePreview.status === 'ready' && homePreview.snapshot?.model === identityModel ? homePreview.inventory : undefined;
+  const identityPreview = regional ? homePreview : routing;
   const snapshot = routing.snapshot;
   const renderedModel = snapshot?.model ?? model;
   const bastion = useMemo(() => snapshot ? generatedBastionTopology(snapshot.model, snapshot.preview.tables, snapshot.preview.inventory) : undefined, [snapshot]);
@@ -134,25 +210,21 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   const supportsFlowTracing = flowEnvironments.length > 0
     && ['hub_a', 'hub_b', 'hub_c', 'hub_e'].includes(renderedModel.network.hubKind);
 
-  // The endpoints / route-table dots and flows are a diagram-only-mode layer — in
-  // split and form modes the diagram stays a clean overview. Endpoints live in the
-  // spoke subnets, so the layer starts at step 3 (Projects); earlier steps only
-  // point there. Review downloads retain the layers chosen in diagram mode.
-  const diagramOnly = viewMode === 'diagram';
-  const flowStepReached = activeStep >= FLOW_STEP;
-  const flowLayer = diagramOnly && flowStepReached;
+  const flowSection = activeStep === WIZARD_STEP.network || activeStep === WIZARD_STEP.review;
+  const canTraceFlows = flowSection && supportsFlowTracing;
+  const flowLayer = viewMode === 'diagram' && activeStep >= WIZARD_STEP.network && activeStep !== WIZARD_STEP.governance;
   const chosenOpts = useMemo<DiagramOptions>(
     () => {
       // Hidden flows draw nothing, so their traces cannot keep the route tables open;
       // the picks stay in state and return with Show flows.
-      if (routing.pending || !supportsFlowTracing || !diagramOpts.showFlows) return { ...diagramOpts, activeFlows: [], allFlows: false, focusFlow: undefined };
+      if (routing.pending || !canTraceFlows || !diagramOpts.showFlows) return { ...diagramOpts, activeFlows: [], allFlows: false, focusFlow: undefined };
       // A clicked flow only stays selected while it is still being traced.
       const activeFlows = diagramOpts.activeFlows?.filter((id) => specFromId(renderedModel, id, '', bastion) !== null);
       const traced = diagramOpts.allFlows ? allFlowIds(renderedModel, bastion) : activeFlows ?? [];
       const focusFlow = traced.some((id) => flowGroup(id) === diagramOpts.focusFlow) ? diagramOpts.focusFlow : undefined;
       return { ...diagramOpts, activeFlows, focusFlow };
     },
-    [diagramOpts, supportsFlowTracing, renderedModel, routing.pending, bastion],
+    [diagramOpts, canTraceFlows, renderedModel, routing.pending, bastion],
   );
   const effectiveOpts = useMemo<DiagramOptions>(() => flowLayer ? chosenOpts : {
     ...chosenOpts, showDots: false, showEndpoints: false, showFlows: false, activeFlows: [], allFlows: false, focusFlow: undefined,
@@ -167,51 +239,67 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     setDiagramOpts((o) => ({ ...o, focusFlow: group && o.focusFlow !== group ? group : undefined }));
     if (group) setFlowsCollapsed(false);
   }
-  // The docked flow picker rides alongside the diagram in diagram-only mode from
-  // Projects onward (same gate as the Show-flows button). `gridCols` widens the diagram
-  // area into two columns to seat it (a thin rail when collapsed).
-  const flowsOpen = supportsFlowTracing && flowLayer && !!effectiveOpts.showFlows;
-  // Split view has no room for the picker: one click switches to diagram-only
-  // with the picker open. Before step 3 the diagram points at step 3 instead.
+  const flowsOpen = canTraceFlows && flowLayer && !!effectiveOpts.showFlows;
   function openFlows() {
+    setDiagramWorkspace('flows');
     setDiagramOpts((o) => ({ ...o, showFlows: true }));
     setFlowsCollapsed(false);
     setViewMode('diagram');
   }
-  const flowHint = supportsFlowTracing && activeStep === 2
-    ? { label: 'Endpoints and traffic flows appear in step 3', action: 'Go to step 3 →', onClick: () => setActiveStep(FLOW_STEP) }
-    : undefined;
   const gridCols = viewMode === 'split'
     ? '1fr 1fr'
+    : tagsOpen
+      ? 'minmax(0, 1fr) minmax(440px, 560px)'
     : flowsOpen
       ? (flowsCollapsed ? '1fr 52px' : '1fr 320px')
       : '1fr';
-  const getDiagram = useMemo(() => snapshot ? createDiagramGraph(snapshot.model, snapshot.preview) : undefined, [snapshot]);
+  const getDiagram = useMemo(() => snapshot ? createDiagramGraph(snapshot.model, snapshot.preview, homeInventory) : undefined, [snapshot, homeInventory]);
   const diagramResult = useMemo(() => {
-    if (!getDiagram) return {};
+    if (!getDiagram || !showDiagram) return {};
     try {
-      return { diagram: getDiagram(flowLayer ? WIZARD_STEPS.length : activeStep, effectiveOpts) };
+      const layers = {
+        ...effectiveOpts,
+        wizardStep: activeStep,
+        showIdentityDomains: activeStep >= WIZARD_STEP.security,
+        showSecurityZones: activeStep >= WIZARD_STEP.security,
+        showEventsAndAlarms: activeStep >= WIZARD_STEP.governance,
+      };
+      return { diagram: getDiagram(diagramPhase(activeStep, flowsOpen), layers) };
     } catch (error) {
       return { error: error instanceof Error && error.message ? error.message : 'The diagram layout could not be prepared.' };
     }
-  }, [getDiagram, activeStep, flowLayer, effectiveOpts]);
+  }, [getDiagram, activeStep, flowsOpen, effectiveOpts, showDiagram]);
   const diagram = diagramResult.diagram;
-  const diagramError = diagramResult.error ?? routing.error;
-  const diagramStatus = diagramResult.error ? 'error' : routing.status;
+  const tagScope = useMemo(() => diagram && tagsOpen ? costTagScope(diagram, selectedTag, renderedModel) : null, [diagram, tagsOpen, selectedTag, renderedModel]);
+  function selectTag(tagName: string) {
+    setSelectedTag((previous) => previous === tagName ? null : tagName);
+    if (viewMode === 'form') setViewMode('split');
+    // On stacked layouts, bring the diagram into view after it has mounted.
+    if (window.matchMedia('(max-width: 1100px)').matches) requestAnimationFrame(() => {
+      diagramPanel.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    });
+  }
+  const diagramError = diagramResult.error ?? routing.error ?? (loadHomeInventory ? homePreview.error : undefined);
+  const diagramStatus = diagramError ? 'error'
+    : routing.deferred || (loadHomeInventory && homePreview.deferred) ? 'editing'
+    : routing.status === 'ready' && loadHomeInventory ? homePreview.status : routing.status;
+  const previewMessage = diagramError?.split('\n')[0].replace(/^RUNTIME ERROR:\s*/, '');
+  const retryPreview = !diagramResult.error && !routing.error && loadHomeInventory && homePreview.error ? homePreview.retry : routing.retry;
+  const diagramPending = routing.pending || (loadHomeInventory && homePreview.pending);
   function exportDiagram() {
     if (diagramStatus !== 'ready' || !getDiagram || snapshot?.model !== model) throw new Error('Wait for the current diagram preview before exporting.');
-    return getDiagram(WIZARD_STEPS.length, REVIEW_DIAGRAM_OPTIONS);
+    return getDiagram(diagramPhase(WIZARD_STEPS.length), REVIEW_DIAGRAM_OPTIONS);
   }
   // Flow traces drive the step-by-step hop list in the sidebar (the diagram reads
   // the same traces via buildGraph). Only meaningful in diagram-only mode.
   const flowTraces = useMemo(
     () => {
-      if (!diagramOnly || !snapshot) return [];
+      if (!flowLayer || !snapshot) return [];
       return effectiveOpts.allFlows
         ? buildFlowTraces(snapshot.model, allFlowIds(snapshot.model, bastion), 'kind', snapshot.preview.tables, bastion)
         : buildFlowTraces(snapshot.model, effectiveOpts.activeFlows ?? [], 'flow', snapshot.preview.tables, bastion);
     },
-    [diagramOnly, effectiveOpts.activeFlows, effectiveOpts.allFlows, snapshot, bastion],
+    [flowLayer, effectiveOpts.activeFlows, effectiveOpts.allFlows, snapshot, bastion],
   );
   // Manual packet stepping: null = auto-play, a number = that 0-based hop.
   function onFlowStep(id: string, action: 'prev' | 'next' | 'play' | 'goto', hop?: number) {
@@ -226,7 +314,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
       return { ...prev, [id]: next };
     });
   }
-  const configText = useMemo(() => serializeConfig(model, activeStep, true), [model, activeStep]);
+  const configText = useMemo(() => serializeConfig(model, diagramPhase(activeStep), true), [model, activeStep]);
 
   function resetWizard() {
     if (!window.confirm('Clear all inputs for this Landing Zone?')) return;
@@ -240,7 +328,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   }
 
   const previewError = diagramStatus === 'error' && <div style={{ margin: '0 20px 12px' }}>
-    <FieldError id="diagram-preview-error" error={diagramError?.split('\n')[0].replace(/^RUNTIME ERROR:\s*/, '')} />
+    <FieldError id="diagram-preview-error" error={previewMessage} />
   </div>;
 
   // Back / Next live in one full-width footer beneath the workspace so they do
@@ -255,7 +343,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
           style={{ ...layout.secondary, justifySelf: 'start', gridColumn: 1 }}
           className="wizard-prev-button"
           aria-label={`Back to step ${prevStep.id}: ${prevStep.label}`}
-          onClick={() => setActiveStep(prevStep.id)}
+          onClick={() => changeStep(prevStep.id)}
         >
           ← Back: {prevStep.label}
         </button>
@@ -267,7 +355,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
           style={{ ...layout.primary, justifySelf: 'end', gridColumn: 3 }}
           className="wizard-next-button"
           aria-label={`Continue to step ${nextStep.id}: ${nextStep.label}`}
-          onClick={() => setActiveStep(nextStep.id)}
+          onClick={() => changeStep(nextStep.id)}
         >
           Next: {nextStep.label} →
         </button>
@@ -280,7 +368,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     <div style={layout.app}>
       <TopBar
         onEmptySpaceClick={registerTopBarDebugClick}
-        center={<ViewModeToggle mode={viewMode} onChange={setViewMode} />}
+        center={<ViewModeToggle mode={viewMode} onChange={changeView} />}
         right={(
           <>
             <span role="status" className="studio-save-status" style={{ ...layout.saveState, color: saveState === 'error' ? '#ffd1cc' : '#dff4df' }}>
@@ -303,76 +391,120 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
               </div>
             </div>
 
-            <WizardStepper active={activeStep} onSelect={setActiveStep} />
+            <WizardStepper active={activeStep} onSelect={changeStep} />
           </>
         )}
 
         <div
-          style={{ ...layout.grid, gridTemplateColumns: gridCols }}
-          className={`studio-workspace${viewMode === 'split' ? ' studio-workspace--split' : ''}${flowsOpen ? ' studio-workspace--flows' : ''}`}
+          style={{ ...layout.grid, gridTemplateColumns: gridCols, ...(tagsOpen ? governanceTheme : {}) }}
+          className={`studio-workspace${viewMode === 'split' ? ' studio-workspace--split' : ''}${flowsOpen ? ' studio-workspace--flows' : ''}${tagsOpen ? ' studio-workspace--tags' : ''}`}
         >
             {showForm && (
               <div ref={formPanel} className="studio-form-panel" role="region" aria-label="Landing zone configuration" tabIndex={viewMode === 'split' ? 0 : undefined}
-                onChangeCapture={(event) => { if (isDiagramTextControl(event.target)) setEditingDiagramInput(true); }}
-                onBlurCapture={(event) => { if (isDiagramTextControl(event.target)) setEditingDiagramInput(false); }}
-                onKeyDownCapture={(event) => {
-                  if (event.key === 'Enter' && !event.nativeEvent.isComposing && isDiagramTextControl(event.target)
-                    && (event.target.tagName === 'INPUT' || event.ctrlKey || event.metaKey)) {
-                    event.preventDefault();
-                    event.target.blur();
-                  }
-                }}
+                {...editorInputHandlers}
                 style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
-                {activeStep === 1 ? (
-                  <FoundationStep name={name} onNameChange={onNameChange} onNameBlur={onNameBlur} nameError={nameError} />
-                ) : activeStep === 2 ? (
+                {activeStep === WIZARD_STEP.foundation ? (
+                  <FoundationStep name={name} onNameChange={onNameChange} onNameBlur={onNameBlur} nameError={nameError}
+                    primaryDesigns={primaryDesigns} onUsePrimary={configureSecondary} deploymentError={deploymentError}
+                    onConfigureSecondary={designId && secondaryRegion ? () => configureSecondary(designId, secondaryRegion) : undefined} />
+                ) : activeStep === WIZARD_STEP.security ? (
+                  <>
+                    <IamStep
+                      identityInventory={identityModel && identityPreview.status === 'ready' && identityPreview.snapshot?.model === identityModel
+                        ? identityPreview.snapshot.preview.inventory : undefined}
+                      identityDomainsLoading={!!identityModel && identityPreview.status === 'loading'} />
+                    <SecurityStep />
+                  </>
+                ) : activeStep === WIZARD_STEP.network ? (
                   <HubNetworkStep />
-                ) : activeStep === 3 ? (
+                ) : activeStep === WIZARD_STEP.projects ? (
                   <EnvNetworkStep />
-                ) : activeStep === 4 ? (
+                ) : activeStep === WIZARD_STEP.platforms ? (
                   <PlatformsStep />
-                ) : activeStep === 5 ? (
-                  <ReviewStep designName={name} getDiagram={exportDiagram} diagramReady={diagramStatus === 'ready'} generatedFiles={routing.status === 'ready' && routing.snapshot?.model === model ? routing.snapshot.preview.files : undefined} />
+                ) : activeStep === WIZARD_STEP.governance ? (
+                  <>
+                    <ObservabilityCostStep selectedTag={selectedTag} onTagSelect={selectTag}
+                      tagConfigurationAction={tagsEnabled ? <button ref={tagConfigurationButton} type="button" className="studio-flow-button" style={{ ...layout.flowBtn, minHeight: 44, padding: '8px 10px', fontSize: 13, borderRadius: 6 }}
+                        onClick={openTagConfiguration} title="Configure tags alongside the full-width diagram">
+                        Show tag configuration ⤢
+                      </button> : undefined}
+                      uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
+                    {tagsEnabled && <a className="guide-link" href={finOpsGovernanceImage} target="_blank" rel="noreferrer"
+                      aria-label="Open FinOps tagging example at full size">View FinOps tagging example ↗</a>}
+                    <NotificationsSection />
+                  </>
+                ) : activeStep === WIZARD_STEP.review ? (
+                  <ReviewStep designName={name} getDiagram={exportDiagram} diagramStatus={diagramStatus}
+                    diagramError={previewMessage} onRetryPreview={retryPreview}
+                    diagramFields={[...routing.incompleteFields, ...(loadHomeInventory
+                      ? homePreview.incompleteFields.map((field) => `Primary · ${field}`) : [])]}
+                    generatedFiles={routing.status === 'ready' && routing.snapshot?.model === model ? routing.snapshot.preview.files : undefined}
+                    uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
                 ) : null}
-                {previewError}
+                {activeStep !== WIZARD_STEP.review && previewError}
               </div>
             )}
 
             {showDiagram && (
               <ReactFlowProvider>
-              <section className="studio-diagram-panel" style={layout.panel}>
+              <section ref={diagramPanel} className="studio-diagram-panel" aria-labelledby="wizard-diagram-title" style={layout.panel}>
                 <div style={layout.panelAccent} />
                 <div style={layout.diagramHeader}>
                   <div className="studio-info-heading" style={{ marginBottom: 0 }}>
-                    <h2 style={layout.diagramTitle}>Network diagram</h2>
+                    <h2 id="wizard-diagram-title" style={layout.diagramTitle}>{diagramTitle}</h2>
                     {flowLayer && <InfoButton title="Routing tables and flows"><p>Tables come from the current Blueprint Factory configuration. Dynamic DRG rows preview the routes allowed by its import distributions. Remote peering routes are expectations based on the remote CIDRs you supplied.</p><p>This is a configuration preview, not live OCI routing state. The packet follows the network connection lines and briefly highlights the rule used at each hop.</p></InfoButton>}
                   </div>
-                  {viewMode === 'split' && supportsFlowTracing && flowStepReached && (
+                  {viewMode === 'split' && canTraceFlows && (
                     <button type="button" className="studio-flow-button" style={layout.flowBtn} onClick={openFlows} title="Show network flows in the full-width diagram">
                       Show network flows ⤢
                     </button>
                   )}
-                  <DiagramZoomControls disabled={!diagram || routing.pending} />
+                  <DiagramZoomControls disabled={!diagram || diagramPending}
+                    observabilityNodes={activeStep === WIZARD_STEP.governance ? diagram?.nodes : undefined} />
                 </div>
+                {tagScope && <div className="cost-tag-scope-notice" role="status">
+                  <div><strong>{tagScope.tagName}</strong>
+                    {tagScope.groups ? <>
+                      <p style={{ margin: '4px 0' }}>{tagScope.message ?? (tagScope.tagName === 'tag-lz-business-unit'
+                        ? 'Business units follow their assigned cost centers on generated resources.'
+                        : tagScope.tagName === 'tag-lz-project'
+                        ? 'Resources outside project areas use notapplicable. Each project area shows its project tag value.'
+                        : 'The colors identify tag values on generated resources.')}</p>
+                      <div className="cost-tag-scope-legend" aria-label={tagScope.tagName === 'tag-lz-platform' ? 'Platform tag legend' : tagScope.tagName === 'tag-lz-cost-center' ? 'Cost center tag legend' : tagScope.tagName === 'tag-lz-business-unit' ? 'Business unit tag legend' : tagScope.tagName === 'tag-lz-project' ? 'Project tag legend' : 'Environment tag legend'}>
+                        {tagScope.groups.map((group) => <span key={group.id}>
+                          <i aria-hidden="true" className={`cost-tag-scope-swatch${group.color ? '' : ` cost-tag-scope-swatch--${group.id}`}`} style={group.color ? { border: `3px solid ${group.color}` } : undefined} />
+                          {tagScope.tagName === 'tag-lz-owner' && `${group.label}: `}<code>{group.id}</code>
+                        </span>)}
+                      </div>
+                    </> : <><br />All landing zone: the tag default is inherited by child compartments. Explicit resource values can override it.</>}
+                  </div>
+                  <button type="button" onClick={() => setSelectedTag(null)}>Clear tag highlight</button>
+                </div>}
                 {!showForm && previewError}
                 {!!diagram?.flowErrors?.length && <div style={{ margin: '0 20px 12px' }}>
                   <ErrorNotice title="Flow preview unavailable">{diagram.flowErrors.map((message) => <div key={message}>{message}</div>)}</ErrorNotice>
                 </div>}
-                <div className="studio-diagram-canvas" aria-busy={routing.pending} data-preview-state={diagramStatus}
+                <div className="studio-diagram-canvas" aria-busy={diagramPending} data-preview-state={diagramStatus}
                   style={layout.diagramCanvas}>
-                  {diagram ? <div style={{ height: '100%' }} inert={routing.pending || undefined}>
-                      <LzDiagram diagram={diagram} options={effectiveOpts} onOptionsChange={flowLayer ? setDiagramLayers : undefined} flowSteps={flowSteps} showFlowControl={supportsFlowTracing} flowHint={flowHint} flowFocus={flowsOpen ? flowFocus : null}
+                  {diagram ? <div style={{ height: '100%' }} inert={diagramPending || undefined}>
+                      <LzDiagram diagram={diagram}
+                        tagScope={tagScope} options={effectiveOpts} onOptionsChange={flowLayer ? setDiagramLayers : undefined} flowSteps={flowSteps} showFlowControl={canTraceFlows} showEndpointControl={supportsFlowTracing} flowFocus={flowsOpen ? flowFocus : null}
                         onFlowSelect={flowsOpen ? selectFlow : undefined} onFlowHover={(group) => setFlowFocus(group ? { group } : null)} />
                   </div> : <div role="status" style={{ height: '100%', display: 'grid', placeItems: 'center', color: oracle.textMuted, fontSize: 13 }}>
-                    {diagramStatus === 'error' ? 'Diagram unavailable' : routing.deferred ? 'Complete the network fields to prepare the diagram.' : 'Preparing diagram…'}
+                    {diagramStatus === 'error' ? 'Diagram unavailable' : diagramStatus === 'editing' ? 'Complete the network fields to prepare the diagram.' : 'Preparing diagram…'}
                   </div>}
-                  {diagram && routing.pending && <div style={{ position: 'absolute', inset: 0, zIndex: 3000 }}>
-                    <span role="status" style={{ position: 'absolute', top: 12, left: 12, padding: '4px 8px', background: oracle.surface, color: oracle.textMuted, fontSize: 13 }}>{routing.deferred ? 'Finish editing and complete CIDR fields to update the diagram.' : 'Updating diagram…'}</span>
+                  {diagram && diagramPending && <div style={{ position: 'absolute', inset: 0, zIndex: 3000 }}>
+                    <span role="status" style={{ position: 'absolute', top: 12, left: 12, padding: '4px 8px', background: oracle.surface, color: oracle.textMuted, fontSize: 13 }}>{diagramStatus === 'editing' ? 'Finish editing and complete CIDR fields to update the diagram.' : 'Updating diagram…'}</span>
                   </div>}
                 </div>
               </section>
               </ReactFlowProvider>
             )}
+
+            {tagsOpen && <div className="studio-tag-sidebar-container" {...editorInputHandlers}>
+              <TagConfigurationSidebar selectedTag={selectedTag} onTagSelect={selectTag} onClose={closeTagConfiguration}
+                uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
+            </div>}
 
             {flowsOpen && (
               <div className="studio-flow-sidebar" style={{ height: 'calc(100vh - 185px)' }} inert={routing.pending || undefined}>

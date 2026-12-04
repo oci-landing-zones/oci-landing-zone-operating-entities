@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { evaluate, setAssetLoader } from './jsonnetVm';
 import { GeneratorError, generateFromConfigCode, generateFromUpstreamDefaults, generateOutputs } from './generate';
 import { buildVirtualFs } from './virtualFs';
-import { emptyLzModel, envNetworkDefaults } from '../model/defaults';
+import { emptyLzModel as newDesign, envNetworkDefaults } from '../model/defaults';
 import { applyPlatformPatch, newPlatform, newSharedPlatform, okeNetworkProfilePatch, platformEnvInstances } from '../services/platforms';
 import { configuredVcnCidrs } from '../services/exadata';
 import { getHubKind, hubKindDefaults } from '../services/hubKinds';
@@ -15,6 +15,12 @@ import { createRegionalModel } from '../services/regionalDeployment';
 import { buildRouteTables } from '../services/routeTables';
 import { buildGraph } from '../diagram/buildGraph';
 import ipsecOptions from '../../../../gen/addons/oci-hybrid-connectivity/ipsec-options.json';
+
+function emptyLzModel() {
+  const model = newDesign();
+  model.foundation.costGovernance!.recipients = 'finops@example.com';
+  return model;
+}
 
 /** The browser fetches the engine over HTTP; under vitest we read it off disk. */
 beforeAll(() => {
@@ -371,7 +377,7 @@ describe('generator (go-jsonnet wasm)', () => {
   it('emits the full artifact set for a default wizard model', async () => {
     const out = await generateOutputs(emptyLzModel());
     expect(out.primary).toEqual(['network.json']);
-    expect(out.secondary).toEqual(['governance.json', 'iam.json', 'observability_cis2.json', 'security_cis2.json', 'security_zones_environment_cis2.json']);
+    expect(out.secondary).toEqual(['governance.json', 'iam.json', 'observability_cis2.json', 'security_cis2.json']);
     expect(Object.keys(out.files).sort()).toEqual([...out.primary, ...out.secondary].sort());
     expect(out.config).toContain("kind: 'hub_a'");
 

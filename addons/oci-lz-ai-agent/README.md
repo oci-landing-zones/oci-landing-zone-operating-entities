@@ -133,6 +133,14 @@ See the [X-RPC Blueprint Factory and LZ Agent guide](../oci-x-rpc/runtime/x-rpc-
 
 &nbsp;
 
+#### Optional FinOps tags and budgets
+
+After you choose a CIS level, the agent asks whether to enable the same six FinOps tags you can manage in Studio’s **Governance** tab. Studio starts new designs with tags off. The published One-OE blueprint already includes them.
+
+If you enable tags, the agent derives **Platform**, **Environment** and **Project** from your design. You provide the **Cost Centers**, their **Business Units**, the resources each center covers and an **Owner** email. The agent reviews the mappings with you so that the rules assign each resource to one center. The six required Tag Defaults also affect new taggable resources created in the landing-zone compartment and its children.
+
+Choose which monthly budgets you want and who should receive their alerts. You can keep a compartment budget with tags disabled. The Home stack owns the tag definitions and budgets; a linked DR design reuses the Home settings for its regional resources. See the [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) for the published presets and workload-specific tag coverage.
+
 ### 2.3. Run & Deploy
 
 AI will deliver deployable assets as JSON files with documentation. Review all assets before deployment.

@@ -28,7 +28,7 @@ An explicit request to explain, prepare, or review deployment steps does not aut
 
 ## Apply The Generated Configuration
 
-- Include the selected CIS security and observability files, one network variant, and the workload and persistent files emitted for the stack. Complete scope includes `iam.json` and `governance.json`.
+- For config-mode outputs, include the selected CIS security and observability files and `network.json` in the initial apply. Complete scope also includes `iam.json` and `governance.json`. If a workload or Hub C firewall backend depends on the first apply, add it in a second apply to the same stack, retaining the core files. Follow the published deployment guide when deploying prebuilt artifacts.
 - Hub A and Hub B routing uses generated NFW resource keys.
 - For Hub C, the customer completes the supported third-party firewall work outside the Blueprint Factory where required, then supplies real NLB backend targets in the selected network variant. VM primary and qualified secondary-interface keys are supported when compute is supplied in the same Orchestrator stack or through dependencies; see the [Hub C backend contract](../../../../addons/oci-hub-models/hub_c/readme.md#backend-targets).
 - Supply either `network.json` or the fully populated `network_backends.json` variant.

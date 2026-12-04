@@ -1,5 +1,5 @@
 /**
- * PlatformTemplatesStep — step 4 ("Platforms"). Two parts:
+ * PlatformTemplatesStep — Platforms. Two parts:
  *   1. Optional shared platforms — repeatable, removable Custom or Exadata entries.
  *   2. Environment platforms — VCN-bearing compartments dropped into one/all/a
  *      subset of the environments. Pick a supported type (OKE, Custom, or
@@ -392,7 +392,7 @@ export default function PlatformTemplatesStep() {
         <div style={s.body}>
           <h2 style={s.title}>Platforms</h2>
           <div style={{ ...s.empty, borderTop: `1px dashed ${oracle.border}`, borderRadius: 6 }}>
-            Choose an implemented hub model in step 2 first — platforms build on the environment networks.
+            Choose an implemented hub model in Hub Network first — platforms build on the environment networks.
           </div>
         </div>
       </section>

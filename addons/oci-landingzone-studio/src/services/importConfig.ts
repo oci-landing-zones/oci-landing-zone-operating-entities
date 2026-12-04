@@ -1,12 +1,22 @@
 /** Reconstruct only configurations that Studio can edit without losing values. */
 import { emptyLzModel } from '../model/defaults';
 import type { ExadataNotifications, HubKind, LzModel, OkePlatformParams, PlatformConfig, Subnet } from '../model/types';
+import { DEFAULT_IDENTITY_DOMAIN_NAME, identityDomainNameError } from './identityDomains';
 import { buildConfig } from './lzConfig';
+import { activeProjectNames, importCostGovernance } from './costGovernance';
 import { exadataNotificationSource } from './exadata';
 import { validateBastion } from './bastion';
+import { findRegion, regionShortNameError } from './regions';
 
 type ObjectValue = Record<string, unknown>;
-export interface ImportedConfig { model: LzModel; warnings: string[] }
+export interface ImportedConfig { model: LzModel; warnings: string[]; requiresFinOpsChoice?: boolean }
+
+export function resolveImportedFinOps(imported: ImportedConfig, choice: boolean | null): LzModel {
+  if (imported.requiresFinOpsChoice && choice === null) throw new Error('Choose whether to keep FinOps tags before importing this design.');
+  const model = structuredClone(imported.model);
+  if (imported.requiresFinOpsChoice) model.foundation.costGovernance!.tagsEnabled = choice!;
+  return model;
+}
 
 function invalid(path: string): never {
   throw new Error(`Cannot import ${path}: invalid or unsupported configuration. Use a config.jsonnet exported by Studio.`);
@@ -18,6 +28,26 @@ function object(value: unknown, path: string): ObjectValue {
 function text(value: unknown, path: string): string {
   if (typeof value !== 'string') invalid(path);
   return value;
+}
+function importIdentityDomainName(config: ObjectValue): string | undefined {
+  const path = 'identity_domains.common.display_name';
+  let name: string | undefined;
+  if (config.identity_domains !== undefined) {
+    const domains = object(config.identity_domains, 'identity_domains');
+    const common = domains.common === undefined ? {} : object(domains.common, 'identity_domains.common');
+    for (const key of Object.keys(domains)) if (key !== 'common') invalid(`identity_domains.${key}`);
+    for (const key of Object.keys(common)) if (key !== 'display_name') invalid(`identity_domains.common.${key}`);
+    name = common.display_name === undefined ? DEFAULT_IDENTITY_DOMAIN_NAME : text(common.display_name, path);
+    if (identityDomainNameError(name)) invalid(path);
+  }
+
+  if (config.identity_domain_name === undefined) return name;
+  const legacy = text(config.identity_domain_name, 'identity_domain_name');
+  if (identityDomainNameError(legacy)) invalid('identity_domain_name');
+  if (name !== undefined && name !== legacy) {
+    throw new Error(`Cannot import conflicting values for ${path} and identity_domain_name. Choose one domain name.`);
+  }
+  return legacy;
 }
 function strings(value: unknown, path: string): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) invalid(path);
@@ -186,22 +216,36 @@ function restoreExadata(model: LzModel, type: 'exacc' | 'exacs', shared: ObjectV
 export function importConfig(value: unknown): ImportedConfig {
   const config = object(value, 'config');
   const model = emptyLzModel();
+  const domainName = importIdentityDomainName(config);
+  const securityFlags = ['enable_cloud_guard', 'enable_landing_zone_security_zone', 'enable_vulnerability_scanning'] as const;
+  for (const flag of securityFlags) if (config[flag] !== undefined && typeof config[flag] !== 'boolean') invalid(flag);
   const cisLevel = number(config.cis_level ?? 2, 'cis_level');
   if (cisLevel !== 1 && cisLevel !== 2) invalid('cis_level');
   model.foundation = {
     ...model.foundation,
+    ...(domainName === undefined ? {} : { identityDomainName: domainName }),
+    cloudGuardEnabled: config.enable_cloud_guard !== false,
+    landingZoneSecurityZone: config.enable_landing_zone_security_zone !== false,
+    vulnerabilityScanningEnabled: config.enable_vulnerability_scanning !== false,
     realm: text(config.realm, 'realm'), region: text(config.region, 'region'),
     regionShortName: text(config.region_short_name, 'region_short_name'), cisLevel,
+    tenancyHomeRegion: config.tenancy_home_region === undefined ? undefined : text(config.tenancy_home_region, 'tenancy_home_region'),
   };
   if (config.stack_scope !== undefined) model.foundation.stackScope = choice(config.stack_scope, ['complete', 'regional'] as const, 'stack_scope');
   if (config.dr_region !== undefined) model.foundation.drRegion = text(config.dr_region, 'dr_region');
+  if (model.foundation.stackScope === 'regional' && config.primary_region !== undefined) {
+    const primary = text(config.primary_region, 'primary_region');
+    const shortName = text(config.primary_region_short_name, 'primary_region_short_name');
+    if (regionShortNameError(shortName)) invalid('primary_region_short_name');
+    model.foundation.homeRegion = primary;
+    if (shortName !== findRegion(model.foundation.realm, primary)?.shortName) model.foundation.homeRegionShortName = shortName;
+  }
   const bastion = config.bastion == null ? undefined : object(config.bastion, 'bastion');
   if (bastion) {
     model.bastion = { enabled: true,
       clientCidrs: strings(bastion.client_cidr_block_allow_list, 'bastion.client_cidr_block_allow_list').join('\n'),
       maxSessionTtlInSeconds: number(bastion.max_session_ttl_in_seconds ?? 3600, 'bastion.max_session_ttl_in_seconds'),
     };
-    if (validateBastion(model).length) invalid('bastion');
   }
   if (config.remote_peering_connections !== undefined) model.remotePeeringConnections = Object.entries(object(config.remote_peering_connections, 'remote_peering_connections')).map(([name, value], index) => {
     const path = `remote_peering_connections.${name}`;
@@ -227,6 +271,7 @@ export function importConfig(value: unknown): ImportedConfig {
   const hubKind = choice<HubKind>(hub.kind, ['hub_a', 'hub_b', 'hub_c', 'hub_e'], 'hub.kind');
   const hubNetwork = network(hub.network, 'hub.network');
   model.network = { hubKind, hubVcnCidr: hubNetwork.vcnCidr, subnets: hubNetwork.subnets };
+  if (validateBastion(model).length) invalid('bastion');
   const envs = object(config.environments === undefined ? {} : config.environments, 'environments');
   const securityTargets = strings(config.security_targets ?? [], 'security_targets');
   model.environments = Object.entries(envs).map(([name, value], index) => {
@@ -272,10 +317,16 @@ export function importConfig(value: unknown): ImportedConfig {
     model.sharedPlatforms.push({ ...restored, type: restored.type });
   }
   const warnings: string[] = [];
-  if (config.notification_emails === undefined) warnings.push('This export has no notification recipients. Enter them in Foundation before generating a new package.');
-  if (model.foundation.stackScope === 'regional') warnings.push('Choose the Home Region in Foundation and review its dependencies in Review before deploying this DR stack.');
+  if (config.notification_emails === undefined) warnings.push('This export has no notification recipients. Enter them in Governance before generating a new package.');
+  if (model.foundation.stackScope === 'regional' && !model.foundation.homeRegion) warnings.push('Choose the Primary region in Foundation and review its dependencies in Review before deploying this Secondary stack.');
   restoreExadata(model, 'exacc', shared, envs, warnings);
   restoreExadata(model, 'exacs', shared, envs, warnings);
+  const costSettings = config.cost_governance === undefined ? { tags_enabled: false, budgets: {} } : object(config.cost_governance, 'cost_governance');
+  model.foundation.costGovernance = importCostGovernance(costSettings, activeProjectNames(model), model);
+  // Legacy Studio exports supplied switches or nested alert rules without an enable_tags flag.
+  const legacyFinOps = ['require_tag_values', 'tag_resource_labels', 'owner_email', 'additional_budgets'].some((key) => Object.hasOwn(costSettings, key))
+    || Object.values((costSettings.budgets ?? {}) as ObjectValue).some((entry) => entry && typeof entry === 'object' && Object.hasOwn(entry, 'alert_rule'));
+  const requiresFinOpsChoice = costSettings.tags_enabled === undefined && costSettings.enable_tags === undefined && legacyFinOps;
   const expected: ObjectValue = { ...config, cis_level: config.cis_level ?? 2, environments: Object.fromEntries(Object.entries(envs).map(([name, value]) => {
     const env = object(value, `environments.${name}`);
     const platforms = Object.fromEntries(Object.entries(object(env.platforms ?? {}, `environments.${name}.platforms`)).map(([key, value]) => {
@@ -292,9 +343,24 @@ export function importConfig(value: unknown): ImportedConfig {
     }));
     return [name, { ...env, projects: env.projects ?? {}, platforms }];
   })), security_targets: securityTargets, shared_platforms: config.shared_platforms ?? {} };
+  delete expected.identity_domain_name;
+  if (domainName !== undefined) expected.identity_domains = { common: { display_name: domainName } };
+  for (const flag of securityFlags) if (config[flag] === true) delete expected[flag];
+  if (model.foundation.stackScope === 'regional') {
+    delete expected.enable_cloud_guard;
+    delete expected.enable_landing_zone_security_zone;
+    expected.security_targets = [];
+  }
+  if ((model.foundation.cloudGuardEnabled === false || model.foundation.stackScope === 'regional') && expected.notification_emails) {
+    const emails = { ...object(expected.notification_emails, 'notification_emails') };
+    delete emails.cloudguard;
+    if (Object.keys(emails).length) expected.notification_emails = emails;
+    else delete expected.notification_emails;
+  }
   if (config.bastion === null) delete expected.bastion;
   if (bastion) expected.bastion = { ...bastion, max_session_ttl_in_seconds: bastion.max_session_ttl_in_seconds ?? 3600 };
-  const diff = difference(expected, buildConfig(model));
+  const canonical = buildConfig(model);
+  const diff = difference({ ...expected, ...(canonical.cost_governance ? { cost_governance: canonical.cost_governance } : {}) }, canonical);
   if (diff) invalid(diff);
-  return { model, warnings };
+  return { model, warnings, ...(requiresFinOpsChoice ? { requiresFinOpsChoice: true } : {}) };
 }

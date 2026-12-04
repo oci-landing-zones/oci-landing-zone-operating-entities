@@ -137,6 +137,9 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `realm` | string | No | `oc1` | OCI realm. Supported values are `oc1` and `oc19`. |
 | `cis_level` | number or string | No | `2` | CIS level to emit: `1` or `2`. |
 | `stack_scope` | `complete` or `regional` | No | `complete` | Declares which resource domains this source config owns. |
+| `enable_cloud_guard` | boolean | No | `true` | Include the Home Cloud Guard configuration, event rule and notification topic. Set to `false` when Cloud Guard is already managed externally. |
+| `enable_landing_zone_security_zone` | boolean | No | `true` | Include the Home landing zone Security Zone and Recipe 01. |
+| `enable_vulnerability_scanning` | boolean | No | `true` | Include regional host scanning. The complete stack includes the associated scanning permissions when enabled. |
 | `security_targets` | array of strings | No | Empty | Environment names selected for the separate Recipe 02 Security Zones add-on. |
 | `cost_governance` | object | No | Omitted | Configures cost-tag definitions, Tag Defaults, budgets and resource labels. |
 | `identity_domains.common.display_name` | string | No | `id_lz_common` | Display name of the managed common identity domain used in generated group and policy references. |
@@ -144,7 +147,7 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 
 *`region` and `region_short_name` must be supplied together or omitted together. Explicit `null` values are treated as omitted.
 
-The complete stack applies Security Zone Recipe 01 to `cmp-landingzone`. To add stricter Recipe 02 zones, set `security_targets` to an array of names defined under `environments`, such as `['prod']`. An omitted, `null`, or empty selection keeps the Recipe 01 baseline. A non-empty selection emits one combined `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` file for a separate stack.
+By default, the complete stack applies Security Zone Recipe 01 to `cmp-landingzone`. To add stricter Recipe 02 zones, set `security_targets` to an array of names defined under `environments`, such as `['prod']`. An omitted, `null`, or empty selection omits environment zones. Environment zones can be selected independently of Recipe 01. A non-empty selection emits one combined `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` file for a separate stack.
 
 Deploy the environment zones after the complete stack. Give the add-on stack the complete stack's `compartments_output.json` dependency so that it can resolve the recipe and target compartment keys. Confirm Cloud Guard is enabled before deploying the add-on. Review existing zone ownership and protection before updating older stacks that contain nested zones. See the [Security Zones add-on deployment and upgrade guidance](../oci-security-zones/README.md#3-prerequisites).
 
@@ -247,10 +250,10 @@ The hub is the landing zone's central network. Its `kind` selects the supported 
 
 | Hub kind | Description | Required subnet keys when explicitly supplied |
 |---|---|---|
-| `hub_a` | Dual-firewall hub. | `fw-dmz`, `lb`, `fw-int`, `mgmt`, `mon`, `dns` |
-| `hub_b` | Single OCI Network Firewall hub. | `lb`, `fw`, `mgmt`, `mon`, `dns` |
-| `hub_c` | Third-party firewall hub. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns` |
-| `hub_e` | No-firewall, DRG-based hub. | `lb`, `mgmt`, `mon`, `dns` |
+| `hub_a` | Dual-firewall hub. | `fw-dmz`, `lb`, `fw-int` |
+| `hub_b` | Single OCI Network Firewall hub. | `lb`, `fw` |
+| `hub_c` | Third-party firewall hub. | `untrust`, `trust`, `lb` |
+| `hub_e` | No-firewall, DRG-based hub. | `lb` |
 
 ```jsonnet
 hub: {
@@ -262,7 +265,7 @@ hub: {
 },
 ```
 
-`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout. When supplying the map, include the required keys for the selected hub from the table above. Add `mgmt`, `mon` and `dns` individually when needed. OCI Bastion requires `mgmt`. Every supplied CIDR must be valid, within the hub VCN and disjoint from the other subnets.
 
 ## 3. Environments
 

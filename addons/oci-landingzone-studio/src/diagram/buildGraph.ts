@@ -14,6 +14,7 @@ import { absoluteNodeRects, createLocalFlowRouter, flowAnchorPoint } from './flo
 import { connectionFlowGeometry, tableSourceAnchors, routeStructuralEdges, type FlowVisitAnchor } from './displayGeometry';
 import { createFlowPlayback } from './flowPlayback';
 import type { GeneratedResourceInventory } from '../services/generatedResources';
+import { DEFAULT_DOMAIN_GROUP_ID } from './identityDomains';
 import { resourceGroupLayout } from './resourceGroups';
 import { routeTableLayout } from './routeTableLayout';
 import { attachmentLabelLayout, DIAGRAM_LAYOUT, drgCaptionLayout, minimumOwnerWidths } from './layoutPolicy';
@@ -84,8 +85,7 @@ const PROJ_W = 184;        // a generated project-compartment name without clipp
 const PROJ_H = 42;
 const PROJ_GAP_V = 12;     // vertical gap between stacked project blocks
 const ENV_COMP_W = PAD * 2 + NET_COMP_W + PROJ_GAP + PROJ_COMP_W;
-// Platform VCNs stay in the environment network compartment. Their management
-// compartments stack below projects in the right column.
+// Platform VCNs stay in the environment network compartment.
 const PLAT_COMP_W = PROJ_COMP_W;
 const PLAT_VCN_GAP = 16;   // vertical gap between stacked platform VCNs
 const nestedHeight = (count: number) => count
@@ -152,7 +152,7 @@ const vcnHeight = (subnets: SubnetSpec[]) =>
   VCN_PAD;
 const wrapHeight = (childHeight: number) => TITLE + PAD + childHeight + PAD;
 
-function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResourceInventory): void {
+function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResourceInventory, baseOwners: string[] = []): void {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const compartments = new Map(inventory.compartments.map((compartment) => [compartment.key, compartment]));
   const widthRequirements = minimumOwnerWidths(inventory);
@@ -198,6 +198,7 @@ function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResour
     grow(parent, owner.y + owner.height + PAD);
     return owner;
   };
+  for (const key of baseOwners) ensureOwner(key);
   const grouped = new Map<string, GeneratedResourceInventory['groups']>();
   for (const group of inventory.groups) {
     if (!group.items.length) continue;
@@ -209,22 +210,51 @@ function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResour
     const owner = ensureOwner(key);
     owner.container = true;
     const available = owner.width - 2 * PAD;
-    const columns = Math.min(DIAGRAM_LAYOUT.maxResourceColumns, unordered.length, Math.max(1, Math.floor((available + COMP_GAP) / (DIAGRAM_LAYOUT.resourceMinWidth + COMP_GAP))));
-    const width = Math.min(280, (available - (columns - 1) * COMP_GAP) / columns);
-    const groups = unordered.map((group) => ({ group, layout: resourceGroupLayout(group.kind, group.items, width) }))
-      .sort((a, b) => b.layout.height - a.layout.height || a.group.id.localeCompare(b.group.id));
-    const top = Math.max(TITLE + PAD, owner.height - PAD, ...children(owner.id).map((child) => child.y + child.height + COMP_GAP));
-    const bottoms = Array<number>(columns).fill(top);
-    for (const { group, layout } of groups) {
-      const column = bottoms.indexOf(Math.min(...bottoms));
+    const regular = unordered.filter((group) => !['identitydomain', 'budgets', 'requiredtags'].includes(group.kind));
+    if (regular.length) {
+      const alarmColumn = owner.id === 'cmp-security' && regular.some((group) => group.kind === 'alarms') && regular.length > 1;
+      const columns = alarmColumn ? 2 : Math.min(DIAGRAM_LAYOUT.maxResourceColumns, regular.length, Math.max(1, Math.floor((available + COMP_GAP) / (DIAGRAM_LAYOUT.resourceMinWidth + COMP_GAP))));
+      const width = alarmColumn
+        ? Math.min(280, Math.max(DIAGRAM_LAYOUT.resourceMinWidth, (available - COMP_GAP) / 3))
+        : Math.min(280, (available - (columns - 1) * COMP_GAP) / columns);
+      const groups = regular.map((group) => {
+        const cardWidth = alarmColumn && group.kind === 'alarms' ? available - width - COMP_GAP : width;
+        return { group, cardWidth, layout: resourceGroupLayout(group.kind, group.items, cardWidth) };
+      })
+        .sort((a, b) => b.layout.height - a.layout.height || a.group.id.localeCompare(b.group.id));
+      const top = Math.max(TITLE + PAD, owner.height - PAD, ...children(owner.id).map((child) => child.y + child.height + COMP_GAP));
+      const bottoms = Array<number>(columns).fill(top);
+      for (const { group, cardWidth, layout } of groups) {
+        const column = alarmColumn ? Number(group.kind === 'alarms') : bottoms.indexOf(Math.min(...bottoms));
+        nodes.push({
+          id: `resource-${group.id}`, kind: 'resourcegroup', label: layout.label, resourceKind: group.kind,
+          resourceItems: group.items.map((item) => ({ ...item })), parentId: owner.id,
+          x: PAD + column * (width + COMP_GAP), y: bottoms[column], width: cardWidth, height: layout.height,
+        });
+        bottoms[column] += layout.height + COMP_GAP;
+      }
+      grow(owner, Math.max(...bottoms) - COMP_GAP + PAD);
+    }
+    let domainTop = TITLE + PAD;
+    for (const group of unordered.filter((group) => ['identitydomain', 'budgets', 'requiredtags'].includes(group.kind)).sort((a, b) => ['identitydomain', 'budgets', 'requiredtags'].indexOf(a.kind) - ['identitydomain', 'budgets', 'requiredtags'].indexOf(b.kind))) {
+      const panelWidth = group.kind === 'requiredtags' ? Math.min(280, available) : available;
+      const layout = resourceGroupLayout(group.kind, group.items, panelWidth);
+      const growth = layout.height + COMP_GAP;
+      for (const child of children(owner.id)) {
+        if (child.y >= domainTop) child.y += growth;
+      }
+      // Keep the floating hybrid endpoints aligned when the tenancy content moves down.
+      if (owner.kind === 'tenancy') {
+        for (const node of nodes.filter((node) => !node.parentId && node.kind !== 'region')) node.y += growth;
+      }
       nodes.push({
         id: `resource-${group.id}`, kind: 'resourcegroup', label: layout.label, resourceKind: group.kind,
         resourceItems: group.items.map((item) => ({ ...item })), parentId: owner.id,
-        x: PAD + column * (width + COMP_GAP), y: bottoms[column], width, height: layout.height,
+        x: PAD, y: domainTop, width: panelWidth, height: layout.height,
       });
-      bottoms[column] += layout.height + COMP_GAP;
+      grow(owner, owner.height + growth);
+      domainTop += growth;
     }
-    grow(owner, Math.max(...bottoms) - COMP_GAP + PAD);
   }
 }
 
@@ -317,14 +347,22 @@ function decorateHubSubnet(name: string, cidr: string, regionTok: string): Subne
 }
 
 /**
- * `upToStep` limits the diagram to what the wizard has reached — on step 1 the
- * compartments render as plain rows; the network nesting appears from step 2.
+ * `upToStep` is the topology phase. The first phase shows compartments, and the
+ * second adds hub networking. Wizard tabs can share or expand a phase.
  */
 export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: DiagramOptions = {}, projection?: {
   exadata?: ReturnType<typeof exadataDiagramPlatforms>;
   projectEnvironmentIds?: string[];
   environmentLayout?: Record<string, { networkHeight: number; platformTop: number }>;
 }, routeTables: RouteTable[] = [], inventory?: GeneratedResourceInventory): DiagramModel {
+  const showSecurityZones = opts.showSecurityZones !== false;
+  if (inventory) {
+    inventory = { ...inventory, groups: inventory.groups.filter((group) =>
+      (opts.showIdentityDomains !== false || group.kind !== 'identitydomain' || group.id === DEFAULT_DOMAIN_GROUP_ID)
+      && (showSecurityZones || group.kind !== 'securityrecipes')
+      && (opts.showEventsAndAlarms !== false || (group.kind !== 'events' && group.kind !== 'alarms'))
+      && (upToStep >= 5 || !['budgets', 'requiredtags'].includes(group.kind))) };
+  }
   const hybrid = upToStep >= 2 ? hybridRoutes(model) : [];
   const vpns = hybrid.filter((connection) => connection.type === 'VPN');
   const circuits = hybrid.filter((connection) => connection.type === 'FastConnect');
@@ -339,7 +377,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // endpoints and the whole route-table layer. Before step 3 the environment
   // compartments are empty rows.
   const bastion = generatedBastionTopology(model, routeTables, inventory);
-  const showHub = (upToStep >= 2 || !!bastion) && hubImplemented;
+  const showHub = (upToStep >= 2 || (opts.wizardStep === undefined && !!bastion)) && hubImplemented;
   const showSpokes = upToStep >= 3 && hubImplemented;
   // Platforms (step 4) build on the spoke layer: the shared platform row outside
   // the environments, and a platforms compartment inside each environment.
@@ -354,7 +392,8 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // while flow mode shows every table.
   // Every selectable hub has its own derived route-table adapter.
   const supportsFlowTracing = model.network.hubKind === 'hub_a' || model.network.hubKind === 'hub_b' || model.network.hubKind === 'hub_c' || model.network.hubKind === 'hub_e';
-  const allRouteTables = showSpokes && supportsFlowTracing ? routeTables : [];
+  const showNetworkDetails = showSpokes || (opts.wizardStep !== undefined && upToStep === 2 && showHub);
+  const allRouteTables = showNetworkDetails && supportsFlowTracing ? routeTables : [];
   // Active flows highlight matched route rows and draw their hop sequence over
   // the complete route-table layer.
   // "Show all flows" traces every flow, coloured by traffic type (as in ONTV).
@@ -377,11 +416,11 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       if (/^(?:cmp-env-\d+-(?:vcn|plat-\d+)|hub-vcn)-sn-\d+$/.test(segment.to)) flowEndpointIds.add(segment.to);
     }
   }
-  const showRouteTables = showSpokes && supportsFlowTracing && (!!opts.showFlows || !!opts.allFlows || flowActive);
-  const showDots = showSpokes && ((opts.showDots ?? false) || showRouteTables);
+  const showRouteTables = showNetworkDetails && supportsFlowTracing && (!!opts.showFlows || !!opts.allFlows || flowActive);
+  const showDots = showNetworkDetails && ((opts.showDots ?? false) || showRouteTables);
   // Manual endpoint mode shows all eligible endpoints. A flow adds only its
   // actual source/destination VMs so unrelated subnets do not become clutter.
-  const showAllEndpoints = showSpokes && (opts.showEndpoints ?? false);
+  const showAllEndpoints = showNetworkDetails && (opts.showEndpoints ?? false);
   const openSet = new Set<string>([...(opts.openTables ?? []), ...(showRouteTables ? allRouteTables.map((table) => table.id) : [])]);
   const openTables = showDots ? allRouteTables.filter((t) => openSet.has(t.id)) : [];
   const dotLane = (table: RouteTable): 'left' | 'middle' | 'right' => {
@@ -419,7 +458,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
     if (bastion?.subnetNode === `hub-vcn-sn-${j}`) {
       spec.resourceGroup = inventory?.groups.find((group) => `resource-${group.id}` === bastion.serviceNode);
     }
-    if (spec.icon === 'lb' && model.platforms.some((p) => p.type === 'oke_simple' && p.okeParams?.publicLoadBalancer && model.environments.some((env) => platformInEnv(p, env.id)))) {
+    if (spec.icon === 'lb' && showPlatforms && model.platforms.some((p) => p.type === 'oke_simple' && p.okeParams?.publicLoadBalancer && model.environments.some((env) => platformInEnv(p, env.id)))) {
       spec.caption = 'Example OKE public LB';
     } else if (spec.icon === 'lb' && !hasHubLoadBalancer(model)) {
       delete spec.icon;
@@ -448,6 +487,17 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   const envs = model.environments.map((e, i) => {
     const hasProjectNetwork = e.projectNetworkEnabled !== false && (!projection?.projectEnvironmentIds || projection.projectEnvironmentIds.includes(e.id));
     const name = e.name.trim() || `env${i + 1}`;
+    const label = generatorNames.environmentCompartment(name);
+    const environment = opts.wizardStep === undefined ? undefined : inventory?.compartments.find((entry) =>
+      entry.name === label && generatedCompartments.get(entry.parentKey ?? '')?.name === generatorNames.landingZone);
+    const baseCompartments = new Map<string, string>();
+    if (environment && inventory) {
+      const children = inventory.compartments.filter((entry) => entry.parentKey === environment.key);
+      for (const role of ['network', 'security', 'platform', 'projects']) {
+        const child = children.find((entry) => entry.name === generatorNames.environmentChildCompartment(name, role));
+        if (child) baseCompartments.set(role, child.key);
+      }
+    }
     // Stale in-memory records may predate Environment.network — fall back to defaults.
     const net = e.network ?? envNetworkDefaults(i);
     const subnets: SubnetSpec[] = net.subnets.map((sn, subnetIndex) => {
@@ -509,14 +559,20 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       ? TITLE + PAD + platformRows.reduce((sum, row) => sum + row.height, 0) + (platformCompCount - 1) * PROJ_GAP_V + PAD
       : COMP_H;
     const hasPlatforms = platformCompCount > 0;
-    const platformCompTop = Math.max(TITLE + PAD + projCompH + COMP_GAP, projection?.environmentLayout?.[e.id]?.platformTop ?? 0);
-    const rightColH = platformCompTop - TITLE - PAD + platCompH;
+    const securityTop = TITLE + PAD + netH + COMP_GAP;
+    const platformCompTop = opts.wizardStep !== undefined
+      ? securityTop + (baseCompartments.has('security') ? COMP_H + COMP_GAP : 0)
+      : Math.max(TITLE + PAD + projCompH + COMP_GAP, projection?.environmentLayout?.[e.id]?.platformTop ?? 0);
+    const projectCompTop = TITLE + PAD;
+    const compartmentContentHeight = Math.max(platformCompTop + platCompH, projectCompTop + projCompH) - TITLE - PAD;
     return {
       id: `cmp-env-${i}`,
       sourceId: e.id,
       name,
-      label: generatorNames.environmentCompartment(name),
-      secure: model.foundation.stackScope !== 'regional' && e.securityZone,
+      label,
+      baseCompartments,
+      securityTop,
+      secure: showSecurityZones && model.foundation.stackScope !== 'regional' && e.securityZone,
       netLabel: generatorNames.environmentChildCompartment(name, 'network'),
       vcnLabel: `${generatorNames.environmentVcn(regionTok, name)}\n${net.vcnCidr}`,
       subnets,
@@ -524,6 +580,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       netH,
       attachName: generatorNames.environmentAttachment(regionTok, name),
       projectRows,
+      projectCompTop,
       projectRowHeights,
       projCompH,
       platformInstances,
@@ -533,7 +590,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       platformCompTop,
       hasPlatforms,
       hasProjectNetwork,
-      compH: showSpokes ? wrapHeight(Math.max(netH, rightColH)) : COMP_H,
+      compH: showSpokes ? wrapHeight(Math.max(netH, compartmentContentHeight)) : opts.wizardStep !== undefined ? wrapHeight(COMP_H) : COMP_H,
     };
   });
   const gutterItems: { id: string; label: string; vcn: string }[] = [];
@@ -602,7 +659,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // The shared platform compartment exists from Foundation onward.
   const leftH = netCompH + COMP_GAP + COMP_H + COMP_GAP + sharedChildrenH;
 
-  // Project and platform compartments share the right column beside the networks.
+  // Expanded environments reserve a separate column for projects beside their networks.
   const environmentWidths = inventory?.compartments.filter((compartment) => {
     const parent = generatedCompartments.get(compartment.parentKey ?? '');
     return parent?.name === generatorNames.landingZone && envs.some((env) => env.label === compartment.name);
@@ -641,7 +698,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   const nodes: DiagramNode[] = [
     { id: 'region', kind: 'region', label: region ? `OCI Region · ${region}` : 'OCI Region', x: 0, y: 0, width: regWidth, height: regHeight },
     { id: 'tenancy', kind: 'tenancy', label: 'OCI Tenancy', parentId: 'region', x: PAD, y: innerTop, width: tenWidth, height: tenHeight },
-    { id: 'landingzone', kind: 'landingzone', secure: f.stackScope !== 'regional', container: true, label: generatorNames.landingZone, parentId: 'tenancy', x: PAD, y: innerTop, width: lzWidth, height: lzHeight },
+    { id: 'landingzone', kind: 'landingzone', secure: showSecurityZones && f.stackScope !== 'regional' && f.landingZoneSecurityZone !== false, container: true, label: generatorNames.landingZone, parentId: 'tenancy', x: PAD, y: innerTop, width: lzWidth, height: lzHeight },
   ];
   const edges: DiagramEdge[] = [];
   const pushExadataChildren = (parentId: string, parentLabel: string, parentWidth: number, children: Array<'db' | 'infra'>) => {
@@ -654,7 +711,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   };
 
   // network compartment › hub VCN › gateways + hub subnets (step 2+, implemented hub kinds only)
-  nodes.push({ id: 'cmp-network', kind: 'compartment', tone: 'yellow', secure: f.stackScope !== 'regional', container: showHub || undefined, label: generatorNames.networkCompartment, parentId: 'landingzone', x: leftX, y: innerTop + leftOffset, width: netCompW, height: netCompH });
+  nodes.push({ id: 'cmp-network', kind: 'compartment', tone: 'yellow', container: showHub || undefined, label: generatorNames.networkCompartment, parentId: 'landingzone', x: leftX, y: innerTop + leftOffset, width: netCompW, height: netCompH });
   if (showHub) {
     const placed = pushVcn(nodes, 'hub-vcn', 'cmp-network', hubVcnLabel, hubSubnets, centeredVcnX);
     // Gateways straddle the left boundary: IGW by the first subnet,
@@ -802,9 +859,15 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   let envY = innerTop + rightOffset;
   envs.forEach((env) => {
     const compTop = envY;
-    nodes.push({ id: env.id, kind: 'compartment', tone: 'green', secure: env.secure, container: showSpokes || undefined, label: env.label, parentId: 'landingzone', x: rightX, y: compTop, width: envCompW, height: env.compH });
+    nodes.push({ id: env.id, kind: 'compartment', tone: 'green', secure: env.secure, container: showSpokes || opts.wizardStep !== undefined || undefined, label: env.label, parentId: 'landingzone', x: rightX, y: compTop, width: envCompW, height: env.compH });
     envY = compTop + env.compH + COMP_GAP;
-    if (!showSpokes) return;
+    if (!showSpokes) {
+      if (opts.wizardStep !== undefined) {
+        nodes.push({ id: `${env.id}-network`, kind: 'compartment', tone: 'yellow', label: env.netLabel, parentId: env.id,
+          x: PAD, y: TITLE + PAD, width: envCompW - 2 * PAD, height: COMP_H });
+      }
+      return;
+    }
     nodes.push({ id: `${env.id}-network`, kind: 'compartment', tone: 'yellow', container: true, label: env.netLabel, parentId: env.id, x: PAD, y: TITLE + PAD, width: NET_COMP_W, height: env.netH });
     const placed = env.hasProjectNetwork ? pushVcn(nodes, `${env.id}-vcn`, `${env.id}-network`, env.vcnLabel, env.subnets, (NET_COMP_W - VCN_W) / 2) : [];
     let platformY = TITLE + PAD + env.vcnH + (env.hasProjectNetwork ? PLAT_VCN_GAP : 0);
@@ -854,7 +917,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
     nodes.push({
       id: `${env.id}-projects`, kind: 'compartment', tone: 'projects', container: true,
       label: generatorNames.environmentChildCompartment(env.name, 'projects'), parentId: env.id,
-      x: PAD + NET_COMP_W + PROJ_GAP, y: TITLE + PAD, width: PROJ_COMP_W, height: env.projCompH,
+      x: PAD + NET_COMP_W + PROJ_GAP, y: env.projectCompTop, width: PROJ_COMP_W, height: env.projCompH,
     });
     env.projectRows.forEach((project, k) => {
       const projectId = `${env.id}-proj-${k}`;
@@ -875,10 +938,19 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       }));
     });
 
+    const securityKey = env.baseCompartments.get('security');
+    if (securityKey) {
+      nodes.push({
+        id: `cmp-generated-${securityKey}`, kind: 'compartment', tone: 'yellow', container: true,
+        label: generatorNames.environmentChildCompartment(env.name, 'security'), parentId: env.id,
+        x: PAD, y: env.securityTop, width: NET_COMP_W, height: COMP_H,
+      });
+    }
     nodes.push({
       id: `${env.id}-platforms`, kind: 'compartment', tone: 'platform', container: env.hasPlatforms || undefined,
       label: generatorNames.environmentChildCompartment(env.name, 'platform'), parentId: env.id,
-      x: PAD + NET_COMP_W + PROJ_GAP, y: env.platformCompTop, width: PLAT_COMP_W, height: env.platCompH,
+      x: opts.wizardStep === undefined ? PAD + NET_COMP_W + PROJ_GAP : PAD, y: env.platformCompTop,
+      width: opts.wizardStep === undefined ? PLAT_COMP_W : NET_COMP_W, height: env.platCompH,
     });
     env.platformInstances.forEach((pl, k) => {
       const id = `${env.id}-platform-comp-${k}`;
@@ -917,7 +989,12 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   };
   const outerResourceOwners = new Set(inventory?.compartments.filter((compartment) =>
     nodes.some((node) => ['landingzone', 'tenancy'].includes(node.kind) && matchesCompartmentPath(compartment.key, node))).map((compartment) => compartment.key));
-  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => group.kind !== 'bastion' && !outerResourceOwners.has(group.compartmentKey)) });
+  if (inventory) {
+    // Foundation introduces the environment's immediate compartments with the environment itself.
+    const baseOwners = envs.flatMap((env) => [...env.baseCompartments.values()]);
+    pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) =>
+      (group.kind !== 'bastion' || !showHub) && !outerResourceOwners.has(group.compartmentKey)) }, baseOwners);
+  }
   if (!showSpokes) stackEnvironments(nodes, envs.map((env) => env.id), rightX, innerTop);
 
   if (showHub && model.remotePeeringConnections?.length) {
@@ -1157,7 +1234,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   }
 
   // Wrapper-owned resources follow the final table lanes as well as the compartments.
-  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => group.kind !== 'bastion' && outerResourceOwners.has(group.compartmentKey)) });
+  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => (group.kind !== 'bastion' || !showHub) && outerResourceOwners.has(group.compartmentKey)) });
 
   if (showHub && bastion) {
     const rects = absoluteNodeRects(nodes);
@@ -1282,11 +1359,22 @@ export function buildGraph(...args: Parameters<typeof buildGraphLayout>): Diagra
   const [model, step = Infinity, options = {}, projection, tables = [], inventory] = args;
   const flowLayer = !!options.showFlows || !!options.allFlows || !!options.activeFlows?.length;
   const detailLayer = flowLayer || !!options.showDots || !!options.showEndpoints;
-  // Plan every detail layer against the same complete resource inventory.
+  let visibleRouteTables = tables;
+  if (detailLayer && options.wizardStep !== undefined && (step === 2 || step === 3)) {
+    // Match generated associations to the owners present at this wizard stage.
+    const overview = buildGraphLayout(model, step, { ...options, showDots: false, showEndpoints: false,
+      showFlows: false, activeFlows: [], allFlows: false }, projection, tables, inventory);
+    const owners = new Set(overview.nodes.map((node) => node.id));
+    visibleRouteTables = tables.flatMap((table) => {
+      const associations = table.associations.filter((association) => owners.has(association.nodeId));
+      return associations.length ? [{ ...table, associations }] : [];
+    });
+  }
+  // Plan each detail layer against the same currently visible resource inventory.
   // Endpoint/table toggles affect visibility, never callout or connection geometry.
   const graph = buildGraphLayout(model, step, detailLayer
     ? { ...options, showFlows: true, showDots: true, showEndpoints: true }
-    : options, projection, tables, inventory);
+    : options, projection, visibleRouteTables, inventory);
   if (!graph.tableColumns) return graph;
   let plannedNodes = optimizeTablePlacement(graph.nodes, graph.edges, graph.tableColumns);
   const plannedEdges = tableAssociations(plannedNodes, graph.edges);
@@ -1308,7 +1396,7 @@ export function buildGraph(...args: Parameters<typeof buildGraphLayout>): Diagra
     plannedNodes = plannedNodes.map((node) => widths.has(node.id) ? { ...node, width: widths.get(node.id)! } : node);
   }
   if (!detailLayer) return { ...graph, nodes: plannedNodes, edges: plannedEdges };
-  const visibleTables = new Set(flowLayer ? tables.map((table) => table.id) : options.openTables ?? []);
+  const visibleTables = new Set(flowLayer ? visibleRouteTables.map((table) => table.id) : options.openTables ?? []);
   const showDots = !!options.showDots || flowLayer;
   const endpointIds = new Set(plannedEdges.filter((edge) => edge.waypoints)
     .flatMap((edge) => edge.waypoints ?? []));

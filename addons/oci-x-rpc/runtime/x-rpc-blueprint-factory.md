@@ -11,7 +11,7 @@ The [OCI LZ Blueprint Factory](../../oci-lz-blueprint-factory/README.md) and [OC
 | Same tenancy, multiple regions | Omits `peer_id` | Sets the acceptor RPC OCID or dependency key in `peer_id` | Same-tenancy RPC IAM policies are not needed. |
 | Cross tenancy, multiple regions | Adds requester tenancy and foreign requester group OCIDs; omits `peer_id` | Adds acceptor tenancy OCID and sets `peer_id` | Acceptor Admit policy; requester Allow and Endorse policies |
 
-The requester IAM policy references its local group as `'id_lz_common'/'grp-lz-network-admin'`. Only the acceptor identifies the foreign requester group by OCID.
+The requester IAM policy references `grp-lz-network-admin` in its configured common identity domain. With the default domain name, this is `'id_lz_common'/'grp-lz-network-admin'`. Only the acceptor identifies the foreign requester group by OCID.
 
 In the published reference topology, Tenancy 1 remains the acceptor. Add a separate `remote_peering_connections` entry and acceptor RPC for each additional requester region or tenancy.
 

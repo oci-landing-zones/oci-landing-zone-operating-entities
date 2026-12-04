@@ -12,7 +12,7 @@ function(config, n, realm_constants)
 
   // --- Base security (shared across all CIS levels) ---
   local base(cis_level) = {
-    cloud_guard_configuration: {
+    [if std.get(config, 'enable_cloud_guard', true) then 'cloud_guard_configuration']: {
       compartment_id: 'TENANCY-ROOT',
       reporting_region: config.region,
       self_manage_resources: false,
@@ -28,7 +28,7 @@ function(config, n, realm_constants)
       },
     } + default_tags,
 
-    scanning_configuration: {
+    [if std.get(config, 'enable_vulnerability_scanning', true) then 'scanning_configuration']: {
       default_compartment_id: n.key_global('CMP', ['SECURITY']),
 
       host_recipes: {
@@ -65,7 +65,7 @@ function(config, n, realm_constants)
       },
     } + default_tags,
 
-    security_zones_configuration: {
+    [if std.get(config, 'enable_landing_zone_security_zone', true) then 'security_zones_configuration']: {
       reporting_region: config.region,
       tenancy_ocid: 'TENANCY-ROOT',
       recipes: {

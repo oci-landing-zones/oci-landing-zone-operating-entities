@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { gzipSync, strFromU8, strToU8 } from 'fflate';
 import {
-  createLZ, createDrLZ, linkedHomeRecord, defaultLzName, deleteLZ, duplicateLZ, getLZ, listLZs, renameLZ, saveLZ, saveOutputs, saveDisasterRecoveryLZ, getOutputs, restoreCombinedDesign,
+  createLZ, createDrLZ, configureSecondaryLZ, linkedHomeRecord, defaultLzName, deleteLZ, duplicateLZ, getLZ, listLZs, renameLZ, saveLZ, saveOutputs, saveDisasterRecoveryLZ, getOutputs, restoreCombinedDesign,
 } from './lzStore';
 import { emptyLzModel, envNetworkDefaults } from '../model/defaults';
 import { createDrDraft } from './disasterRecoveryDesign';
 import { legacyRegionalModel } from './regionalDeployment';
-import { serializeConfig } from './lzConfig';
+import { buildConfig, serializeConfig } from './lzConfig';
+import { importConfig, resolveImportedFinOps } from './importConfig';
 import { isCurrentOutputSet } from '../generator/outputNames';
 import { drDesignFingerprint, isCurrentDrOutputSet } from './disasterRecoverySavedDesign';
 
@@ -32,6 +33,31 @@ beforeEach(() => {
 });
 
 describe('lzStore', () => {
+  it('preserves zero budgets when saving and reopening a config imported without cost governance', () => {
+    const source = buildConfig(emptyLzModel());
+    expect(Object.keys(source.cost_governance!.budgets)).toEqual(['BUDGET-LANDINGZONE-KEY']);
+    delete source.cost_governance;
+    const imported = resolveImportedFinOps(importConfig(source), null);
+    const saved = createLZ('Imported hub', imported).record!;
+    expect(saveLZ(saved.id, imported).ok).toBe(true);
+    const reopened = getLZ(saved.id)!;
+    expect(buildConfig(reopened.model).cost_governance).toEqual({ tags_enabled: false, budgets: {} });
+  });
+
+  it('reopens pre-FinOps browser records disabled without rewriting the saved source', () => {
+    const saved = createSaved('Pre-FinOps design');
+    delete saved.model.foundation.costGovernance;
+    const raw = JSON.stringify(saved);
+    window.localStorage.setItem(`lzng.lz.${saved.id}`, raw);
+    const reopened = getLZ(saved.id)!;
+    expect(reopened.name).toBe(saved.name);
+    expect(reopened.model.foundation.costGovernance?.tagsEnabled).toBe(false);
+    expect(buildConfig(reopened.model).cost_governance?.tags_enabled).toBe(false);
+    expect(window.localStorage.getItem(`lzng.lz.${saved.id}`)).toBe(raw);
+    expect(saveLZ(saved.id, reopened.model).ok).toBe(true);
+    expect(getLZ(saved.id)?.model.foundation.costGovernance?.tagsEnabled).toBe(false);
+  });
+
   it.each([false, true])('requires regeneration for pre-version bundles, combined=%s', (combined) => {
     const model = emptyLzModel();
     const draft = createDrDraft(model);
@@ -256,6 +282,85 @@ describe('lzStore', () => {
 
 
 describe('linked DR records', () => {
+  it('opens the same Secondary per Primary and region, retaining regional edits', () => {
+    const model = emptyLzModel();
+    model.foundation.tenancyHomeRegion = 'eu-madrid-1';
+    const primary = createLZ('Primary', model).record!;
+    const secondary = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    expect(secondary.homeLzId).toBe(primary.id);
+    expect(secondary.model.foundation).toMatchObject({
+      homeRegion: 'eu-frankfurt-1', tenancyHomeRegion: 'eu-madrid-1', region: 'eu-amsterdam-1', regionShortName: 'ams',
+    });
+    expect(secondary.model.foundation.deploymentMode).toBeUndefined();
+    secondary.model.network.hubVcnCidr = '172.26.0.0/21';
+    expect(saveLZ(secondary.id, secondary.model).ok).toBe(true);
+    const paris = configureSecondaryLZ(primary.id, 'eu-paris-1').record!;
+    expect(paris.id).not.toBe(secondary.id);
+    const reopened = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    expect(reopened.id).toBe(secondary.id);
+    expect(reopened.model.network.hubVcnCidr).toBe('172.26.0.0/21');
+    expect(getLZ(primary.id)!.model.foundation).toMatchObject({ drRegion: 'eu-amsterdam-1', deploymentMode: 'primary-secondary' });
+    expect(listLZs()).toHaveLength(3);
+  });
+
+  it.each([
+    { tenancyHomeRegion: '' }, { tenancyHomeRegion: 'invalid' },
+    { region: '' }, { region: 'invalid' },
+  ])('requires valid Home and Primary regions before creating a Secondary: %o', (invalid) => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, invalid);
+    const primary = createLZ('Incomplete', model).record!;
+    expect(configureSecondaryLZ(primary.id, 'eu-amsterdam-1').ok).toBe(false);
+    expect(listLZs()).toHaveLength(1);
+    expect(getLZ(primary.id)!.model.foundation).toEqual(model.foundation);
+  });
+
+  it('inherits Primary short-name edits without overwriting the Secondary short name', () => {
+    const model = emptyLzModel();
+    model.foundation.regionShortName = 'FR2';
+    const primary = createLZ('Primary', model).record!;
+    const dr = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    expect(dr.model.foundation).toMatchObject({ homeRegionShortName: 'FR2', regionShortName: 'ams' });
+    dr.model.foundation.regionShortName = 'AM2';
+    expect(saveLZ(dr.id, dr.model).ok).toBe(true);
+    const currentPrimary = getLZ(primary.id)!.model;
+    currentPrimary.foundation.regionShortName = 'FR3';
+    expect(saveLZ(primary.id, currentPrimary).ok).toBe(true);
+    expect(getLZ(dr.id)!.model.foundation).toMatchObject({ homeRegionShortName: 'FR3', regionShortName: 'AM2' });
+    currentPrimary.foundation.regionShortName = 'fra';
+    expect(saveLZ(primary.id, currentPrimary).ok).toBe(true);
+    const restored = getLZ(dr.id)!.model.foundation;
+    expect(restored.homeRegionShortName).toBeUndefined();
+    expect(restored.regionShortName).toBe('AM2');
+  });
+
+  it('uses the former Primary region as Home on legacy records with no tenancy Home setting', () => {
+    const model = emptyLzModel();
+    delete model.foundation.tenancyHomeRegion;
+    model.foundation.region = 'eu-madrid-1';
+    const primary = createLZ('Legacy', model).record!;
+    const dr = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    expect(dr.model.foundation.homeRegion).toBe('eu-madrid-1');
+    expect(getLZ(primary.id)!.model.foundation.drRegion).toBe('eu-amsterdam-1');
+  });
+
+  it('rejects invalid secondary regions and rolls back a partially saved configuration', () => {
+    const primary = createSaved('Primary');
+    const before = window.localStorage.getItem(`lzng.lz.${primary.id}`);
+    const index = window.localStorage.getItem('lzng.lz.index');
+    for (const region of ['', 'eu-frankfurt-1', 'invalid', 'eu-madrid-2']) {
+      expect(configureSecondaryLZ(primary.id, region).ok).toBe(false);
+    }
+    const write = window.localStorage.setItem.bind(window.localStorage);
+    window.localStorage.setItem = (key, value) => {
+      if (key !== `lzng.lz.${primary.id}` && key !== 'lzng.lz.index') throw new Error('quota');
+      write(key, value);
+    };
+    expect(configureSecondaryLZ(primary.id, 'eu-amsterdam-1').ok).toBe(false);
+    expect(window.localStorage.getItem(`lzng.lz.${primary.id}`)).toBe(before);
+    expect(window.localStorage.getItem('lzng.lz.index')).toBe(index);
+  });
+
   it('copies all Home inputs with stable identities and no cached outputs', () => {
     const model = emptyLzModel();
     model.foundation.drRegion = 'eu-amsterdam-1';

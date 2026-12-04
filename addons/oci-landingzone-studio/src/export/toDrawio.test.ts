@@ -120,15 +120,16 @@ describe('toDrawioXml', () => {
   });
 
   it('adds a Security Zone shield image to secure compartments only', () => {
-    // default model: prod is a Security Zone, preprod is not
-    const xml = toDrawioXml(buildGraph(emptyLzModel()));
+    const model = emptyLzModel();
+    model.environments[0].securityZone = true;
+    const xml = toDrawioXml(buildGraph(model));
     expect(xml).toContain('id="cmp-env-0-shield"');   // prod
     expect(xml).toContain('shape=image;');
     expect(xml).not.toContain('id="cmp-env-1-shield"'); // preprod
   });
 
   it('renders subnets with coloured name/CIDR lines and a route-table icon', () => {
-    const xml = toDrawioXml(buildGraph(emptyLzModel(), 3)); // spoke subnets appear in step 3
+    const xml = toDrawioXml(buildGraph(emptyLzModel(), 3)); // spoke subnets appear in diagram phase 3
     // two-line HTML label: name + CIDR in different colours
     expect(xml).toContain('&lt;font color=&quot;#AA5C32&quot;&gt;');
     expect(xml).toContain('&lt;font color=&quot;#3B5BA9&quot;&gt;');
@@ -157,7 +158,7 @@ describe('toDrawioXml', () => {
   });
 
   it('renders the DRG, a VCN-attachment per VCN, an OSN glyph per VCN, and routing edges', () => {
-    const xml = toDrawioXml(buildGraph(emptyLzModel(), 3)); // spoke VCNs + their attachments appear in step 3
+    const xml = toDrawioXml(buildGraph(emptyLzModel(), 3)); // spoke VCNs + their attachments appear in diagram phase 3
     // single DRG inside the network compartment
     expect(xml).toMatch(/id="drg"[^>]*parent="cmp-network"/);
     const drgCell = xml.match(/id="drg"[^>]+/)?.[0] ?? '';
@@ -196,7 +197,7 @@ describe('toDrawioXml', () => {
   });
 
   it('exports VM endpoint cells only when the endpoints layer is on, icon-less subnets only', () => {
-    // endpoints belong to the step-3 spoke layer — none at step 2 even with the flag
+    // endpoints belong to the phase-3 spoke layer — none at phase 2 even with the flag
     expect(toDrawioXml(buildGraph(emptyLzModel(), 2, { showEndpoints: true }))).not.toContain('-ep-icon"');
     // off → no endpoint cells
     expect(toDrawioXml(buildGraph(emptyLzModel(), 3))).not.toContain('-ep-icon"');
@@ -213,7 +214,7 @@ describe('toDrawioXml', () => {
     expect(xml).not.toContain('id="hub-vcn-sn-1-ep-icon"');
   });
 
-  it('renders the gray projects compartment + project blocks (step 3)', () => {
+  it('renders the gray projects compartment + project blocks (diagram phase 3)', () => {
     const xml = toDrawioXml(buildGraph(emptyLzModel(), 3));
     // a projects compartment nested in each env compartment
     expect(xml).toMatch(/id="cmp-env-0-projects"[^>]*parent="cmp-env-0"/);
@@ -228,16 +229,16 @@ describe('toDrawioXml', () => {
     expect(projectCompartment).toContain('fillColor=#ECEAE8;');
     expect(xml.match(/id="cmp-platform"[^>]+/)?.[0]).toContain('fillColor=#FAF8D6;');
     expect(xml.match(/id="cmp-platform"[^>]+/)?.[0]).toContain('fontColor=#3f4750;');
-    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fillColor=#999999;');
-    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fontColor=#ffffff;');
-    // none of this before step 3
+    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fillColor=#FCF9BD;');
+    expect(xml.match(/id="cmp-env-0-platforms"[^>]+/)?.[0]).toContain('fontColor=#3f4750;');
+    // none of this before diagram phase 3
     expect(toDrawioXml(buildGraph(emptyLzModel(), 2))).not.toContain('-projects"');
   });
 
-  it('renders the shared platform row + env platform VCNs with subnets (step 4)', () => {
+  it('renders the shared platform row + env platform VCNs with subnets (diagram phase 4)', () => {
     const base = emptyLzModel();
     const m: LzModel = { ...base, platforms: [{ ...newPlatform('oke_simple', []), id: 'oke', key: 'oke' }], sharedPlatforms: [newSharedPlatform('custom', [])] };
-    // platform roots exist before step 4, but configured child/VCN nodes do not
+    // platform roots exist before diagram phase 4, but configured child/VCN nodes do not
     expect(toDrawioXml(buildGraph(m, 3))).not.toContain('cmp-env-0-platform-comp-0');
     expect(toDrawioXml(buildGraph(m, 3))).not.toContain('shared-plat-vcn-0');
     const xml = toDrawioXml(buildGraph(m, 4));

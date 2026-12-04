@@ -9,6 +9,7 @@ import { deploymentStages, environmentSecurityZonesFile } from '../generator/out
 describe('default deployment settings', () => {
   it('presents preparation, phase 1 inputs and apply, then phase 2 inputs and apply in execution order', () => {
     const config = buildConfig(emptyLzModel());
+    config.hub.kind = 'hub_c';
     const guide = deploymentReadme(config, expectedDeploymentFiles(config));
     const prepare = guide.indexOf('1. Prepare the files');
     const create = guide.indexOf('2. Create and apply phase 1');
@@ -45,6 +46,7 @@ describe('default deployment settings', () => {
     const config = buildConfig(emptyLzModel());
     config.cis_level = cis;
     config.hub.kind = 'hub_c';
+    config.security_targets = ['prod'];
     const addOn = environmentSecurityZonesFile(cis);
     const files = expectedDeploymentFiles(config);
     expect(files).toContain(addOn);
@@ -85,8 +87,8 @@ describe('default deployment settings', () => {
     const [first, second] = guide.split('3. Update and apply phase 2');
     expect(first).toContain('security_cis2.json');
     expect(first).toContain('observability_cis2.json');
-    expect(second).toContain('observability_cis2.json');
-    expect(second).toContain('security_cis2.json');
+    expect(second).toBeUndefined();
+    expect(guide).not.toContain('phase 2');
     expect(guide).not.toContain('save_output');
     expect(guide).not.toContain('oci_dependency_objects');
     expect(guide).not.toContain('private GitHub');
@@ -116,7 +118,7 @@ describe('default deployment settings', () => {
     expect(steps.includes('encryption keys')).toBe(cis === 2);
     expect(deploymentCliSteps(config).join('\n').replaceAll('`', '')).toContain('local_dependency_file_paths to the absolute paths of compartments_output.json and network_output.json');
     const guide = deploymentReadme(config, expectedDeploymentFiles(config));
-    expect(guide.indexOf('On Home, set save_output')).toBeLessThan(guide.indexOf('2. Create and apply phase 1'));
+    expect(guide.indexOf('On Primary, set save_output')).toBeLessThan(guide.indexOf('2. Create and apply'));
     expect(guide.indexOf('Set oci_dependency_objects')).toBeLessThan(guide.indexOf('Select Create'));
     expect(guide).not.toContain('Set save_output = true to write runtime outputs');
   });
@@ -125,9 +127,9 @@ describe('default deployment settings', () => {
     const config = buildConfig(emptyLzModel());
     config.dr_region = 'eu-amsterdam-1';
     const guide = deploymentReadme(config, expectedDeploymentFiles(config));
-    expect(guide.indexOf('Set save_output = true')).toBeGreaterThan(guide.indexOf('2. Create and apply phase 1'));
+    expect(guide.indexOf('Set save_output = true')).toBeGreaterThan(guide.indexOf('2. Create and apply'));
     expect(guide.indexOf('Set save_output = true')).toBeLessThan(guide.indexOf('Select Create'));
-    expect(guide.indexOf('Retain compartments_output.json and network_output.json')).toBeGreaterThan(guide.indexOf('Save the updated variables'));
+    expect(guide.indexOf('Retain compartments_output.json and network_output.json')).toBeGreaterThan(guide.indexOf('Select Create'));
     expect(guide).not.toContain('oci_dependency_objects');
   });
 

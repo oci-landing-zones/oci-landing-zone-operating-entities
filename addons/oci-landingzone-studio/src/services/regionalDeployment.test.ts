@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyLzModel } from '../model/defaults';
 import { createRegionalModel, validateRegionalDeployment } from './regionalDeployment';
+import { foundationDeploymentStacks, tenancyHomeRegionFor } from './deploymentTopology';
 import { validateRemotePeering } from './remotePeering';
 import { buildConfig, serializeConfig } from './lzConfig';
 import { importConfig } from './importConfig';
@@ -21,12 +22,55 @@ describe('regional designs in the standard model', () => {
     const config = buildConfig(model);
     model.foundation.stackScope = 'regional';
     expect(model).toEqual({ ...before, foundation: { ...before.foundation, stackScope: 'regional' } });
-    expect(buildConfig(model)).toEqual({ ...config, stack_scope: 'regional' });
+    const regionalConfig = { ...config, stack_scope: 'regional' as const, cost_governance: { tags_enabled: false, budgets: {} } };
+    expect(buildConfig(model)).toEqual(regionalConfig);
+    expect(buildConfig(model)).toHaveProperty('cost_governance.tags_enabled', false);
     expect(serializeConfig(model)).toContain("stack_scope: 'regional'");
     model.foundation.stackScope = 'complete';
     expect(model).toEqual({ ...before, foundation: { ...before.foundation, stackScope: 'complete' } });
     expect(buildConfig(model)).toEqual({ ...config, stack_scope: 'complete' });
   });
+  it('validates Home independently and requires a distinct Secondary only for a paired deployment', () => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, { tenancyHomeRegion: 'eu-madrid-1', deploymentMode: 'primary-secondary' });
+    expect(validateRegionalDeployment(model)).toEqual(['Foundation → Deployment: Select a secondary region.']);
+    model.foundation.drRegion = model.foundation.region;
+    expect(validateRegionalDeployment(model).join(' ')).toContain('different from the Primary region');
+    model.foundation.drRegion = model.foundation.tenancyHomeRegion;
+    expect(validateRegionalDeployment(model)).toEqual([]);
+    expect(foundationDeploymentStacks(model.foundation)).toEqual(['primary', 'secondary']);
+    model.foundation.tenancyHomeRegion = 'eu-madrid-2';
+    expect(validateRegionalDeployment(model)).toEqual(['Foundation → Deployment: Select a tenancy home region in this realm.']);
+    model.foundation.tenancyHomeRegion = '';
+    expect(validateRegionalDeployment(model)).toEqual(['Foundation → Deployment: Select a tenancy home region.']);
+    model.foundation.deploymentMode = 'primary-only';
+    expect(buildConfig(model).dr_region).toBeUndefined();
+    expect(foundationDeploymentStacks(model.foundation)).toEqual(['primary']);
+  });
+
+  it('requires the linked CIS Level 2 Primary configuration to grant access to this Secondary region', () => {
+    const primary = emptyLzModel();
+    const secondary = createRegionalModel();
+    Object.assign(secondary.foundation, { homeRegion: primary.foundation.region, region: 'eu-amsterdam-1' });
+    expect(validateRegionalDeployment(secondary, primary).join(' ')).toContain('linked Primary configuration');
+    primary.foundation.drRegion = secondary.foundation.region;
+    expect(validateRegionalDeployment(secondary, primary)).toEqual([]);
+    primary.foundation.deploymentMode = 'primary-only';
+    expect(validateRegionalDeployment(secondary, primary).join(' ')).toContain('linked Primary configuration');
+    secondary.foundation.cisLevel = 1;
+    expect(validateRegionalDeployment(secondary, primary)).toEqual([]);
+  });
+
+  it('uses the saved Primary as the implicit tenancy Home for older exports', () => {
+    const config = buildConfig(emptyLzModel());
+    config.region = 'eu-amsterdam-1';
+    config.region_short_name = 'ams';
+    delete config.tenancy_home_region;
+    const { model } = importConfig(config);
+    expect(tenancyHomeRegionFor(model.foundation)).toBe('eu-amsterdam-1');
+    expect(buildConfig(model)).toEqual(config);
+  });
+
   it('ignores saved CIDRs of Projects VCNs omitted from the config', () => {
     const model = emptyLzModel();
     model.environments[0].projectNetworkEnabled = false;

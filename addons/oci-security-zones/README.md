@@ -19,7 +19,7 @@
 
 The OCI Security Zones add-on extends the [One-OE Landing Zone](../../blueprints/one-oe/runtime/one-stack/readme.md) with optional Security Zones for selected environments.
 
-The blueprint applies **Recipe 01** to the landing-zone compartment. This add-on applies **Recipe 02** to an environment compartment and its subcompartments, using a separate deployment stack. Shared network, platform and security compartments continue to inherit the blueprint's baseline.
+By default, the blueprint applies **Recipe 01** to the landing-zone compartment. This add-on applies **Recipe 02** to an environment compartment and its subcompartments, using a separate deployment stack. When Recipe 01 is enabled, shared network, platform and security compartments inherit the blueprint's baseline.
 
 <p align="center">
   <img src="./images/security-zones.png" width="980" alt="One-OE Security Zones: Recipe 01 on the landing-zone compartment and optional Recipe 02 on an environment compartment">

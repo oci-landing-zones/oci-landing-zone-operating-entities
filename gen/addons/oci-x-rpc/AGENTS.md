@@ -67,7 +67,7 @@ remote_peering_connections: {
 - `peer_region_name` identifies the peer RPC region.
 - Same-tenancy RPC omits both `peer_tenancy_ocid` and `requestor_group_ocid`.
 - A cross-tenancy acceptor sets `peer_tenancy_ocid` to the requestor tenancy and sets `requestor_group_ocid` to the foreign requestor group. It omits `peer_id`.
-- A cross-tenancy requestor sets `peer_tenancy_ocid` to the acceptor tenancy and sets `peer_id` to the acceptor RPC OCID or dependency key. It omits `requestor_group_ocid` because its policy references the local `'id_lz_common'/'grp-lz-network-admin'` group.
+- A cross-tenancy requestor sets `peer_tenancy_ocid` to the acceptor tenancy and sets `peer_id` to the acceptor RPC OCID or dependency key. It omits `requestor_group_ocid` because its policy references `grp-lz-network-admin` in the configured common identity domain (default `id_lz_common`).
 - Multiple entries generate independent RPC objects, attachments, routing surfaces, and cross-tenancy policies. Connection names must be unique within the Landing Zone config.
 
 ## CIDR Guardrails

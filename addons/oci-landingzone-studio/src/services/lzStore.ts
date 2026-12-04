@@ -20,7 +20,8 @@ import type { LzModel } from '../model/types';
 import { emptyLzModel, LZ_MODEL_VERSION, normalizeModel } from '../model/defaults';
 import type { DrDesignDraft } from './disasterRecoveryDesign';
 import { findRegion } from './regions';
-import { syncDrEnvironments } from './linkedDr';
+import { foundationRegionErrors } from './deploymentTopology';
+import { linkedPrimaryRegions, syncDrEnvironments } from './linkedDr';
 import { serializeConfig } from './lzConfig';
 import { isCurrentOutputSet } from '../generator/outputNames';
 import { containsInlineSecrets, stripInlineSecrets } from './hybridConnectivity';
@@ -198,10 +199,49 @@ export function createDrLZ(homeId: string): CreateLzResult {
   if (!home) return { ok: false, message: 'Choose an available Home Region design with valid environments as the Home source.' };
   const model = structuredClone(home.model);
   const region = findRegion(model.foundation.realm, model.foundation.drRegion ?? '');
-  model.foundation = { ...model.foundation, stackScope: 'regional', homeRegion: home.model.foundation.region,
+  model.foundation = { ...model.foundation, stackScope: 'regional', ...linkedPrimaryRegions(home.model.foundation),
     region: region && region.id !== home.model.foundation.region ? region.id : '',
     regionShortName: region && region.id !== home.model.foundation.region ? region.shortName : '', drRegion: undefined };
+  delete model.foundation.deploymentMode;
   return createRecord(`${home.name} DR`, model, new Date(), home.id);
+}
+
+/** Set the Primary's recovery target and reopen or create its matching regional configuration. */
+export function configureSecondaryLZ(primaryId: string, secondaryRegion: string): CreateLzResult {
+  const primary = readHomeRecord(primaryId);
+  if (!primary) return { ok: false, message: 'Choose an available Primary configuration.' };
+  const foundation = primary.model.foundation;
+  const model: LzModel = { ...primary.model, foundation: { ...foundation, drRegion: secondaryRegion, deploymentMode: 'primary-secondary' } };
+  const errors = foundationRegionErrors(model.foundation);
+  const message = errors.tenancyHomeRegion ?? errors.primaryRegion ?? errors.secondaryRegion;
+  if (message) return { ok: false, message };
+  const linked = listLZs().find(({ id }) => {
+    const record = readRecord(id);
+    return record?.homeLzId === primaryId && record.model?.foundation?.region === secondaryRegion;
+  });
+  const existing = linked && getLZ(linked.id);
+  if (foundation.drRegion === secondaryRegion && foundation.deploymentMode === 'primary-secondary') {
+    return existing ? { ok: true, record: existing } : createDrLZ(primaryId);
+  }
+
+  const primaryKey = recordKey(primaryId);
+  try {
+    const originalRecord = window.localStorage.getItem(primaryKey);
+    const originalIndex = window.localStorage.getItem(INDEX_KEY);
+    const saved = saveLZ(primaryId, model);
+    if (!saved.ok) return saved;
+    if (existing) return { ok: true, record: existing };
+
+    const created = createDrLZ(primaryId);
+    if (!created.ok) {
+      // Preserve the previous recovery target if the linked configuration could not be stored.
+      if (originalRecord !== null) window.localStorage.setItem(primaryKey, originalRecord);
+      if (originalIndex !== null) window.localStorage.setItem(INDEX_KEY, originalIndex);
+    }
+    return created;
+  } catch {
+    return { ok: false, message: STORAGE_FAILURE };
+  }
 }
 
 /** Persist the canonical model for an existing record; stamps updatedAt. */

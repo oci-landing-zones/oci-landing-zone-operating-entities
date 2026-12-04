@@ -1,4 +1,5 @@
-import type { OneOeNotifications } from '../model/types';
+import type { DrDesignDraft } from './disasterRecoveryDesign';
+import type { LzModel, OneOeNotifications } from '../model/types';
 
 export function notificationEmailError(value: string | undefined): string | null {
   if (!value?.trim()) return 'Enter at least one notification email address.';
@@ -12,11 +13,20 @@ export function notificationEmailError(value: string | undefined): string | null
   return null;
 }
 
-export function validateNotificationEmails(notifications: OneOeNotifications | undefined, regional = false): string[] {
+export function validateNotificationEmails(notifications: OneOeNotifications | undefined, regional = false, cloudGuardEnabled = true): string[] {
   const single = notifications?.useSingleRecipient ?? Boolean(notifications?.default);
   const topics = single ? ['default'] as const : ['cloudguard', 'iam', 'network', 'security'] as const;
-  return topics.filter((topic) => !regional || topic === 'default' || topic === 'network' || topic === 'security').flatMap((topic) => {
+  return topics.filter((topic) => (cloudGuardEnabled || topic !== 'cloudguard') && (!regional || topic === 'default' || topic === 'network' || topic === 'security')).flatMap((topic) => {
     const error = notificationEmailError(notifications?.[topic]);
-    return error ? [`Foundation notifications (${topic === 'default' ? 'all topics' : topic}): ${error}`] : [];
+    return error ? [`Governance → Notifications (${topic === 'default' ? 'all topics' : topic}): ${error}`] : [];
   });
+}
+
+/** Validate recipients before serialization removes empty list entries. */
+export function deploymentNotificationErrors(model: LzModel, legacyDr?: DrDesignDraft): string[] {
+  const { notifications, stackScope, cloudGuardEnabled } = model.foundation;
+  const errors = validateNotificationEmails(notifications, !legacyDr && stackScope === 'regional', cloudGuardEnabled !== false);
+  return legacyDr
+    ? [...new Set([...errors, ...validateNotificationEmails(legacyDr.notifications ?? notifications, true, false)])]
+    : errors;
 }

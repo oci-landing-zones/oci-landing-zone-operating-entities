@@ -15,6 +15,7 @@ describe('linked environment synchronization', () => {
     dr.environments[0].projectNetworkEnabled = false;
     dr.environments[0].network = { vcnCidr: '172.16.0.0/21', subnets: [{ name: 'recovery', cidr: '172.16.1.0/24' }] };
     const home = emptyLzModel();
+    home.foundation.tenancyHomeRegion = 'eu-madrid-1';
     home.environments = [home.environments[1], { ...home.environments[0], name: 'production', securityZone: false },
       { id: 'added', name: 'dev', securityZone: false, network: envNetworkDefaults(2, 'dev') }];
     const snapshot = structuredClone({ dr, home });
@@ -23,7 +24,7 @@ describe('linked environment synchronization', () => {
     expect(synced.environments[1]).toMatchObject({ name: 'production', securityZone: false, network: dr.environments[0].network, projectNetworkEnabled: false });
     expect(synced.environments[2]).toEqual(home.environments[2]);
     expect(synced.environments[2].network).not.toBe(home.environments[2].network);
-    expect(synced.foundation).toMatchObject({ stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1' });
+    expect(synced.foundation).toMatchObject({ stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1', tenancyHomeRegion: 'eu-madrid-1' });
     expect({ dr, home }).toEqual(snapshot);
   });
 
@@ -114,4 +115,25 @@ describe('linked environment synchronization', () => {
     const dr = regional();
     expect(syncDrEnvironments(dr, emptyLzModel())).toBe(dr);
   });
+});
+
+it('inherits disabled FinOps tagging from Home without sharing mutable settings', () => {
+  const home = emptyLzModel(); const dr = emptyLzModel(); dr.foundation.stackScope = 'regional';
+  home.foundation.costGovernance = { requireTagValues: false, useSingleRecipient: true, recipients: '', budgets: {}, tagsEnabled: false };
+  const synced = syncDrEnvironments(dr, home);
+  expect(synced.foundation.costGovernance?.tagsEnabled).toBe(false);
+  expect(synced.foundation.costGovernance).not.toBe(home.foundation.costGovernance);
+  home.foundation.costGovernance.tagsEnabled = true;
+  expect(syncDrEnvironments(synced, home).foundation.costGovernance?.tagsEnabled).toBe(true);
+});
+
+it('preserves the latest Home Security Zone and scanning settings when linked', () => {
+  const home = emptyLzModel();
+  home.foundation.landingZoneSecurityZone = false;
+  home.foundation.vulnerabilityScanningEnabled = false;
+  const dr = syncDrEnvironments(regional(), home);
+  expect(dr.foundation.landingZoneSecurityZone).toBe(false);
+  expect(dr.foundation.vulnerabilityScanningEnabled).toBe(false);
+  home.foundation.vulnerabilityScanningEnabled = true;
+  expect(syncDrEnvironments(dr, home).foundation.vulnerabilityScanningEnabled).toBe(true);
 });

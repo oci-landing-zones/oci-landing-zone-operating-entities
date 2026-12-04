@@ -5,14 +5,115 @@ import { emptyLzModel } from '../../model/defaults';
 import { WizardProvider } from '../wizardContext';
 import { emptyHybridConnectivity, newVpn } from '../../services/hybridConnectivity';
 import ReviewStep from './ReviewStep';
-import { serializeConfig } from '../../services/lzConfig';
+import { buildConfig, serializeConfig } from '../../services/lzConfig';
+import { deploymentReadme } from '../../services/deployment';
+import { defaultCostGovernance } from '../../services/costGovernance';
 
 const stored = vi.hoisted(() => ({ outputs: {} as Record<string, { config: string; files: Record<string, string> }> }));
 vi.mock('react-router-dom', async (original) => ({ ...await original<typeof import('react-router-dom')>(), useParams: () => ({ id: 'dr' }) }));
 vi.mock('../../services/lzStore', async (original) => ({ ...await original<typeof import('../../services/lzStore')>(), getOutputs: (id: string) => stored.outputs[id] ?? null }));
 beforeEach(() => { stored.outputs = {}; });
 
+describe('diagram export readiness', () => {
+  const model = emptyLzModel();
+  model.foundation.notifications!.default = 'ops@example.com';
+  model.foundation.costGovernance!.recipients = 'ops@example.com';
+
+  it.each(['editing', 'loading', 'error'] as const)('explains a %s preview next to export and keeps the ZIP available', (diagramStatus) => {
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Home" getDiagram={() => ({ nodes: [], edges: [] })} diagramStatus={diagramStatus}
+        diagramFields={['Projects · prod · VCN CIDR']} diagramError="A subnet is missing." onRetryPreview={() => {}} />
+    </WizardProvider></MemoryRouter>);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Export diagram/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Download files/);
+    expect(html.includes('Projects · prod · VCN CIDR')).toBe(diagramStatus === 'editing');
+    expect(html.includes('Preparing the diagram preview…')).toBe(diagramStatus === 'loading');
+    expect(html.includes('A subnet is missing.')).toBe(diagramStatus === 'error');
+    expect(html.includes('Retry preview')).toBe(diagramStatus === 'error');
+  });
+});
+
 describe('Resource Manager deployment link', () => {
+  it('identifies all three regions and the stack region when tenancy Home differs from Primary', () => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, { tenancyHomeRegion: 'eu-madrid-1', region: 'eu-frankfurt-1',
+      deploymentMode: 'primary-secondary', drRegion: 'eu-amsterdam-1' });
+    const markup = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Three regions" />
+    </WizardProvider></MemoryRouter>);
+    for (const [label, region] of [['Tenancy home region', 'eu-madrid-1'], ['Primary region', 'eu-frankfurt-1'], ['Secondary region', 'eu-amsterdam-1']]) {
+      expect(markup).toMatch(new RegExp(`>${label}</dt><dd[^>]*>${region}</dd>`));
+    }
+    const guide = deploymentReadme(buildConfig(model), ['network.json']);
+    expect(guide).toContain('Create the Primary deployment stack in eu-frankfurt-1.');
+    expect(guide).toContain('The tenancy Home region is eu-madrid-1.');
+  });
+
+  it('shows a recoverable cost-center error and blocks download after an environment is deleted', () => {
+    const model = emptyLzModel();
+    model.foundation.costGovernance = { ...defaultCostGovernance(), costCenterFilters: {
+      CC12345: { platform: null, environment: ['environment:deleted'], project: null },
+    } };
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Recoverable design" /></WizardProvider></MemoryRouter>);
+    expect(html).toContain('selected environment is no longer available');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Download files<\/button>/);
+  });
+  it('shows one plan and apply in Resource Manager and CLI for a package of final files', () => {
+    const model = emptyLzModel();
+    model.foundation.cisLevel = 1;
+    model.environments = [];
+    model.projects = [];
+    model.foundation.drRegion = 'eu-amsterdam-1';
+    const files = ['network.json', 'iam.json', 'governance.json', 'security_cis1.json', 'observability_cis1.json'];
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Home" generatedFiles={files} />
+    </WizardProvider></MemoryRouter>);
+    const inputs = html.match(/<ul class="deployment-files" aria-label="Deployment files">([\s\S]*?)<\/ul>/)?.[1];
+    for (const file of files) expect(inputs).toContain(file);
+    expect(html).toContain('one plan and apply');
+    expect(html).not.toMatch(/phase [12]/i);
+    expect(html).toContain('compartments_output.json');
+    expect(html).toContain('network_output.json');
+    expect(html).toContain('terraform apply deployment.tfplan');
+  });
+
+  it('hands off environment zones after the base apply with separate state and compartment outputs', () => {
+    const model = emptyLzModel();
+    model.foundation.cisLevel = 2;
+    const files = ['network.json', 'security_cis2.json', 'security_zones_environment_cis2.json'];
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Home" generatedFiles={files} />
+    </WizardProvider></MemoryRouter>);
+    const inputs = html.match(/<ul class="deployment-files" aria-label="Deployment files">([\s\S]*?)<\/ul>/)?.[1];
+    expect(inputs).toContain('security_cis2.json');
+    expect(inputs).not.toContain('security_zones_environment');
+    const handoff = html.split('Deploy optional environment Security Zones')[1];
+    expect(handoff).toContain('security_zones_environment_cis2.json');
+    expect(handoff).toContain('separate Security Zones stack and state');
+    expect(handoff).toContain('compartments_output.json');
+    expect(html).toContain('save_output');
+    expect(html).not.toMatch(/phase [12]/i);
+  });
+
+  it.each([
+    { staged: false, zones: true, steps: ['3. Deploy optional environment Security Zones', '4. Complete external setup'] },
+    { staged: true, zones: true, steps: ['4. Deploy optional environment Security Zones', '5. Complete external setup'] },
+    { staged: false, zones: false, steps: ['3. Complete external setup'] },
+    { staged: true, zones: false, steps: ['4. Complete external setup'] },
+  ])('numbers the same follow-up steps in Review and the ZIP guide (staged=$staged, zones=$zones)', ({ staged, zones, steps }) => {
+    const model = emptyLzModel();
+    model.hybridConnectivity = emptyHybridConnectivity();
+    model.hybridConnectivity.ipsecs.office = newVpn('office');
+    const files = ['network.json', ...(staged ? ['oke.json'] : []), ...(zones ? ['security_zones_environment_cis2.json'] : [])];
+    const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Home" generatedFiles={files} />
+    </WizardProvider></MemoryRouter>);
+    const guide = deploymentReadme(buildConfig(model), files);
+    const followUp = /Deploy optional environment Security Zones|Complete external setup/;
+    expect([...html.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1]).filter((heading) => followUp.test(heading))).toEqual(steps);
+    expect(guide.split('\n').filter((heading) => followUp.test(heading))).toEqual(steps);
+  });
+
   it('uses current factory files instead of cached files while retaining Hub C backend selection', () => {
     const model = emptyLzModel();
     model.foundation.stackScope = 'regional';
@@ -39,14 +140,15 @@ describe('Resource Manager deployment link', () => {
     Object.assign(dr.foundation, { stackScope: 'regional', homeRegion: home.foundation.region, region: 'eu-amsterdam-1', regionShortName: 'ams' });
     const markup = renderToStaticMarkup(<MemoryRouter basename="/studio" initialEntries={['/studio/lz/dr']}><WizardProvider initialModel={dr} homeSource={{ id: 'home', model: home }}><ReviewStep designName="DR" /></WizardProvider></MemoryRouter>);
     expect(markup).toContain('href="/studio/lz/home?step=review"');
-    expect(markup.indexOf('Open Home Region Review')).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
-    expect(markup.indexOf('Open Home Region Review')).toBeLessThan(markup.indexOf('2. Create and apply phase 1'));
+    expect(markup.indexOf('Open Primary deployment Review')).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
+    expect(markup.indexOf('Open Primary deployment Review')).toBeLessThan(markup.indexOf('2. Create and apply'));
     expect(markup).not.toContain('Deploy optional environment Security Zones');
   });
 
   it('guides selected environment zones separately from the Hub C deployment preview', () => {
     const model = emptyLzModel();
     model.network.hubKind = 'hub_c';
+    model.environments[0].securityZone = true;
     const markup = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
     const [base, separate] = markup.split('Deploy optional environment Security Zones');
     expect(base).toContain('network_backends.json');
@@ -59,6 +161,7 @@ describe('Resource Manager deployment link', () => {
 
   it('summarizes enabled Bastion access and blocks downloads for an invalid client allowlist', () => {
     const model = emptyLzModel();
+    model.foundation.costGovernance!.recipients = 'finops@example.com';
     model.foundation.notifications!.default = 'ops@example.com';
     model.bastion = { enabled: true, clientCidrs: '203.0.113.10/32', maxSessionTtlInSeconds: 3600 };
     const render = () => renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Bastion" /></WizardProvider></MemoryRouter>);
@@ -66,7 +169,7 @@ describe('Resource Manager deployment link', () => {
     const summary = render().split('Deploy with OCI Resource Manager')[0];
     expect(summary).not.toContain('Bastion access guide');
     expect(summary).not.toContain('Connect through OCI Bastion');
-    expect(render().indexOf('After deployment')).toBeGreaterThan(render().indexOf('3. Update and apply phase 2'));
+    expect(render().indexOf('After deployment')).toBeGreaterThan(render().indexOf('2. Create and apply'));
     expect(render()).toContain('Connect through OCI Bastion');
     expect(render()).not.toMatch(/<button[^>]*disabled[^>]*>Download files/);
     model.bastion.clientCidrs = '0.0.0.0/0';
@@ -92,9 +195,9 @@ describe('Resource Manager deployment link', () => {
     const markup = renderToStaticMarkup(
       <MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="DR" /></WizardProvider></MemoryRouter>,
     );
-    const guidance = markup.indexOf('Deploy the Home Region stack first with matching compartments, project and platform IAM, and governance.');
+    const guidance = markup.indexOf('Deploy the Primary stack first with matching compartments, project and platform IAM, and governance.');
     expect(guidance).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
-    expect(guidance).toBeLessThan(markup.indexOf('2. Create and apply phase 1'));
+    expect(guidance).toBeLessThan(markup.indexOf('2. Create and apply'));
   });
 
   it('opens stack creation with the pinned orchestrator and private-bucket source', () => {
@@ -149,7 +252,7 @@ it.each([1, 2] as const)('retains Home prerequisites for CIS%d DR with connectiv
   model.hybridConnectivity = emptyHybridConnectivity();
   model.hybridConnectivity.ipsecs.office = newVpn('office');
   const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="DR" /></WizardProvider></MemoryRouter>);
-  expect(html).toContain('Deploy the Home Region stack first');
+  expect(html).toContain('Deploy the Primary stack first');
   expect(html.replace(/<[^>]*>/g, '')).toContain('compartments_output.json and network_output.json');
   expect(html).toContain('oci_dependency_objects');
   expect(html.includes('encryption keys')).toBe(cisLevel === 2);
@@ -166,15 +269,13 @@ it('lists the Hub C backend network in phase 2 and identifies preliminary file l
 });
 
 it('shows each phase input list before its apply action and keeps unrelated alternatives out of Home', () => {
-  const model = emptyLzModel();
-  model.environments.forEach((environment) => { environment.securityZone = false; });
-  const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
+  const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={emptyLzModel()}><ReviewStep designName="Home" generatedFiles={['iam.json', 'governance.json', 'network.json', 'security_cis2.json', 'observability_cis2.json', 'oke.json']} /></WizardProvider></MemoryRouter>);
   const prepare = html.indexOf('1. Prepare the files');
   const create = html.indexOf('2. Create and apply phase 1');
   const firstInputs = html.indexOf('>security_cis2.json</code>');
   const firstApply = html.indexOf('Select Create');
   const update = html.indexOf('3. Update and apply phase 2');
-  const finalInputs = html.indexOf('>security_cis2.json</code>', update);
+  const finalInputs = html.indexOf('>oke.json</code>');
   const finalApply = html.indexOf('Save the updated variables');
   expect(prepare).toBeGreaterThan(-1);
   expect(create).toBeGreaterThan(prepare);
@@ -192,7 +293,7 @@ it('shows each phase input list before its apply action and keeps unrelated alte
 });
 
 it('distinguishes deployment filenames from settings and omits design-source explanations', () => {
-  const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={emptyLzModel()}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
+  const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={emptyLzModel()}><ReviewStep designName="Home" generatedFiles={['network.json', 'security_cis2.json']} /></WizardProvider></MemoryRouter>);
   const cli = html.split('Terraform CLI or CI/CD alternative')[1];
   for (const text of ['local_config_file_paths', 'tenancy_ocid', 'region']) {
     expect(cli).toContain(`<span class="required-setting-name">${text}</span>`);
@@ -204,8 +305,7 @@ it('distinguishes deployment filenames from settings and omits design-source exp
   expect(cli).toContain('<span class="required-setting-value">&quot;file&quot;</span>');
   expect(cli).toContain('<code class="deployment-file">deployment.tfvars</code>');
   expect(html).toContain('<code class="deployment-file">network.json</code>');
-  expect(html).toContain('<ul class="deployment-files" aria-label="Phase 1 files"><li><code class="deployment-file">');
-  expect(html).toContain('<ul class="deployment-files" aria-label="Phase 2 files"><li><code class="deployment-file">');
+  expect(html).toContain('<ul class="deployment-files" aria-label="Deployment files"><li><code class="deployment-file">');
   expect(html).not.toContain('config.jsonnet');
   expect(cli).not.toContain('`');
 });
