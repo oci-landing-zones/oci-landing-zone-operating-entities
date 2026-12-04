@@ -105,6 +105,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
   const { id } = useParams();
   const [busy, setBusy] = useState(false);
   const [diagramBusy, setDiagramBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const generationRequest = useRef<AbortController | null>(null);
   const diagramRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { generationRequest.current?.abort(); }, []);
@@ -193,6 +194,27 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
     if (generated && isCurrentOutputSet(generated, currentConfig.current)) downloadResult(generated);
   }
 
+  async function downloadArchitecturePdf() {
+    if (generationRequest.current || !getDiagram || !diagramReady || contractErrors.length) return;
+    setPdfBusy(true);
+    setError(null);
+    try {
+      const diagram = getDiagram();
+      const generated = result && !stale ? result : await run();
+      if (!generated || !isCurrentOutputSet(generated, currentConfig.current)) return;
+      const { architectureReport, createArchitecturePdf } = await import('../../export/architecturePdf');
+      const report = architectureReport(designName, model, diagram, generated.files);
+      const bytes = await createArchitecturePdf(report);
+      if (generated.config !== currentConfig.current) return;
+      const filename = bundleFilename(designName).replace(/-lz-outputs\.zip$/, '-lz-design.pdf');
+      downloadBlob(filename, new Blob([bytes], { type: 'application/pdf' }));
+    } catch {
+      setError('Could not export the architecture PDF. Check the current design and try again.');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
   async function downloadDrawio() {
     const filename = bundleFilename(designName).replace(/-lz-outputs\.zip$/, '.drawio');
     const controller = new AbortController();
@@ -272,14 +294,18 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
           <div style={local.runRow}>
             <button
               type="button"
-              style={busy || contractErrors.length > 0 ? { ...local.primary, ...local.primaryOff, cursor: busy ? 'progress' : 'not-allowed' } : local.primary}
+              style={busy || pdfBusy || contractErrors.length > 0 ? { ...local.primary, ...local.primaryOff, cursor: busy ? 'progress' : 'not-allowed' } : local.primary}
               onClick={generateAndDownload}
-              disabled={busy || contractErrors.length > 0}
+              disabled={busy || pdfBusy || contractErrors.length > 0}
             >
               {busy ? 'Preparing download…' : 'Download files'}
             </button>
             <button type="button" style={local.secondary} onClick={downloadDrawio} disabled={!diagramReady || !getDiagram || diagramBusy}>
               {diagramBusy ? 'Preparing diagram…' : 'Export diagram (.drawio)'}
+            </button>
+            <button type="button" style={local.secondary} onClick={downloadArchitecturePdf}
+              disabled={!diagramReady || !getDiagram || busy || pdfBusy || contractErrors.length > 0}>
+              {pdfBusy ? 'Preparing PDF…' : 'Export LZ design (pdf)'}
             </button>
           </div>
 
