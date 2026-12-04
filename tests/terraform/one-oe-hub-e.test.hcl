@@ -8,7 +8,8 @@ suite "one_oe_hub_e" {
 
   fixture "hub_e" {
     terraform {
-      source = "./hub-e"
+      source              = "builtin:oci-landing-zone"
+      orchestrator_source = "https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/fdd9c71316462cb08ca4f8db61601f423c1f7e3c.zip//terraform-oci-modules-orchestrator-fdd9c71316462cb08ca4f8db61601f423c1f7e3c"
       vars_files = [
         "../../blueprints/one-oe/runtime/one-stack/oneoe_iam.json",
         "../../blueprints/one-oe/runtime/one-stack/oneoe_network_hub_e.json",
@@ -16,16 +17,16 @@ suite "one_oe_hub_e" {
         "./hub-e-overrides.tfvars.json",
       ]
       vars = {
-        tenancy_ocid              = "${env.OCI_TEST_TENANCY_OCID}"
-        region                    = "eu-frankfurt-1"
-        probe_availability_domain = "${env.OCI_TEST_AVAILABILITY_DOMAIN}"
-        probe_image_ocid          = "${env.OCI_TEST_IMAGE_OCID}"
-        probe_run_id              = suffix
+        tenancy_ocid     = env.OCI_TEST_TENANCY_OCID
+        region           = "eu-frankfurt-1"
+        probe_image_ocid = env.OCI_TEST_IMAGE_OCID
+        run_suffix       = suffix
       }
 
       name_suffix_fields = ["name", "display_name"]
       name_suffix_exclude_paths = [
         "tags_configuration.namespaces.*.tags.*.name",
+        "instances_configuration.instances.*.cloud_agent.plugins.*.name",
         # OCI routing policy and rule names forbid hyphens. Action names are enums.
         "network_configuration.network_configuration_categories.*.non_vcn_specific_gateways.l7_load_balancers.*.routing_policies.*.name",
         "network_configuration.network_configuration_categories.*.non_vcn_specific_gateways.l7_load_balancers.*.routing_policies.*.rules.*.name",
@@ -261,7 +262,7 @@ suite "one_oe_hub_e" {
 
     assert "hub_load_balancer_reaches_prod_web" {
       type            = "http"
-      url             = "http://${output.hub_load_balancer_ip}/testapp1/"
+      url             = "http://${output.load_balancer_ip}/testapp1/"
       expected_status = 200
       body_contains   = "hub-e-web-${suffix}"
       timeout         = "5s"
@@ -272,57 +273,96 @@ suite "one_oe_hub_e" {
       }
     }
 
-    assert "prod_web_reaches_app_on_http" {
-      type        = "console_probe"
-      instance_id = output.probe_instance_ids.web
-      result      = "app_http_allowed"
+    assert "prod_web_reaches_app_on_tcp_80" {
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PROD-WEB-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-APP-PROBE"].id
+      destination_port        = 80
+      timeout                 = "5s"
+
+      retry {
+        timeout  = "35m"
+        interval = "15s"
+      }
     }
 
     assert "prod_web_reaches_app_on_tcp_443" {
-      type        = "console_probe"
-      instance_id = output.probe_instance_ids.web
-      result      = "app_443_allowed"
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PROD-WEB-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-APP-PROBE"].id
+      destination_port        = 443
+      timeout                 = "5s"
+
+      retry {
+        timeout  = "12m"
+        interval = "15s"
+      }
     }
 
-    assert "prod_web_cannot_reach_app_on_8080" {
-      type        = "console_probe"
-      depends_on  = ["prod_web_reaches_app_on_http"]
-      instance_id = output.probe_instance_ids.web
-      result      = "app_alt_port_blocked"
+    assert "prod_app_reaches_data_on_tcp_1521" {
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PROD-APP-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-DATA-PROBE"].id
+      destination_port        = 1521
+      timeout                 = "5s"
+
+      retry {
+        timeout  = "12m"
+        interval = "15s"
+      }
     }
 
-    assert "prod_app_reaches_database_on_tcp_1521" {
-      type        = "console_probe"
-      instance_id = output.probe_instance_ids.app
-      result      = "app_db_allowed"
+    assert "preprod_web_reaches_public_hub_on_tcp_80" {
+      type               = "tcp"
+      source_instance_id = output.compute_resources.instances["PREPROD-WEB-PROBE"].id
+      host               = output.load_balancer_ip
+      port               = 80
+      timeout            = "5s"
+
+      retry {
+        timeout  = "12m"
+        interval = "15s"
+      }
     }
 
-    assert "prod_web_cannot_bypass_app_to_reach_database" {
-      type        = "console_probe"
-      depends_on  = ["prod_app_reaches_database_on_tcp_1521"]
-      instance_id = output.probe_instance_ids.web
-      result      = "web_db_blocked"
+    assert "prod_web_cannot_reach_app_on_tcp_8080" {
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PROD-WEB-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-APP-PROBE"].id
+      destination_port        = 8080
+      timeout                 = "5s"
+      expect                  = "fail"
+      expect_error            = "timeout"
     }
 
-    assert "preprod_private_guest_can_reach_public_hub_endpoint" {
-      type        = "console_probe"
-      instance_id = output.probe_instance_ids.preprod
-      result      = "preprod_public_egress"
-      timeout     = "20m"
+    assert "prod_web_cannot_bypass_app_to_reach_data" {
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PROD-WEB-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-DATA-PROBE"].id
+      destination_port        = 1521
+      timeout                 = "5s"
+      expect                  = "fail"
+      expect_error            = "timeout"
     }
 
-    assert "preprod_cannot_reach_prod_app" {
-      type        = "console_probe"
-      depends_on  = ["preprod_private_guest_can_reach_public_hub_endpoint", "prod_web_reaches_app_on_http"]
-      instance_id = output.probe_instance_ids.preprod
-      result      = "preprod_app_blocked"
+    assert "preprod_web_cannot_reach_prod_app" {
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PREPROD-WEB-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-APP-PROBE"].id
+      destination_port        = 80
+      timeout                 = "5s"
+      expect                  = "fail"
+      expect_error            = "timeout"
     }
 
-    assert "preprod_cannot_reach_prod_database" {
-      type        = "console_probe"
-      depends_on  = ["preprod_private_guest_can_reach_public_hub_endpoint", "prod_app_reaches_database_on_tcp_1521"]
-      instance_id = output.probe_instance_ids.preprod
-      result      = "preprod_db_blocked"
+    assert "preprod_web_cannot_reach_prod_data" {
+      type                    = "tcp"
+      source_instance_id      = output.compute_resources.instances["PREPROD-WEB-PROBE"].id
+      destination_instance_id = output.compute_resources.instances["PROD-DATA-PROBE"].id
+      destination_port        = 1521
+      timeout                 = "5s"
+      expect                  = "fail"
+      expect_error            = "timeout"
     }
   }
 }
