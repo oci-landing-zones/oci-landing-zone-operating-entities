@@ -44,10 +44,18 @@ the environment network compartment, and the factory does not generate
 per-subnet IAM conditions. Use dedicated allocations for separate CIDR and
 operational management. Prefer shared subnets for address efficiency.
 
-`subnet_routing` defaults to `vcn`. Set `hub` with Hub A, B, or C to route
+`subnet_routing` defaults to `vcn`. Set `hub` with Hub A, B, C, or D to route
 traffic between different subnets through the hub firewall; Hub E rejects it.
 Same-subnet traffic remains local and requires NSGs and security lists. Hub C
 requires real firewall backend targets in place of the generated non-working placeholders. NLB backends support VM primary and qualified secondary-interface keys; see the [Hub C backend contract](../addons/oci-hub-models/hub_c/readme.md#backend-targets).
+
+### Hub D: Active/Passive third-party firewalls
+
+Use `hub.kind: 'hub_d'` for the network infrastructure supporting a separately deployed firewall pair. The initial `network.json` omits routes to floating private IPs. After deploying and testing the firewalls, set both `hub.floating_ip_targets.trust` and `hub.floating_ip_targets.untrust` to the actual private-IP OCIDs or dependency references and regenerate the network input for the existing stack.
+
+The default subnets are `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns` (each `/24`) and `ha` (`/28`). An explicit subnet map must supply all seven. Firewall appliances, floating IPs, HA automation and firewall IAM remain externally managed.
+
+The published entrypoints `oneoe_network_hub_d.jsonnet` and `oneoe_network_hub_d_fw.jsonnet` select the base and firewall profiles. The latter uses illustrative OCID placeholders which must be replaced before deployment. Both reuse the shared builders and cost-governance configuration.
 
 ### Optional hub Bastion
 

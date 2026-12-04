@@ -49,12 +49,12 @@ Do not use this skill as the first response to an open-ended customer request su
 | Stack scope | `stack_scope` defaults to `complete`; `regional` supports platforms and registered extensions, including regional CIS2 Vaults/keys, while omitting home-owned IAM, governance, Cloud Guard, and Security Zones. |
 | DR region | Set `dr_region` on the complete home config to include the selected DR Object Storage service in its key-use policy. The regional source has its own `region` and `region_short_name`. |
 | Security targets | Recipe 01 is the complete-stack baseline. Set `security_targets` for optional Recipe 02 environment zones in a separate add-on stack. |
-| Hub kinds | Only `hub_a`, `hub_b`, `hub_c`, and `hub_e` are valid. |
+| Hub kinds | Valid kinds are `hub_a`, `hub_b`, `hub_c`, `hub_d`, and `hub_e`. Hub D optionally accepts both `hub.floating_ip_targets.trust` and `.untrust` to enable inspection routes; omit them for initial deployment. |
 | Hub subnets | Omit `hub.network.subnets` to auto-generate canonical hub subnets from the hub VCN. |
 | Shared project subnets | Omitted generates default `web`, `app`, `db`, `infra`; `{}` emits none; a non-empty map is exact and suppresses all implicit defaults. |
 | Dedicated project subnets | Use `projects.<project>.subnets`; they require `project_network`, must not overlap any shared/dedicated subnet, and remain in the environment `NETWORK` compartment. |
 | Shared vs dedicated | Recommend shared subnets by default for address efficiency. Dedicated subnets provide separate project CIDR allocation, not IAM isolation; access is governed at the environment network compartment. Same-subnet traffic is controlled by NSGs/security lists, not the hub firewall. |
-| Project subnet routing | Omit `project_network.subnet_routing` for `vcn`; use `hub` with firewalled Hub A, B, or C. Hub C requires real firewall backend targets; Hub E is rejected. |
+| Project subnet routing | Omit `project_network.subnet_routing` for `vcn`; use `hub` with firewalled Hub A, B, C, or D. Hub C requires real firewall backend targets; Hub E is rejected. |
 | Platform subnets | Platforms need explicit subnets unless they also declare an extension that provides subnet metadata. |
 | Realm | `realm` is optional and defaults to `oc1`, including when explicitly set to `null`; supported config realms are `oc1` and `oc19`. |
 | CIS level | `cis_level` is optional and technically defaults to `2`, but customer-use discovery must obtain an explicit CIS1/CIS2 choice. CIS2 is recommended and adds CMEK dependencies for applicable resources; set `1` for the less complex CIS1 output set. |

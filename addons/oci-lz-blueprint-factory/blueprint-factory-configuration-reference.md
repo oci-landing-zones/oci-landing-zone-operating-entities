@@ -250,6 +250,7 @@ The hub is the landing zone's central network. Its `kind` selects the supported 
 | `hub_a` | Dual-firewall hub. | `fw-dmz`, `lb`, `fw-int`, `mgmt`, `mon`, `dns` |
 | `hub_b` | Single OCI Network Firewall hub. | `lb`, `fw`, `mgmt`, `mon`, `dns` |
 | `hub_c` | Third-party firewall hub. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns` |
+| `hub_d` | Active/Passive third-party firewall hub with floating private-IP route targets. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns`, `ha` |
 | `hub_e` | No-firewall, DRG-based hub. | `lb`, `mgmt`, `mon`, `dns` |
 
 ```jsonnet
@@ -262,7 +263,9 @@ hub: {
 },
 ```
 
-`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout, except for Hub D’s `/28` HA subnet. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+
+Hub D allocates six `/24` subnets and a dedicated `/28` HA subnet by default. Omit `hub.floating_ip_targets` for the initial network. To enable inspection routes, provide both `trust` and `untrust` as non-empty private-IP OCIDs or dependency references in `hub.floating_ip_targets`. This option is supported only with Hub D. Deploy and configure the firewall pair and HA IAM separately; test failover and replace the network input in the existing stack.
 
 ## 3. Environments
 
@@ -300,7 +303,7 @@ environments: {
 
 A non-empty shared-subnet map is authoritative: the factory emits exactly those entries and does not add standard subnets around them. Every subnet CIDR must be canonical, contained by the project VCN, and non-overlapping.
 
-`subnet_routing: 'vcn'` retains OCI local routing. `hub` routes traffic between different subnets through the generated firewall path and is supported with Hub A, Hub B, and Hub C. Hub E rejects `hub` because it has no firewall. Hub C requires real firewall targets in place of the generated non-working backend placeholders. NLB backends support VM primary and qualified secondary-interface keys in NLB backend `target_id`; see the [Hub C backend contract](/addons/oci-hub-models/hub_c/readme.md#backend-targets).
+`subnet_routing: 'vcn'` retains OCI local routing. `hub` routes traffic between different subnets through the generated firewall path and is supported with Hub A, Hub B, Hub C, and Hub D. Hub E rejects `hub` because it has no firewall. Hub C requires real firewall targets in place of the generated non-working backend placeholders. NLB backends support VM primary and qualified secondary-interface keys in NLB backend `target_id`; see the [Hub C backend contract](/addons/oci-hub-models/hub_c/readme.md#backend-targets).
 
 ## 5. Projects
 
