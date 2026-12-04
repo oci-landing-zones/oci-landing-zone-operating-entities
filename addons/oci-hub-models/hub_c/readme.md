@@ -1,5 +1,5 @@
 # OCI Open LZ - [Hub C](#)
-## A Hub with 3rd Party FW - Active/Active
+## A Hub with Third-Party Firewalls - Active/Active
 
 &nbsp; 
 

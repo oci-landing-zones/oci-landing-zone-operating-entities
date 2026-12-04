@@ -38,6 +38,8 @@ For additional information, see: [Stateful compared to Stateless rules](https://
   </br>`Ingress | Source: 10.0.64.0/21 | Protocol: TCP | Source port: 80 | Destination port: 1024-65535` 
   </br>this allows the return flow for a health check initiated by the Load Balancer and returned by the prod backend servers.
 
+- The example firewall NSGs permit HTTP/HTTPS return traffic from TCP source ports **80/443**, but do not enable UDP. For other outbound services, add the required protocol and port rules to the firewall interface NSGs, including corresponding stateless return rules.
+
 - The JSON templates do not include dedicated NSG configurations for the **mgmt**, **mon**, and **dns** tiers within the Hub VCN; the same applies to the **infra** tier in the Spokes. These NSGs should be defined and applied as needed based on the specific connectivity, security, and workload requirements.
 
 - To avoid overloading the diagram, it does not depict the generic Security List: `sl-fra-lz-hub-mgmt` associated with the **mgmt**, **mon**, and **dns** subnets within the Hub VCN.

@@ -46,7 +46,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
     </tr>
     <tr>
       <td valign="top">
-       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_a/readme.md"><strong>Hub A</strong></a> with two OCI Network Firewalls<br>
@@ -57,7 +56,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Events, Alarms, Logging, Notifications
       </td>
       <td valign="top">
-       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_b/readme.md"><strong>Hub B</strong></a> with one OCI Network Firewall<br>
@@ -68,7 +66,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Events, Alarms, Logging, Notifications
       </td>
       <td valign="top">
-       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_c/readme.md"><strong>Hub C</strong></a> with two Network Load Balancers<br>
@@ -79,7 +76,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Events, Alarms, Logging, Notifications
       </td>
       <td valign="top">
-       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_d/readme.md"><strong>Hub D</strong></a><br>
@@ -90,7 +86,6 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Events, Alarms, Logging, Notifications
       </td>
       <td valign="top">
-       <div style="min-height: 420px;">
         <strong>Main components:</strong><br>
         • Compartments, Identity Domain, IAM groups, policies<br>
         • <a href="/addons/oci-hub-models/hub_e/readme.md"><strong>Hub E</strong></a><br>
@@ -118,13 +113,13 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         <strong>Cost:</strong> free<br>
         <em>(cost of third-party Firewalls must be accounted for separately)</em>
         <br><br>
-        <strong>Note:</strong> configuration does not include third-party Firewalls.</em>
+        <strong>Note:</strong> configuration does not include third-party Firewalls.
       </td>
       <td valign="top">
         <strong>Cost:</strong> free<br>
         <em>(cost of third-party Firewalls must be accounted for separately)</em>
         <br><br>
-        <strong>Note:</strong> configuration does not include third-party Firewalls.</em>
+        <strong>Note:</strong> configuration does not include third-party Firewalls.
       </td>
       <td valign="top">
         <strong>Cost:</strong> free
@@ -156,11 +151,11 @@ The published blueprint creates only **Security Zone Recipe 01**, applied to `cm
   <img src="../../design/images/szblueprint.png" width="882" alt="One-OE blueprint: Security Zone Recipe 01 applied to cmp-landingzone and inherited by its environment and shared compartments">
 </p>
 
-For optional Recipe 02 per selected environment, use the [OCI Security Zones add-on](../../../../addons/oci-security-zones/README.md) in a separate stack. The base stack continues managing Recipe 01. Include the [observability configuration](observability_runtime.md#vcn-flow-logs) for the selected CIS level on the first apply.
+For optional Recipe 02 per selected environment, use the [OCI Security Zones addon](../../../../addons/oci-security-zones/README.md) in a separate stack. The base stack continues managing Recipe 01. Include the [observability configuration](observability_runtime.md#vcn-flow-logs) for the selected CIS level on the first apply.
 
 ### Existing deployments
 
-Earlier final security configurations also managed additional Security Zones and recipes. Replacing those files with this reduced baseline can schedule their destruction. Keep the existing deployed configuration until you have reviewed its plan and prepared any required state migration. Existing resources must have exactly one owning state; do not recreate them through the add-on while the base stack still manages them. A state migration requires separate planning and approval and is not performed by these blueprint files.
+Previous versions of the security configurations also managed additional Security Zones and recipes. Replacing those files with this reduced baseline can schedule their destruction. Keep the existing deployed configuration until you have reviewed its plan and prepared any required state migration. Existing resources must have exactly one owning state; do not recreate them through the add-on while the base stack still manages them. A state migration requires separate planning and approval and is not performed by these blueprint files.
 
 &nbsp; 
 
