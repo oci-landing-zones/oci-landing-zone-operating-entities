@@ -67,7 +67,7 @@ describe('generated diagram geometry and export layers', () => {
     });
   }, 30_000);
 
-  it('shows the tenancy Default domain in Foundation and keeps each domain with its own groups from IAM onward', () => {
+  it('shows the tenancy Default domain in Foundation and keeps each domain with its own groups from Security onward', () => {
     const { model, preview } = editedSnapshot;
     const generatedDomains = preview.inventory.groups.filter((group) => group.kind === 'identitydomain');
     expect(generatedDomains).toHaveLength(1);
@@ -103,7 +103,7 @@ describe('generated diagram geometry and export layers', () => {
     expect(preview.inventory.groups.filter((group) => group.kind === 'identitydomain')).toEqual(generatedDomains);
   });
 
-  it('uses the same Administrators card size in Foundation and IAM', () => {
+  it('uses the same Administrators card size in Foundation and Security', () => {
     const { model, preview } = initialSnapshot;
     const diagram = createDiagramGraph(model, preview);
     const card = (wizardStep: number) => {
@@ -113,7 +113,7 @@ describe('generated diagram geometry and export layers', () => {
     expect(card(1)).toMatchObject({ name: 'Administrators', width: card(2).width, height: card(2).height });
   });
 
-  it('shows separate event and alarm cards in Observability and the complete Review export', () => {
+  it('shows separate event and alarm cards in Governance and the complete Review export', () => {
     const { model, preview } = initialSnapshot;
     const diagram = createDiagramGraph(model, preview);
     const groups = (graph: DiagramModel) => graph.nodes.filter((node) => node.resourceKind === 'events' || node.resourceKind === 'alarms');
@@ -223,7 +223,7 @@ describe('generated diagram geometry and export layers', () => {
     expect(xml).not.toContain('-ep-icon');
   }, 30_000);
 
-  it('shows only inherited Home identity groups in the regional IAM diagram', async () => {
+  it('shows only inherited Home identity groups in the regional Security diagram', async () => {
     const home = editedSnapshot;
     const regionalModel = emptyLzModel();
     Object.assign(regionalModel.foundation, {

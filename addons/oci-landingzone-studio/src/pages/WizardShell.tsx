@@ -6,14 +6,15 @@
  */
 
 import React, { useMemo } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ReactFlowProvider } from '@xyflow/react';
 import { WizardProvider, useWizard, type HomeRegionSource } from '../wizard/wizardContext';
-import { getLZ, linkedHomeRecord, renameLZ, saveLZ } from '../services/lzStore';
+import { configureSecondaryLZ, getLZ, listLZs, linkedHomeRecord, renameLZ, saveLZ } from '../services/lzStore';
 import { normalizeModel } from '../model/defaults';
 import { legacyRegionalModel } from '../services/regionalDeployment';
 import type { DiagramOptions, LzModel } from '../model/types';
 import WizardStepper, { WIZARD_STEPS } from '../wizard/WizardStepper';
+import { WIZARD_STEP } from '../wizard/wizardSteps';
 import SecurityStep from '../wizard/steps/SecurityStep';
 import IamStep from '../wizard/steps/IamStep';
 import NotificationsSection from '../wizard/steps/NotificationsSection';
@@ -49,20 +50,15 @@ import finOpsGovernanceImage from '../assets/finops-governance.png';
 import { governanceTheme } from '../wizard/steps/costGovernanceStyles';
 
 const FONT = '"Oracle Sans", "Helvetica Neue", system-ui, -apple-system, sans-serif';
-const NETWORK_STEP = 4;
-const OBSERVABILITY_STEP = 8;
-const REVIEW_STEP = 9;
 
 const STEP_PROGRESS_LABELS: Record<number, string> = {
-  1: 'Set deployment type, location and environments',
-  2: 'Configure the identity domain',
-  3: 'Configure security services and Security Zones',
-  4: 'Set up the shared network',
-  5: 'Organize projects and configure environment networks',
-  6: 'Add shared services and workload platforms',
-  7: 'Configure cost tags and budgets',
-  8: 'Set recipients for events and alarms',
-  9: 'Review and download your files',
+  [WIZARD_STEP.foundation]: 'Set deployment type, location and environments',
+  [WIZARD_STEP.security]: 'Configure identity domains, security services and Security Zones',
+  [WIZARD_STEP.network]: 'Set up the shared network',
+  [WIZARD_STEP.projects]: 'Organize projects and configure environment networks',
+  [WIZARD_STEP.platforms]: 'Add shared services and workload platforms',
+  [WIZARD_STEP.governance]: 'Configure cost tags, budgets and notifications for events and alarms',
+  [WIZARD_STEP.review]: 'Review and download your files',
 };
 
 const layout = {
@@ -104,9 +100,12 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   saveRevision: number;
 }) {
   const { model, reset, homeSource } = useWizard();
+  const { id: designId } = useParams();
+  const navigate = useNavigate();
+  const [deploymentError, setDeploymentError] = React.useState<string | null>(null);
   const [editingDiagramInput, setEditingDiagramInput] = React.useState(false);
   const [searchParams] = useSearchParams();
-  const [activeStep, setActiveStep] = React.useState(() => searchParams.get('step') === 'review' ? REVIEW_STEP : 1);
+  const [activeStep, setActiveStep] = React.useState<number>(() => searchParams.get('step') === 'review' ? WIZARD_STEP.review : WIZARD_STEP.foundation);
   const [flowsCollapsed, setFlowsCollapsed] = React.useState(false);
   const [flowSteps, setFlowSteps] = React.useState<Record<string, number | null>>({});
   const [flowFocus, setFlowFocus] = React.useState<FlowFocus | null>(null);
@@ -130,12 +129,9 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   }, [activeStep]);
 
   const tagsEnabled = (homeSource?.model ?? model).foundation.costGovernance?.tagsEnabled !== false;
-  const tagsOpen = activeStep === 7 && tagsEnabled && viewMode === 'diagram' && diagramWorkspace === 'tags';
-  const governanceForm = activeStep === 7 && !tagsOpen;
-  const showGovernanceReference = governanceForm && tagsEnabled;
-  const workspaceView = governanceForm ? (tagsEnabled ? 'form' : 'split') : viewMode;
-  const showForm = workspaceView === 'split' || workspaceView === 'form';
-  const showDiagram = workspaceView === 'split' || workspaceView === 'diagram';
+  const tagsOpen = activeStep === WIZARD_STEP.governance && tagsEnabled && viewMode === 'diagram' && diagramWorkspace === 'tags';
+  const showForm = viewMode === 'split' || viewMode === 'form';
+  const showDiagram = viewMode === 'split' || viewMode === 'diagram';
   function changeStep(step: number) {
     setDiagramWorkspace('overview');
     setActiveStep(step);
@@ -166,8 +162,32 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   };
   const routing = useDiagramPreview(model, editingDiagramInput);
   const regional = model.foundation.stackScope === 'regional';
+  const needsPrimaryList = activeStep === WIZARD_STEP.foundation && regional && !homeSource;
+  const primaryDesigns = useMemo(() => needsPrimaryList ? listLZs().flatMap(({ id }) => {
+    const record = getLZ(id);
+    if (!record || record.homeLzId || record.disasterRecovery || record.model.foundation.stackScope === 'regional') return [];
+    const { realm, region, drRegion } = record.model.foundation;
+    return [{ id, name: record.name, realm, region, secondaryRegion: drRegion }];
+  }) : [], [needsPrimaryList]);
+
+  function configureSecondary(primaryId: string, secondaryRegion: string) {
+    if (primaryId === designId) {
+      const saved = saveLZ(primaryId, model);
+      if (!saved.ok) {
+        setDeploymentError(saved.message ?? 'Could not save the Primary configuration.');
+        return;
+      }
+    }
+    const result = configureSecondaryLZ(primaryId, secondaryRegion);
+    if (!result.ok || !result.record) {
+      setDeploymentError(result.message ?? 'Could not open the Secondary configuration.');
+      return;
+    }
+    navigate(`/lz/${result.record.id}`);
+  }
+  const secondaryRegion = model.foundation.drRegion;
   const identityModel = regional ? homeSource?.model : model;
-  const loadHomeInventory = activeStep >= 2 && regional && !!identityModel && (showDiagram || activeStep === 2 || activeStep === REVIEW_STEP);
+  const loadHomeInventory = activeStep >= WIZARD_STEP.security && regional && !!identityModel && (showDiagram || activeStep === WIZARD_STEP.security || activeStep === WIZARD_STEP.review);
   const homePreview = useDiagramPreview(identityModel ?? model, !loadHomeInventory);
   const homeInventory = loadHomeInventory && homePreview.status === 'ready' && homePreview.snapshot?.model === identityModel ? homePreview.inventory : undefined;
   const identityPreview = regional ? homePreview : routing;
@@ -190,9 +210,9 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   const supportsFlowTracing = flowEnvironments.length > 0
     && ['hub_a', 'hub_b', 'hub_c', 'hub_e'].includes(renderedModel.network.hubKind);
 
-  const flowSection = activeStep === NETWORK_STEP || activeStep === REVIEW_STEP;
+  const flowSection = activeStep === WIZARD_STEP.network || activeStep === WIZARD_STEP.review;
   const canTraceFlows = flowSection && supportsFlowTracing;
-  const flowLayer = viewMode === 'diagram' && activeStep >= NETWORK_STEP && activeStep !== 7;
+  const flowLayer = viewMode === 'diagram' && activeStep >= WIZARD_STEP.network && activeStep !== WIZARD_STEP.governance;
   const chosenOpts = useMemo<DiagramOptions>(
     () => {
       // Hidden flows draw nothing, so their traces cannot keep the route tables open;
@@ -226,7 +246,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     setFlowsCollapsed(false);
     setViewMode('diagram');
   }
-  const gridCols = showGovernanceReference ? 'minmax(0, 1fr) minmax(0, 1fr)' : workspaceView === 'split'
+  const gridCols = viewMode === 'split'
     ? '1fr 1fr'
     : tagsOpen
       ? 'minmax(0, 1fr) minmax(440px, 560px)'
@@ -240,9 +260,9 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
       const layers = {
         ...effectiveOpts,
         wizardStep: activeStep,
-        showIdentityDomains: activeStep >= 2,
-        showSecurityZones: activeStep >= 3,
-        showEventsAndAlarms: activeStep >= OBSERVABILITY_STEP,
+        showIdentityDomains: activeStep >= WIZARD_STEP.security,
+        showSecurityZones: activeStep >= WIZARD_STEP.security,
+        showEventsAndAlarms: activeStep >= WIZARD_STEP.governance,
       };
       return { diagram: getDiagram(diagramPhase(activeStep, flowsOpen), layers) };
     } catch (error) {
@@ -250,7 +270,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     }
   }, [getDiagram, activeStep, flowsOpen, effectiveOpts, showDiagram]);
   const diagram = diagramResult.diagram;
-  const tagScope = useMemo(() => diagram && activeStep === 7 && tagsEnabled ? costTagScope(diagram, selectedTag, renderedModel) : null, [diagram, activeStep, selectedTag, renderedModel, tagsEnabled]);
+  const tagScope = useMemo(() => diagram && tagsOpen ? costTagScope(diagram, selectedTag, renderedModel) : null, [diagram, tagsOpen, selectedTag, renderedModel]);
   function selectTag(tagName: string) {
     setSelectedTag((previous) => previous === tagName ? null : tagName);
     if (viewMode === 'form') setViewMode('split');
@@ -348,7 +368,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
     <div style={layout.app}>
       <TopBar
         onEmptySpaceClick={registerTopBarDebugClick}
-        center={activeStep !== 7 || tagsOpen ? <ViewModeToggle mode={workspaceView} onChange={changeView} /> : undefined}
+        center={<ViewModeToggle mode={viewMode} onChange={changeView} />}
         right={(
           <>
             <span role="status" className="studio-save-status" style={{ ...layout.saveState, color: saveState === 'error' ? '#ffd1cc' : '#dff4df' }}>
@@ -376,46 +396,52 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
         )}
 
         <div
-          style={{ ...layout.grid, gridTemplateColumns: gridCols, ...(showGovernanceReference || tagsOpen ? governanceTheme : {}) }}
-          className={`studio-workspace${activeStep === OBSERVABILITY_STEP ? ' studio-workspace--observability' : ''}${workspaceView === 'split' ? ' studio-workspace--split' : ''}${flowsOpen ? ' studio-workspace--flows' : ''}${tagsOpen ? ' studio-workspace--tags' : ''}${showGovernanceReference ? ' studio-workspace--governance' : ''}`}
+          style={{ ...layout.grid, gridTemplateColumns: gridCols, ...(tagsOpen ? governanceTheme : {}) }}
+          className={`studio-workspace${viewMode === 'split' ? ' studio-workspace--split' : ''}${flowsOpen ? ' studio-workspace--flows' : ''}${tagsOpen ? ' studio-workspace--tags' : ''}`}
         >
             {showForm && (
-              <div ref={formPanel} className="studio-form-panel" role="region" aria-label="Landing zone configuration" tabIndex={workspaceView === 'split' ? 0 : undefined}
+              <div ref={formPanel} className="studio-form-panel" role="region" aria-label="Landing zone configuration" tabIndex={viewMode === 'split' ? 0 : undefined}
                 {...editorInputHandlers}
-                style={{ display: 'grid', gap: 14, alignContent: 'start', ...(governanceForm ? { maxWidth: 720, width: '100%' } : {}) }}>
-                {activeStep === 1 ? (
-                  <FoundationStep name={name} onNameChange={onNameChange} onNameBlur={onNameBlur} nameError={nameError} />
-                ) : activeStep === 2 ? (
-                  <IamStep
-                    identityInventory={identityModel && identityPreview.status === 'ready' && identityPreview.snapshot?.model === identityModel
-                      ? identityPreview.snapshot.preview.inventory : undefined}
-                    identityDomainsLoading={!!identityModel && identityPreview.status === 'loading'} />
-                ) : activeStep === 3 ? (
-                  <SecurityStep />
-                ) : activeStep === 4 ? (
+                style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
+                {activeStep === WIZARD_STEP.foundation ? (
+                  <FoundationStep name={name} onNameChange={onNameChange} onNameBlur={onNameBlur} nameError={nameError}
+                    primaryDesigns={primaryDesigns} onUsePrimary={configureSecondary} deploymentError={deploymentError}
+                    onConfigureSecondary={designId && secondaryRegion ? () => configureSecondary(designId, secondaryRegion) : undefined} />
+                ) : activeStep === WIZARD_STEP.security ? (
+                  <>
+                    <IamStep
+                      identityInventory={identityModel && identityPreview.status === 'ready' && identityPreview.snapshot?.model === identityModel
+                        ? identityPreview.snapshot.preview.inventory : undefined}
+                      identityDomainsLoading={!!identityModel && identityPreview.status === 'loading'} />
+                    <SecurityStep />
+                  </>
+                ) : activeStep === WIZARD_STEP.network ? (
                   <HubNetworkStep />
-                ) : activeStep === 5 ? (
+                ) : activeStep === WIZARD_STEP.projects ? (
                   <EnvNetworkStep />
-                ) : activeStep === 6 ? (
+                ) : activeStep === WIZARD_STEP.platforms ? (
                   <PlatformsStep />
-                ) : activeStep === 7 ? (
-                  <ObservabilityCostStep selectedTag={selectedTag} onTagSelect={selectTag}
-                    tagConfigurationAction={tagsEnabled ? <button ref={tagConfigurationButton} type="button" className="studio-flow-button" style={{ ...layout.flowBtn, minHeight: 44, padding: '8px 10px', fontSize: 13, borderRadius: 6 }}
-                      onClick={openTagConfiguration} title="Configure tags alongside the full-width diagram">
-                      Show tag configuration ⤢
-                    </button> : undefined}
-                    uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
-                ) : activeStep === OBSERVABILITY_STEP ? (
-                  <NotificationsSection />
-                ) : activeStep === REVIEW_STEP ? (
+                ) : activeStep === WIZARD_STEP.governance ? (
+                  <>
+                    <ObservabilityCostStep selectedTag={selectedTag} onTagSelect={selectTag}
+                      tagConfigurationAction={tagsEnabled ? <button ref={tagConfigurationButton} type="button" className="studio-flow-button" style={{ ...layout.flowBtn, minHeight: 44, padding: '8px 10px', fontSize: 13, borderRadius: 6 }}
+                        onClick={openTagConfiguration} title="Configure tags alongside the full-width diagram">
+                        Show tag configuration ⤢
+                      </button> : undefined}
+                      uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
+                    {tagsEnabled && <a className="guide-link" href={finOpsGovernanceImage} target="_blank" rel="noreferrer"
+                      aria-label="Open FinOps tagging example at full size">View FinOps tagging example ↗</a>}
+                    <NotificationsSection />
+                  </>
+                ) : activeStep === WIZARD_STEP.review ? (
                   <ReviewStep designName={name} getDiagram={exportDiagram} diagramStatus={diagramStatus}
                     diagramError={previewMessage} onRetryPreview={retryPreview}
                     diagramFields={[...routing.incompleteFields, ...(loadHomeInventory
-                      ? homePreview.incompleteFields.map((field) => `Home Region · ${field}`) : [])]}
+                      ? homePreview.incompleteFields.map((field) => `Primary · ${field}`) : [])]}
                     generatedFiles={routing.status === 'ready' && routing.snapshot?.model === model ? routing.snapshot.preview.files : undefined}
                     uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
                 ) : null}
-                {activeStep !== REVIEW_STEP && previewError}
+                {activeStep !== WIZARD_STEP.review && previewError}
               </div>
             )}
 
@@ -434,7 +460,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                     </button>
                   )}
                   <DiagramZoomControls disabled={!diagram || diagramPending}
-                    observabilityNodes={activeStep === OBSERVABILITY_STEP ? diagram?.nodes : undefined} />
+                    observabilityNodes={activeStep === WIZARD_STEP.governance ? diagram?.nodes : undefined} />
                 </div>
                 {tagScope && <div className="cost-tag-scope-notice" role="status">
                   <div><strong>{tagScope.tagName}</strong>
@@ -474,13 +500,6 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
               </section>
               </ReactFlowProvider>
             )}
-
-            {showGovernanceReference && <figure className={`studio-governance-reference${tagsEnabled ? '' : ' studio-governance-reference--compact'}`}>
-              <a href={finOpsGovernanceImage} target="_blank" rel="noreferrer" aria-label="Open FinOps tagging example at full size">
-                <img src={finOpsGovernanceImage} width={1127} height={939} alt="Example of FinOps cost tags applied to network, security, platform and project resources, with compartment-based and tag-based budgets." />
-              </a>
-              <figcaption>FinOps tagging and budgets: reference example. Open the image to view it at full size.</figcaption>
-            </figure>}
 
             {tagsOpen && <div className="studio-tag-sidebar-container" {...editorInputHandlers}>
               <TagConfigurationSidebar selectedTag={selectedTag} onTagSelect={selectTag} onClose={closeTagConfiguration}

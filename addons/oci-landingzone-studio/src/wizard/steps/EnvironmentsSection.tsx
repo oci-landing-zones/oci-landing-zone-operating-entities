@@ -75,23 +75,23 @@ export default function EnvironmentsSection() {
     <section style={s.panel} aria-labelledby="foundation-environments-title">
       <div style={s.accent} />
       <div style={s.body}>
-        <div className="studio-info-heading"><h2 id="foundation-environments-title" style={s.title}>{regional ? 'Home Region environments' : 'Environments'}</h2>
-          {regional ? <InfoButton title="Home Region environments"><p>These environments are expected to be deployed in the Home Region. DR reuses their existing compartments, IAM and governance.</p><p>{homeSource ? 'Environment names and membership sync from the Home Region design. Edit them there.' : 'Use the same environment names as your Home Region deployment.'}</p></InfoButton>
+        <div className="studio-info-heading"><h2 id="foundation-environments-title" style={s.title}>{regional ? 'Primary environments' : 'Environments'}</h2>
+          {regional ? <InfoButton title="Primary environments"><p>The Primary deployment creates the environment compartments, IAM and governance that Secondary reuses.</p><p>{homeSource ? 'Environment names and membership sync from the Primary configuration. Edit them there.' : 'Use the same environment names as your Primary configuration.'}</p></InfoButton>
             : <InfoButton title="Environments"><p>Environments separate stages such as production and development. Projects and workload platforms are placed within the environments you select.</p><p>You can remove every environment to design a hub with shared services only.</p></InfoButton>}
         </div>
         {homeSource ? <>
           <p id="foundation-environments-help" style={form.intro}>{homeSource.model
-            ? <>Environments sync automatically from <strong>{homeSource.name}</strong>. Edit them in the Home Region design.</>
-            : 'The Home Region design is unavailable. These environments are from the last saved version. Restore the Home Region design to resume syncing and saving.'}</p>
+            ? <>Environments sync automatically from <strong>{homeSource.name || 'the Primary configuration'}</strong>. Edit them in the Primary configuration.</>
+            : 'The Primary configuration is unavailable. These environments are from the last saved version. Restore the Primary configuration to resume syncing and saving.'}</p>
           {homeSource.model && <Link to={`/lz/${encodeURIComponent(homeSource.id)}`} target="_blank" rel="noopener noreferrer"
-            aria-label="Open Home Region (opens in a new tab)"
-            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '8px 14px', marginBottom: 14, border: `1px solid ${oracle.borderStrong}`, borderRadius: 4, color: oracle.ink, fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>Open Home Region</Link>}
-          {envs.length ? <ul aria-label="Environments synced from Home Region" style={{ listStyle: 'none', padding: 0, margin: 0, borderTop: `1px solid ${oracle.border}` }}>
+            aria-label="Open Primary configuration (opens in a new tab)"
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '8px 14px', marginBottom: 14, border: `1px solid ${oracle.borderStrong}`, borderRadius: 4, color: oracle.ink, fontSize: 14, fontWeight: 600, textDecoration: 'none' }}>Open Primary configuration</Link>}
+          {envs.length ? <ul aria-label="Environments synced from Primary" style={{ listStyle: 'none', padding: 0, margin: 0, borderTop: `1px solid ${oracle.border}` }}>
             {envs.map((env) => <li key={env.id} style={{ padding: '12px 0', borderBottom: `1px solid ${oracle.border}`, fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere' }}>{env.name}</li>)}
-          </ul> : <p style={s.help}>No environments in the Home Region design. Hub and shared services only.</p>}
+          </ul> : <p style={s.help}>No environments in the Primary configuration. Hub and shared services only.</p>}
         </> : <>
         <p id="foundation-environments-help" style={form.intro}>{regional
-          ? 'Use the same environment names as your Home Region deployment.'
+          ? 'Use the same environment names as your Primary configuration.'
           : 'Separate stages such as production and development. You can rename or remove the defaults, including all environments.'}</p>
 
         <div style={s.tableHead} className="foundation-environment-grid">
@@ -99,7 +99,7 @@ export default function EnvironmentsSection() {
           <span>Actions</span>
         </div>
         {envs.length === 0 && <div style={s.empty}>{regional
-          ? 'No Home Region environments. Hub and shared services only.'
+          ? 'No Primary environments. Hub and shared services only.'
           : 'Hub and shared services only. Environments are optional.'}</div>}
         {envs.map((env, i) => (
           <div key={env.id} style={s.row} className="foundation-environment-grid">
@@ -132,7 +132,7 @@ export default function EnvironmentsSection() {
         </>}
         {regional && <details style={{ ...s.help, marginTop: 12 }}>
           <summary style={{ cursor: 'pointer', padding: '12px 0', minHeight: 44 }}>How DR uses these environments</summary>
-          <p>DR networks and platforms use the matching compartments from your Home Region. IAM permissions and Security Zones are managed there. {homeSource ? 'Configure DR networks and platforms in the following steps.' : 'Changes here affect only this DR design.'}</p>
+          <p>Secondary networks and platforms use the environment compartments created by the Primary deployment. Manage IAM permissions and Security Zones in the Primary configuration. {homeSource ? 'Configure DR networks and platforms in the following steps.' : 'Changes here affect only this DR design.'}</p>
         </details>}
       </div>
     </section>

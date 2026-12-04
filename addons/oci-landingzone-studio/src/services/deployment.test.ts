@@ -118,7 +118,7 @@ describe('default deployment settings', () => {
     expect(steps.includes('encryption keys')).toBe(cis === 2);
     expect(deploymentCliSteps(config).join('\n').replaceAll('`', '')).toContain('local_dependency_file_paths to the absolute paths of compartments_output.json and network_output.json');
     const guide = deploymentReadme(config, expectedDeploymentFiles(config));
-    expect(guide.indexOf('On Home, set save_output')).toBeLessThan(guide.indexOf('2. Create and apply'));
+    expect(guide.indexOf('On Primary, set save_output')).toBeLessThan(guide.indexOf('2. Create and apply'));
     expect(guide.indexOf('Set oci_dependency_objects')).toBeLessThan(guide.indexOf('Select Create'));
     expect(guide).not.toContain('Set save_output = true to write runtime outputs');
   });

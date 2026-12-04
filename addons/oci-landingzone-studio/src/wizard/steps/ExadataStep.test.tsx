@@ -14,6 +14,7 @@ describe.each(['exacc', 'exacs'] as const)('%s placement fields', (type) => {
     expect(markup).toMatch(/<input type="checkbox"[^>]*checked=""\/>Use the same recipients for all topics/);
     expect(markup).not.toContain(`Include ${type.toUpperCase()} in this landing zone`);
     expect(markup).toContain('Notification emails *');
+    expect(markup.includes('One-OE Network recipient in Governance')).toBe(type === 'exacs');
     expect(markup).not.toContain('Shared DBA team emails');
   });
 
@@ -103,6 +104,7 @@ describe.each(['exacc', 'exacs'] as const)('%s placement fields', (type) => {
     model.exadata[type].notifications.default = 'ops@example.com';
     const markup = renderToStaticMarkup(<WizardProvider initialModel={model}><ExadataStep type={type} placement="environment" /></WizardProvider>);
     expect(markup).toContain('ops@example.com');
+    expect(markup.includes('One-OE Network recipient in Governance')).toBe(type === 'exacs');
     expect(markup).toContain('Shared Platforms');
     expect(markup).not.toContain(`<input id="${type}-default"`);
     expect(markup).not.toContain('Use the same recipients for all topics');

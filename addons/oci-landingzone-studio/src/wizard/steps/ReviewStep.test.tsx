@@ -34,6 +34,21 @@ describe('diagram export readiness', () => {
 });
 
 describe('Resource Manager deployment link', () => {
+  it('identifies all three regions and the stack region when tenancy Home differs from Primary', () => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, { tenancyHomeRegion: 'eu-madrid-1', region: 'eu-frankfurt-1',
+      deploymentMode: 'primary-secondary', drRegion: 'eu-amsterdam-1' });
+    const markup = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+      <ReviewStep designName="Three regions" />
+    </WizardProvider></MemoryRouter>);
+    for (const [label, region] of [['Tenancy home region', 'eu-madrid-1'], ['Primary region', 'eu-frankfurt-1'], ['Secondary region', 'eu-amsterdam-1']]) {
+      expect(markup).toMatch(new RegExp(`>${label}</dt><dd[^>]*>${region}</dd>`));
+    }
+    const guide = deploymentReadme(buildConfig(model), ['network.json']);
+    expect(guide).toContain('Create the Primary deployment stack in eu-frankfurt-1.');
+    expect(guide).toContain('The tenancy Home region is eu-madrid-1.');
+  });
+
   it('shows a recoverable cost-center error and blocks download after an environment is deleted', () => {
     const model = emptyLzModel();
     model.foundation.costGovernance = { ...defaultCostGovernance(), costCenterFilters: {
@@ -125,8 +140,8 @@ describe('Resource Manager deployment link', () => {
     Object.assign(dr.foundation, { stackScope: 'regional', homeRegion: home.foundation.region, region: 'eu-amsterdam-1', regionShortName: 'ams' });
     const markup = renderToStaticMarkup(<MemoryRouter basename="/studio" initialEntries={['/studio/lz/dr']}><WizardProvider initialModel={dr} homeSource={{ id: 'home', model: home }}><ReviewStep designName="DR" /></WizardProvider></MemoryRouter>);
     expect(markup).toContain('href="/studio/lz/home?step=review"');
-    expect(markup.indexOf('Open Home Region Review')).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
-    expect(markup.indexOf('Open Home Region Review')).toBeLessThan(markup.indexOf('2. Create and apply'));
+    expect(markup.indexOf('Open Primary deployment Review')).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
+    expect(markup.indexOf('Open Primary deployment Review')).toBeLessThan(markup.indexOf('2. Create and apply'));
     expect(markup).not.toContain('Deploy optional environment Security Zones');
   });
 
@@ -180,7 +195,7 @@ describe('Resource Manager deployment link', () => {
     const markup = renderToStaticMarkup(
       <MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="DR" /></WizardProvider></MemoryRouter>,
     );
-    const guidance = markup.indexOf('Deploy the Home Region stack first with matching compartments, project and platform IAM, and governance.');
+    const guidance = markup.indexOf('Deploy the Primary stack first with matching compartments, project and platform IAM, and governance.');
     expect(guidance).toBeGreaterThan(markup.indexOf('1. Prepare the files'));
     expect(guidance).toBeLessThan(markup.indexOf('2. Create and apply'));
   });
@@ -237,7 +252,7 @@ it.each([1, 2] as const)('retains Home prerequisites for CIS%d DR with connectiv
   model.hybridConnectivity = emptyHybridConnectivity();
   model.hybridConnectivity.ipsecs.office = newVpn('office');
   const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="DR" /></WizardProvider></MemoryRouter>);
-  expect(html).toContain('Deploy the Home Region stack first');
+  expect(html).toContain('Deploy the Primary stack first');
   expect(html.replace(/<[^>]*>/g, '')).toContain('compartments_output.json and network_output.json');
   expect(html).toContain('oci_dependency_objects');
   expect(html.includes('encryption keys')).toBe(cisLevel === 2);

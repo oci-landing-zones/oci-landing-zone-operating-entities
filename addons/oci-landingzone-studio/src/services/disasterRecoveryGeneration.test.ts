@@ -91,9 +91,9 @@ describe('DR file generation', () => {
       expect(guide.match(/^ {2}observability_cis2\.json$/gm)).toHaveLength(1);
     }
     expect(files['README.txt']).toContain('Home');
-    expect(files['Home/README.txt']).toContain('Home Region deployment');
+    expect(files['Home/README.txt']).toContain('Primary deployment');
     expect(files['Home/README.txt']).toContain('save_output = true');
-    expect(files['DR/README.txt']).toContain('DR deployment');
+    expect(files['DR/README.txt']).toContain('Secondary (DR) deployment');
     expect(files['DR/README.txt']).toContain('compartments_output.json and network_output.json');
     expect(files['DR/README.txt']).toContain('oci_dependency_objects');
   }, 60000);

@@ -11,5 +11,5 @@ export function identityDomainNameError(name: string): string | null {
 export function validateIdentityDomain(model: LzModel): string[] {
   const name = model.foundation.identityDomainName ?? DEFAULT_IDENTITY_DOMAIN_NAME;
   const error = identityDomainNameError(name);
-  return error ? [`Identity domain: ${error}`] : [];
+  return error ? [`Security → Identity domains: ${error}`] : [];
 }

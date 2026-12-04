@@ -32,7 +32,7 @@ describe('wizard diagram progression', () => {
       expect(environment?.id).toBe(`cmp-env-${index}`);
       const children = foundation.nodes.filter((node) => node.parentId === environment?.id);
       const expectedOrder = ['network', 'security', 'platform', 'projects'].map((role) => `cmp-lz-${name}-${role}`);
-      for (const step of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      for (const step of [1, 2, 3, 4, 5, 6, 7]) {
         const compartments = view(step).nodes.filter((node) => node.parentId === environment?.id && node.kind === 'compartment');
         const ordered = compartments.sort((a, b) => a.x - b.x || a.y - b.y);
         expect(ordered.map((node) => node.label)).toEqual(expectedOrder);
@@ -46,26 +46,33 @@ describe('wizard diagram progression', () => {
     }
     expect(foundation.nodes.filter((node) => node.resourceKind).map((node) => node.resourceKind)).toEqual(['identitydomain']);
     expect(foundation.nodes.find((node) => node.resourceKind === 'identitydomain')?.resourceItems?.map((item) => item.name)).toEqual(['Default', 'Administrators']);
-    const iam = view(2);
-    expect(iam.nodes.some((node) => node.id === 'cmp-env-0')).toBe(true);
-    for (const graph of [foundation, iam]) {
-      expect(graph.nodes.some((node) => node.resourceKind === 'bastion' || node.id === 'hub-vcn')).toBe(false);
-    }
-    const security = view(3);
+    expect(foundation.nodes.some((node) => node.id === 'hub-vcn')).toBe(false);
+    const security = view(2);
+    expect(security.nodes.some((node) => node.id === 'cmp-env-0')).toBe(true);
+    expect(security.nodes.filter((node) => node.resourceKind === 'identitydomain')).toHaveLength(2);
     const services = security.nodes.filter((node) => node.resourceKind === 'bastion');
     expect(services.map((node) => [node.id, node.parentId])).toEqual([[design.bastion.serviceNode, 'cmp-security']]);
     expect(security.nodes.some((node) => node.id === 'hub-vcn' || node.id === 'bastion-operator')).toBe(false);
-    const network = view(4);
+    const network = view(3);
     expect(network.nodes.find((node) => node.id === design.bastion.serviceNode)?.parentId).toBe(design.bastion.subnetNode);
   });
 
+  it('shows the complete topology with budgets, events and alarms in both Governance and Review', () => {
+    for (const wizardStep of [6, 7]) {
+      expect(diagramPhase(wizardStep)).toBe(6);
+      const graph = design.diagram(diagramPhase(wizardStep), { wizardStep });
+      const kinds = graph.nodes.map((node) => node.resourceKind);
+      expect(kinds).toEqual(expect.arrayContaining(['budgets', 'events', 'alarms']));
+    }
+  });
+
   it('expands Network to the complete route only for flow tracing', () => {
-    const overview = design.diagram(diagramPhase(4), { wizardStep: 4 });
+    const overview = design.diagram(diagramPhase(3), { wizardStep: 3 });
     expect(overview.nodes.some((node) => node.id === 'hub-vcn')).toBe(true);
     expect(overview.nodes.some((node) => node.id === 'cmp-env-0-vcn')).toBe(false);
     const target = design.bastion.targets.find((candidate) => candidate.node === 'cmp-env-0-vcn-sn-0')!;
     const flow = `${target.scope}:bastion:${target.id}`;
-    const routing = design.diagram(diagramPhase(4, true), { wizardStep: 4, showFlows: true, activeFlows: [flow] });
+    const routing = design.diagram(diagramPhase(3, true), { wizardStep: 3, showFlows: true, activeFlows: [flow] });
     expect(routing.nodes.some((node) => node.id === target.node)).toBe(true);
     const route = routing.edges.find((edge) => edge.id === `flow-${flow}#0`);
     expect(route?.waypoints?.at(0)).toBe('bastion-operator');
@@ -74,10 +81,10 @@ describe('wizard diagram progression', () => {
   });
 
   it('keeps an expanded Projects diagram at the project layer until Platforms', () => {
-    const projects = design.diagram(diagramPhase(5, true), { wizardStep: 5, showEndpoints: true });
+    const projects = design.diagram(diagramPhase(4, true), { wizardStep: 4, showEndpoints: true });
     expect(projects.nodes.some((node) => node.kind === 'project')).toBe(true);
     expect(projects.nodes.some((node) => node.id === 'cmp-env-0-plat-0')).toBe(false);
-    const platforms = design.diagram(diagramPhase(6), { wizardStep: 6 });
+    const platforms = design.diagram(diagramPhase(5), { wizardStep: 5 });
     expect(platforms.nodes.some((node) => node.id === 'cmp-env-0-plat-0')).toBe(true);
   });
 });

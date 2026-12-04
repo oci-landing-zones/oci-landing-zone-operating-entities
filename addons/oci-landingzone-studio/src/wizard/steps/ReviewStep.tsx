@@ -33,6 +33,7 @@ import { deploymentNotificationErrors } from '../../services/notificationEmails'
 import { validateCostGovernance } from '../../services/costGovernance';
 import { costCenterCoverageError, type UncoveredCostResource } from '../../services/costCenterCoverage';
 import { validateRemotePeering } from '../../services/remotePeering';
+import { tenancyHomeRegionFor } from '../../services/deploymentTopology';
 import { validateRegionalDeployment } from '../../services/regionalDeployment';
 import { BASTION_DOCUMENTATION_URL, validateBastion } from '../../services/bastion';
 import { regionShortNameError } from '../../services/regions';
@@ -149,10 +150,10 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
       ...deploymentNotificationErrors(model),
       ...validateCostGovernance(model),
       ...(coverageError ? [coverageError] : []),
-      ...validateHybridConnectivity(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model),
+      ...validateHybridConnectivity(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model, homeSource?.model),
       ...platformReadiness(model, 'oke_simple').errors,
     ])];
-  }, [model, uncoveredCostResources]);
+  }, [model, homeSource?.model, uncoveredCostResources]);
   const currentReview = useRef({ configText, contractErrors });
   useLayoutEffect(() => { currentReview.current = { configText, contractErrors }; }, [configText, contractErrors]);
   const hasSecrets = containsInlineSecrets(model.hybridConnectivity);
@@ -228,12 +229,12 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
       const diagram = getDiagram();
       let xml: string;
       if (regional && homeSource) {
-        if (!homeSource.model) throw new Error('The linked Home Region design is unavailable. Restore it before exporting both diagrams.');
+        if (!homeSource.model) throw new Error('The linked Primary configuration is unavailable. Restore it before exporting both diagrams.');
         const homeModel = reconcileExadata(homeSource.model);
         const preview = await loadDiagramPreview(homeModel, controller.signal);
         if (controller.signal.aborted) return;
         const homeDiagram = createDiagramGraph(homeModel, preview)(5, REVIEW_DIAGRAM_OPTIONS);
-        xml = toDrawioPagesXml([{ name: 'DR', diagram }, { name: 'Home Region', diagram: homeDiagram }]);
+        xml = toDrawioPagesXml([{ name: 'DR', diagram }, { name: 'Primary', diagram: homeDiagram }]);
       } else {
         xml = toDrawioXml(diagram, regional ? 'DR' : 'Landing Zone');
       }
@@ -250,6 +251,8 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
 
   const envCount = model.environments.filter((e) => e.name.trim()).length;
 
+  const hasSecondary = regional || (model.foundation.deploymentMode
+    ? model.foundation.deploymentMode === 'primary-secondary' : Boolean(model.foundation.drRegion));
   return (
     <div style={s.col}>
       <section style={s.panel}>
@@ -259,8 +262,11 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
           {regional && <p style={local.note}><strong>DR regional stack.</strong> IAM, governance, Cloud Guard and Security Zones are excluded from this download.</p>}
           <dl className="review-summary-grid" style={local.sumGrid}>
             {[
-              ['Deployment', regional ? 'DR' : 'Home Region'],
-              ['Region', model.foundation.region],
+              ['Deployment', regional ? 'Secondary (DR)' : hasSecondary ? 'Primary + Secondary' : 'Only Primary'],
+              ['Tenancy home region', tenancyHomeRegionFor(model.foundation) || 'Select in Foundation'],
+              ['Primary region', (regional ? model.foundation.homeRegion : model.foundation.region) || 'Select in Foundation'],
+              ...(hasSecondary
+                ? [['Secondary region', (regional ? model.foundation.region : model.foundation.drRegion) || 'Select in Foundation']] : []),
               ['Identity domain', model.foundation.identityDomainName ?? DEFAULT_IDENTITY_DOMAIN_NAME],
               ['CIS benchmark', `Level ${model.foundation.cisLevel}`],
               ['Hub', hub?.label ?? model.network.hubKind],
@@ -327,8 +333,8 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
             <ErrorNotice title="Could not export the diagram">{exportFailure.message}</ErrorNotice>}
 
           {regional && <p style={s.help}>{homeSource
-            ? 'The .drawio file includes separate DR and Home Region pages. The linked Home Region design must be available.'
-            : 'This standalone DR design has no linked Home Region. Its export contains only the DR diagram.'}</p>}
+            ? 'The .drawio file includes separate DR and Primary pages. The linked Primary configuration must be available.'
+            : 'This standalone DR design has no linked Primary configuration. Its export contains only the DR diagram.'}</p>}
 
           {error && (
             <ErrorNotice title="Could not prepare the download">{error}</ErrorNotice>
@@ -346,7 +352,7 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
           {(!result || stale) && <p style={local.note}>File lists are a preview of this design. Download the current files before deployment.</p>}
           <div className="deployment-step">
             <h3>1. Prepare the files</h3>
-            {regional && homeSource && <p><Link className="guide-link" to={`/lz/${homeSource.id}?step=review`} target="_blank" rel="noreferrer">Open Home Region Review ↗</Link> to follow its deployment steps.</p>}
+            {regional && homeSource && <p><Link className="guide-link" to={`/lz/${homeSource.id}?step=review`} target="_blank" rel="noreferrer">Open Primary deployment Review ↗</Link> to follow its deployment steps.</p>}
             <ul className="deployment-list">
               {prerequisites.map((step) => <li key={step}><DeploymentText text={step} /></li>)}
               <li>{PRIVATE_SOURCE_STEP}</li>

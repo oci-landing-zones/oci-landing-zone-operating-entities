@@ -17,7 +17,7 @@ describe('generated resources on wizard tabs', () => {
     const kinds: ResourceKind[] = ['identitydomain', 'bastion', 'vault', 'scanning', 'securityrecipes', 'budgets', 'requiredtags', 'notifications', 'flowlogs', 'events', 'alarms'];
     const inventory = { compartments: [{ key: 'root', name: 'OCI Tenancy' }], groups: kinds.map((kind) => group(kind, 'root')) };
     const model = emptyLzModel();
-    const counts = [0, 1, 5, 5, 5, 5, 7, 11, 11];
+    const counts = [0, 5, 5, 5, 5, 11, 11];
     counts.forEach((count, index) => {
       expect(resourceInventoryForStep(model, inventory, index + 1).groups).toEqual(inventory.groups.slice(0, count));
     });
@@ -36,22 +36,22 @@ describe('generated resources on wizard tabs', () => {
     const owners = ['sec', 'net', 'acme', 'db', 'oke', 'apex'];
     const inventory: GeneratedResourceInventory = { compartments, groups: owners.map((key) => group('vault', key)) };
     const shown = (step: number) => resourceInventoryForStep(model, inventory, step).groups.map((entry) => entry.compartmentKey);
+    expect(shown(2)).toEqual(['sec', 'net']);
     expect(shown(3)).toEqual(['sec', 'net']);
-    expect(shown(4)).toEqual(['sec', 'net']);
-    expect(shown(5)).toEqual(['sec', 'net', 'acme']);
-    expect(shown(6)).toEqual(owners);
+    expect(shown(4)).toEqual(['sec', 'net', 'acme']);
+    expect(shown(5)).toEqual(owners);
   });
 
-  it('shows only what the selected options generated and preserves the complete Observability and Review snapshots', async () => {
+  it('shows only what the selected options generated and preserves the complete Governance and Review snapshots', async () => {
     const model = emptyLzModel();
     model.foundation.vulnerabilityScanningEnabled = false;
     const { inventory } = await generatePreview(model);
-    const security = resourceInventoryForStep(model, inventory, 3).groups;
+    const security = resourceInventoryForStep(model, inventory, 2).groups;
     expect(security.some((entry) => entry.kind === 'securityrecipes')).toBe(true);
     expect(security.some((entry) => entry.kind === 'scanning')).toBe(false);
     expect(security.some((entry) => entry.kind === 'notifications')).toBe(false);
     expect(inventory.groups.some((entry) => entry.kind === 'notifications')).toBe(true);
-    expect(resourceInventoryForStep(model, inventory, 8)).toBe(inventory);
-    expect(resourceInventoryForStep(model, inventory, 9)).toBe(inventory);
+    expect(resourceInventoryForStep(model, inventory, 6)).toBe(inventory);
+    expect(resourceInventoryForStep(model, inventory, 7)).toBe(inventory);
   }, 30_000);
 });

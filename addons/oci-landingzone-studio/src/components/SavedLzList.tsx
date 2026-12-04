@@ -8,15 +8,16 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { oracle } from '../theme';
-import { createDrLZ, deleteLZ, getLZ, getOutputs, listLZs, saveOutputs, restoreCombinedDesign, type LzMeta } from '../services/lzStore';
+import { configureSecondaryLZ, createDrLZ, deleteLZ, getLZ, linkedHomeRecord, getOutputs, listLZs, saveOutputs, restoreCombinedDesign, type LzMeta, type LzRecord } from '../services/lzStore';
 import { buildConfig, serializeConfig } from '../services/lzConfig';
 import { deploymentReadme } from '../services/deployment';
 import { CONFIG_FILENAME, isCurrentOutputSet } from '../generator/outputNames';
 import { bundleFilename, downloadBlob, zipTextFiles } from '../export/zip';
 import { drRegionOptions } from '../services/disasterRecoveryDesign';
 import { drDesignFingerprint, isCurrentDrOutputSet } from '../services/disasterRecoverySavedDesign';
+import { validateRegionalDeployment } from '../services/regionalDeployment';
 import { deploymentNotificationErrors } from '../services/notificationEmails';
 import { generateDeploymentFiles } from '../services/deploymentGeneration';
 import { containsInlineSecrets } from '../services/hybridConnectivity';
@@ -97,6 +98,13 @@ function cardOutputs(id: string): CardOutputs | null {
   };
 }
 
+function downloadErrors(record: LzRecord): string[] {
+  return [
+    ...deploymentNotificationErrors(record.model, record.disasterRecovery?.draft),
+    ...validateRegionalDeployment(record.model, linkedHomeRecord(record)?.model),
+  ];
+}
+
 export default function SavedLzList({ title = 'Your Landing Zones', currentId, onCurrentDeleted, onCountChange }: {
   title?: string;
   /** Landing Zone currently open in the wizard, if any — marked, not openable. */
@@ -136,8 +144,9 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
     for (const r of records) map[r.id] = cardOutputs(r.id);
     return map;
   }, [records]);
-  const descriptions = useMemo(() => Object.fromEntries(records.map((record) => [record.id, getLZ(record.id)?.model.foundation.description?.trim() ?? ''])), [records]);
-  const combinedDesigns = useMemo(() => new Set(records.filter((record) => getLZ(record.id)?.disasterRecovery).map((record) => record.id)), [records]);
+  const savedRecords = useMemo(() => new Map(records.map(({ id }) => [id, getLZ(id)])), [records]);
+  const secondaries = useMemo(() => Array.from(savedRecords.values()).filter((record) =>
+    record?.homeLzId && record.model.foundation.stackScope === 'regional'), [savedRecords]);
 
   async function downloadConfig(id: string, scope?: 'Home' | 'DR') {
     if (generationRequest.current) return;
@@ -158,7 +167,7 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
         : current && serializeConfig(current.model);
       if (currentConfig !== config) throw new Error('The saved design changed while generating. Try downloading it again.');
       if (current) {
-        const errors = deploymentNotificationErrors(current.model, current.disasterRecovery?.draft);
+        const errors = downloadErrors(current);
         if (errors.length) { setStorageError(errors.join('\n')); return; }
       }
       const persisted = saveOutputs(id, { config, files });
@@ -181,8 +190,8 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
     }
   }
 
-  function handleCreateDr(id: string) {
-    const result = createDrLZ(id);
+  function handleCreateDr(id: string, region?: string) {
+    const result = region ? configureSecondaryLZ(id, region) : createDrLZ(id);
     if (!result.ok || !result.record) {
       setStorageError(result.message ?? 'Could not create the DR Landing Zone.');
       return;
@@ -216,11 +225,13 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
           const isCurrent = r.id === currentId;
           const chips = summaries[r.id] ?? [];
           const out = outputs[r.id];
-          const combined = combinedDesigns.has(r.id);
-          const record = getLZ(r.id);
-          const emailErrors = record && (combined || out)
-            ? deploymentNotificationErrors(record.model, record.disasterRecovery?.draft) : [];
-          const downloadDisabled = !!downloading || emailErrors.length > 0;
+          const record = savedRecords.get(r.id);
+          const combined = !!record?.disasterRecovery;
+          const description = record?.model.foundation.description?.trim();
+          const secondaryRegion = record?.model.foundation.drRegion ?? '';
+          const secondary = secondaries.find((item) => item?.homeLzId === r.id && item.model.foundation.region === secondaryRegion);
+          const errors = record && (combined || out) ? downloadErrors(record) : [];
+          const downloadDisabled = !!downloading || errors.length > 0;
           const regional = record?.model.foundation.stackScope === 'regional';
           return (
             <div key={r.id} style={isCurrent ? { ...s.card, ...s.cardCurrent } : s.card}>
@@ -231,7 +242,7 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
                   {(combined || regional) && <span style={s.badge}>DR</span>}
                   {isCurrent && <span style={s.badge}>This one</span>}
                 </div>
-                {descriptions[r.id] && <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: 1.5, color: oracle.textMuted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{descriptions[r.id]}</p>}
+                {description && <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: 1.5, color: oracle.textMuted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{description}</p>}
                 {chips.length > 0 && (
                   <div style={s.summaryRow}>
                     {chips.map((c) => <span key={c} style={s.chip}>{c}</span>)}
@@ -248,7 +259,7 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
                         : <span style={s.outMeta}>Last generated {formatTime(out.generatedAt)}</span>}
                     </div>
                   )}
-                  {emailErrors.length > 0 && <ErrorNotice>{emailErrors.join('\n')}</ErrorNotice>}
+                  {errors.length > 0 && <ErrorNotice>{errors.join('\n')}</ErrorNotice>}
                   <div style={s.outRow}>
                     {combined && <>
                       <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'Home' ? 0.5 : 1 }} disabled={downloadDisabled}
@@ -280,7 +291,9 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
                 {!isCurrent && (
                   <button type="button" style={s.open} onClick={() => navigate(`/lz/${r.id}`)}>Open</button>
                 )}
-                {record && !combined && !regional && <button type="button" style={{ ...s.btn, minHeight: 44 }} onClick={() => handleCreateDr(r.id)}>Create DR</button>}
+                {record && !combined && !regional && (secondary
+                  ? <Link to={`/lz/${secondary.id}`} style={{ ...s.btn, minHeight: 44 }}>Edit DR</Link>
+                  : <button type="button" style={{ ...s.btn, minHeight: 44 }} onClick={() => handleCreateDr(r.id, secondaryRegion)}>Create DR</button>)}
                 <button type="button" style={s.danger} onClick={() => handleDelete(r.id, r.name)}>Delete</button>
               </div>
             </div>

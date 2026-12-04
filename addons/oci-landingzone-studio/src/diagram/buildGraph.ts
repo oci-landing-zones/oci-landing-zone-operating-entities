@@ -347,8 +347,8 @@ function decorateHubSubnet(name: string, cidr: string, regionTok: string): Subne
 }
 
 /**
- * `upToStep` limits the diagram to what the wizard has reached — on step 1 the
- * compartments render as plain rows; the network nesting appears from step 2.
+ * `upToStep` is the topology phase. The first phase shows compartments, and the
+ * second adds hub networking. Wizard tabs can share or expand a phase.
  */
 export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: DiagramOptions = {}, projection?: {
   exadata?: ReturnType<typeof exadataDiagramPlatforms>;

@@ -1,3 +1,4 @@
+import { WIZARD_STEP } from './wizardSteps';
 import type { GeneratedResourceInventory } from '../services/generatedResources';
 import { withTenancyDomains } from '../diagram/identityDomains';
 import { resourceInventoryForStep } from './stepResourceInventory';
@@ -8,7 +9,7 @@ import type { DiagramPreview } from '../services/diagramPreview.worker';
 
 /** Review exports the full static routing design independently of live view choices. */
 export const REVIEW_DIAGRAM_OPTIONS: DiagramOptions = {
-  wizardStep: 9,
+  wizardStep: WIZARD_STEP.review,
   showDots: true,
   showFlows: true,
   showEndpoints: false,
@@ -19,8 +20,8 @@ export const REVIEW_DIAGRAM_OPTIONS: DiagramOptions = {
 };
 
 export function diagramPhase(wizardStep: number, networkFlowsOpen = false): number {
-  if (wizardStep === 4 && networkFlowsOpen) return 6;
-  return Math.max(1, Math.min(wizardStep - 2, 6));
+  if (wizardStep >= WIZARD_STEP.governance || (wizardStep === WIZARD_STEP.network && networkFlowsOpen)) return 6;
+  return Math.max(1, wizardStep - 1);
 }
 
 /** Keep the overview and chosen layers together for this exact generated snapshot. */

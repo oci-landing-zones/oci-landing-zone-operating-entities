@@ -8,6 +8,7 @@
 
 import React from 'react';
 import { oracle } from '../theme';
+import { WIZARD_STEP } from './wizardSteps';
 
 export interface WizardStep {
   id: number;
@@ -15,15 +16,13 @@ export interface WizardStep {
 }
 
 export const WIZARD_STEPS: WizardStep[] = [
-  { id: 1, label: 'Foundation' },
-  { id: 2, label: 'IAM' },
-  { id: 3, label: 'Security' },
-  { id: 4, label: 'Hub Network' },
-  { id: 5, label: 'Projects' },
-  { id: 6, label: 'Platforms' },
-  { id: 7, label: 'Governance' },
-  { id: 8, label: 'Observability' },
-  { id: 9, label: 'Review' },
+  { id: WIZARD_STEP.foundation, label: 'Foundation' },
+  { id: WIZARD_STEP.security, label: 'Security' },
+  { id: WIZARD_STEP.network, label: 'Hub Network' },
+  { id: WIZARD_STEP.projects, label: 'Projects' },
+  { id: WIZARD_STEP.platforms, label: 'Platforms' },
+  { id: WIZARD_STEP.governance, label: 'Governance' },
+  { id: WIZARD_STEP.review, label: 'Review' },
 ];
 
 const css = {

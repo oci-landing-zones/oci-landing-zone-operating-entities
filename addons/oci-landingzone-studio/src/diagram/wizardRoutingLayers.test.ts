@@ -12,7 +12,7 @@ it('limits routing cards, ports and endpoints to visible hub and project resourc
   const model = complexHybridModel('hub_a');
   const { network, inventory } = await generatePreview(model);
   const tables = buildRouteTables(model, network);
-  for (const [phase, wizardStep] of [[2, 4], [3, 5]]) {
+  for (const [phase, wizardStep] of [[2, 3], [3, 4]]) {
     const overview = buildGraph(model, phase, { wizardStep }, undefined, tables, inventory);
     const owners = new Set(overview.nodes.map((node) => node.id));
     const visibleTables = tables.filter((table) => table.associations.some((binding) => owners.has(binding.nodeId)));
