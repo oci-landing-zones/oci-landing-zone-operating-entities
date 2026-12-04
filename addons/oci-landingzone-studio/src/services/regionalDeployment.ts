@@ -2,6 +2,8 @@ import { emptyLzModel } from '../model/defaults';
 import type { LzModel } from '../model/types';
 import { configuredVcnCidrs, exadataEntries, exadataNotificationSource } from './exadata';
 import { findRegion } from './regions';
+import { foundationRegionErrors } from './deploymentTopology';
+import { linkedPrimaryRegions } from './linkedDr';
 import type { DrDesignDraft } from './disasterRecoveryDesign';
 import { drPlatformProjection } from './disasterRecoveryPlatformProjection';
 import { drPlatformNotificationScopes } from './disasterRecoveryNotifications';
@@ -14,13 +16,16 @@ export function createRegionalModel(): LzModel {
   return model;
 }
 
-export function validateRegionalDeployment(model: LzModel): string[] {
-  if (model.foundation.stackScope !== 'regional') return [];
-  const { realm, region, homeRegion } = model.foundation;
-  return [
-    ...(!findRegion(realm, region) ? ['Choose a DR region.'] : []),
-    ...(!homeRegion || !findRegion(realm, homeRegion) || homeRegion === region ? ['Choose a different Home Region in the same realm.'] : []),
-  ];
+export function validateRegionalDeployment(model: LzModel, primary?: LzModel | null): string[] {
+  const foundation = model.foundation;
+  const errors = Object.values(foundationRegionErrors(foundation))
+    .filter((error): error is string => error !== null)
+    .map((error) => `Foundation → Deployment: ${error}`);
+  if (primary && foundation.stackScope === 'regional' && foundation.cisLevel === 2 && foundation.region
+    && (primary.foundation.deploymentMode === 'primary-only' || primary.foundation.drRegion !== foundation.region)) {
+    errors.push('Foundation → Deployment: Select this Secondary region in the linked Primary configuration. Review and apply the updated Primary deployment before deploying CIS Level 2 in Secondary.');
+  }
+  return errors;
 }
 
 /** Keep the old Home source in the record while editing its regional design. */
@@ -28,7 +33,7 @@ export function legacyRegionalModel(home: LzModel, draft: DrDesignDraft): LzMode
   const model = structuredClone(home);
   const region = findRegion(home.foundation.realm, draft.region);
   const projection = drPlatformProjection(home, draft);
-  model.foundation = { ...home.foundation, stackScope: 'regional', homeRegion: home.foundation.region,
+  model.foundation = { ...home.foundation, ...linkedPrimaryRegions(home.foundation), stackScope: 'regional', deploymentMode: undefined,
     region: draft.region, regionShortName: region?.shortName ?? '', drRegion: undefined,
     notifications: draft.notifications ?? home.foundation.notifications };
   model.network = { hubKind: draft.hubKind, ...(draft.hubNetwork ?? { hubVcnCidr: '', subnets: [] }) };

@@ -45,6 +45,7 @@ export function emptyLzModel(): LzModel {
     version: LZ_MODEL_VERSION,
     foundation: {
       realm: 'oc1',
+      tenancyHomeRegion: region?.id ?? 'eu-frankfurt-1',
       region: region?.id ?? 'eu-frankfurt-1',
       regionShortName: region?.shortName ?? 'fra',
       cisLevel: 2,

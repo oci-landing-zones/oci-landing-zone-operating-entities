@@ -1,9 +1,19 @@
-import type { LzModel } from '../model/types';
+import type { FoundationConfig, LzModel } from '../model/types';
+import { findRegion } from './regions';
 import { inheritRegionalCostGovernance } from './regionalCostGovernance';
 import { configuredVcnCidrs, reconcileExadata } from './exadata';
 import { platformInEnv, platformSubnetsForEnv, platformVcnForEnv, customDefaultSubnets } from './platforms';
 import { environmentPlatformCidr } from './oneOeCidrs';
 import { overlaps, parseCidr } from './cidr';
+
+export function linkedPrimaryRegions(primary: FoundationConfig) {
+  const standardName = findRegion(primary.realm, primary.region)?.shortName;
+  return {
+    tenancyHomeRegion: primary.tenancyHomeRegion,
+    homeRegion: primary.region,
+    homeRegionShortName: primary.regionShortName === standardName ? undefined : primary.regionShortName,
+  };
+}
 
 /** Home owns environment identities; the regional design owns their networks. */
 export function syncDrEnvironments(dr: LzModel, home: LzModel): LzModel {
@@ -20,7 +30,8 @@ export function syncDrEnvironments(dr: LzModel, home: LzModel): LzModel {
     ...source,
     foundation: { ...source.foundation, stackScope: 'regional', realm: home.foundation.realm,
       identityDomainName: home.foundation.identityDomainName,
-      homeRegion: home.foundation.region, drRegion: undefined, landingZoneSecurityZone: home.foundation.landingZoneSecurityZone !== false,
+      ...linkedPrimaryRegions(home.foundation),
+      deploymentMode: undefined, drRegion: undefined, landingZoneSecurityZone: home.foundation.landingZoneSecurityZone !== false,
       vulnerabilityScanningEnabled: home.foundation.vulnerabilityScanningEnabled !== false },
     environments,
     projects: source.projects.map((project) => project.environments === 'all' ? project : {

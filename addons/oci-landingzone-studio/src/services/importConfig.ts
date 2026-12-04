@@ -6,6 +6,7 @@ import { buildConfig } from './lzConfig';
 import { activeProjectNames, importCostGovernance } from './costGovernance';
 import { exadataNotificationSource } from './exadata';
 import { validateBastion } from './bastion';
+import { findRegion, regionShortNameError } from './regions';
 
 type ObjectValue = Record<string, unknown>;
 export interface ImportedConfig { model: LzModel; warnings: string[]; requiresFinOpsChoice?: boolean }
@@ -228,9 +229,17 @@ export function importConfig(value: unknown): ImportedConfig {
     vulnerabilityScanningEnabled: config.enable_vulnerability_scanning !== false,
     realm: text(config.realm, 'realm'), region: text(config.region, 'region'),
     regionShortName: text(config.region_short_name, 'region_short_name'), cisLevel,
+    tenancyHomeRegion: config.tenancy_home_region === undefined ? undefined : text(config.tenancy_home_region, 'tenancy_home_region'),
   };
   if (config.stack_scope !== undefined) model.foundation.stackScope = choice(config.stack_scope, ['complete', 'regional'] as const, 'stack_scope');
   if (config.dr_region !== undefined) model.foundation.drRegion = text(config.dr_region, 'dr_region');
+  if (model.foundation.stackScope === 'regional' && config.primary_region !== undefined) {
+    const primary = text(config.primary_region, 'primary_region');
+    const shortName = text(config.primary_region_short_name, 'primary_region_short_name');
+    if (regionShortNameError(shortName)) invalid('primary_region_short_name');
+    model.foundation.homeRegion = primary;
+    if (shortName !== findRegion(model.foundation.realm, primary)?.shortName) model.foundation.homeRegionShortName = shortName;
+  }
   const bastion = config.bastion == null ? undefined : object(config.bastion, 'bastion');
   if (bastion) {
     model.bastion = { enabled: true,
@@ -308,8 +317,8 @@ export function importConfig(value: unknown): ImportedConfig {
     model.sharedPlatforms.push({ ...restored, type: restored.type });
   }
   const warnings: string[] = [];
-  if (config.notification_emails === undefined) warnings.push('This export has no notification recipients. Enter them in Observability before generating a new package.');
-  if (model.foundation.stackScope === 'regional') warnings.push('Choose the Home Region in Foundation and review its dependencies in Review before deploying this DR stack.');
+  if (config.notification_emails === undefined) warnings.push('This export has no notification recipients. Enter them in Governance before generating a new package.');
+  if (model.foundation.stackScope === 'regional' && !model.foundation.homeRegion) warnings.push('Choose the Primary region in Foundation and review its dependencies in Review before deploying this Secondary stack.');
   restoreExadata(model, 'exacc', shared, envs, warnings);
   restoreExadata(model, 'exacs', shared, envs, warnings);
   const costSettings = config.cost_governance === undefined ? { tags_enabled: false, budgets: {} } : object(config.cost_governance, 'cost_governance');

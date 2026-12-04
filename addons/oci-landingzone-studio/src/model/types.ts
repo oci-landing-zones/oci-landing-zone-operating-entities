@@ -23,8 +23,14 @@ export interface FoundationConfig {
   landingZoneSecurityZone?: boolean;
   vulnerabilityScanningEnabled?: boolean;
   stackScope?: 'complete' | 'regional';
-  /** Regional stacks reuse tenancy-level prerequisites from this Home region. */
+  /** Deployment workflow selected on the Primary design. */
+  deploymentMode?: 'primary-only' | 'primary-secondary';
+  /** OCI tenancy Home, distinct from the deployment regions. */
+  tenancyHomeRegion?: string;
+  /** Primary deployment region whose resources this Secondary design reuses. */
   homeRegion?: string;
+  /** Custom naming code of the linked Primary, when it differs from the regional catalog. */
+  homeRegionShortName?: string;
   /** Complete stacks grant DR Object Storage access to their encryption keys. */
   drRegion?: string;
   /** Browser-only note for distinguishing saved designs; not a generator input. */
@@ -85,7 +91,7 @@ export interface OneOeNotifications {
   security: string;
 }
 
-/** Per-environment spoke network — seeded with defaults, user-adjustable in step 2. */
+/** Per-environment spoke network — seeded with defaults, user-adjustable in Projects. */
 export interface EnvNetworkConfig {
   vcnCidr: string;
   subnets: Subnet[];
@@ -158,7 +164,7 @@ export interface PlatformEnvOverride {
 }
 
 /**
- * An environment platform (step 4): a compartment + VCN dropped inside one or
+ * An environment platform: a compartment + VCN dropped inside one or
  * more environments. Unlike a project (compartment only), a platform carries its
  * own network. The base `vcnCidr`/`subnets` describe the first environment; every
  * other environment derives its VCN by index shift unless an override pins it.
@@ -271,11 +277,11 @@ export interface LzModel {
   foundation: FoundationConfig;
   environments: Environment[];
   network: NetworkConfig;
-  /** Projects dropped into environments (step 3). */
+  /** Projects dropped into environments. */
   projects: ProjectConfig[];
-  /** Environment platforms — VCN-bearing compartments inside environments (step 4). */
+  /** Environment platforms — VCN-bearing compartments inside environments. */
   platforms: PlatformConfig[];
-  /** Optional shared platforms outside all environments (step 4). */
+  /** Optional shared platforms outside all environments. */
   sharedPlatforms: SharedPlatformConfig[];
   /** Optional Exadata extensions, configured in the Platforms step. */
   exadata: ExadataDesign;

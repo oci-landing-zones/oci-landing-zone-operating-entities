@@ -41,6 +41,45 @@ describe('Studio config import', () => {
     else expect(addOn).toBeUndefined();
   }, 60_000);
 
+  it.each(['complete', 'regional'] as const)('round-trips separate Home, Primary and Secondary regions and generates the %s stack', async (scope) => {
+    const model = emptyLzModel();
+    model.foundation.tenancyHomeRegion = 'eu-madrid-1';
+    model.foundation.stackScope = scope;
+    if (scope === 'complete') {
+      model.foundation.region = 'uk-london-1';
+      model.foundation.regionShortName = 'L02';
+      model.foundation.deploymentMode = 'primary-secondary';
+      model.foundation.drRegion = 'eu-amsterdam-1';
+    } else {
+      model.foundation.homeRegion = 'uk-london-1';
+      model.foundation.homeRegionShortName = 'L02';
+      model.foundation.region = 'eu-amsterdam-1';
+      model.foundation.regionShortName = 'ams';
+    }
+    const imported = await roundTrip(model);
+    expect(imported.model.foundation).toMatchObject({
+      tenancyHomeRegion: 'eu-madrid-1', ...(scope === 'complete' ? { drRegion: 'eu-amsterdam-1' } : { homeRegion: 'uk-london-1', homeRegionShortName: 'L02' }),
+    });
+    if (scope === 'regional') expect(buildConfig(imported.model).primary_region_short_name).toBe('L02');
+    const files = await generateFromConfigCode(serializeConfig(imported.model));
+    expect(files['network.json']).toContain(scope === 'complete' ? 'vcn-l02-lz-hub' : 'vcn-ams-lz-hub');
+    if (scope === 'complete') {
+      expect(files['iam.json']).toContain('objectstorage-eu-amsterdam-1');
+      expect(files['iam.json']).toContain('objectstorage-uk-london-1');
+    } else {
+      expect(files['iam.json']).toBeUndefined();
+      expect(files['governance.json']).toBeUndefined();
+    }
+  }, 60_000);
+
+  it('directs imports without notification recipients to Governance', () => {
+    const config = buildConfig(emptyLzModel());
+    delete config.notification_emails;
+    expect(importConfig(config).warnings).toContain(
+      'This export has no notification recipients. Enter them in Governance before generating a new package.',
+    );
+  });
+
   it('restores root Bastion settings without changing the exported configuration', async () => {
     const model = emptyLzModel();
     model.bastion = { enabled: true, clientCidrs: '203.0.113.10/32\n198.51.100.0/24', maxSessionTtlInSeconds: 3600 };

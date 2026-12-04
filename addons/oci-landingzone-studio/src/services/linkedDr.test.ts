@@ -15,6 +15,7 @@ describe('linked environment synchronization', () => {
     dr.environments[0].projectNetworkEnabled = false;
     dr.environments[0].network = { vcnCidr: '172.16.0.0/21', subnets: [{ name: 'recovery', cidr: '172.16.1.0/24' }] };
     const home = emptyLzModel();
+    home.foundation.tenancyHomeRegion = 'eu-madrid-1';
     home.environments = [home.environments[1], { ...home.environments[0], name: 'production', securityZone: false },
       { id: 'added', name: 'dev', securityZone: false, network: envNetworkDefaults(2, 'dev') }];
     const snapshot = structuredClone({ dr, home });
@@ -23,7 +24,7 @@ describe('linked environment synchronization', () => {
     expect(synced.environments[1]).toMatchObject({ name: 'production', securityZone: false, network: dr.environments[0].network, projectNetworkEnabled: false });
     expect(synced.environments[2]).toEqual(home.environments[2]);
     expect(synced.environments[2].network).not.toBe(home.environments[2].network);
-    expect(synced.foundation).toMatchObject({ stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1' });
+    expect(synced.foundation).toMatchObject({ stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1', tenancyHomeRegion: 'eu-madrid-1' });
     expect({ dr, home }).toEqual(snapshot);
   });
 

@@ -173,6 +173,7 @@ describe('serializeConfig', () => {
       "  region: 'eu-frankfurt-1',",
       "  region_short_name: 'fra',",
       '  cis_level: 2,',
+      "  tenancy_home_region: 'eu-frankfurt-1',",
       '  environments: { prod: {}, preprod: {} },',
       '  security_targets: [],',
       '}',

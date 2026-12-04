@@ -33,6 +33,7 @@ import { envNetworkDefaults } from '../model/defaults';
 import { platformSubnetsForEnv, platformVcnForEnv } from './platforms';
 import { exadataEntries } from './exadata';
 import { bastionClientCidrs } from './bastion';
+import { findRegion } from './regions';
 import { hybridConfig, stripInlineSecrets } from './hybridConnectivity';
 import type { HybridConnectivity } from '../model/hybridConnectivity';
 
@@ -55,6 +56,9 @@ export interface LzConfig {
   cost_governance?: import('./costGovernance').CostGovernanceConfig;
   bastion?: { client_cidr_block_allow_list: string[]; max_session_ttl_in_seconds: number };
   stack_scope?: 'complete' | 'regional';
+  tenancy_home_region?: string;
+  primary_region?: string;
+  primary_region_short_name?: string;
   dr_region?: string;
   remote_peering_connections?: Record<string, {
     remote_cidrs: string[];
@@ -211,13 +215,16 @@ export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
     subnets[k] = sn.cidr.trim();
   }
 
+  const primaryRegion = f.stackScope === 'regional' ? findRegion(f.realm, f.homeRegion ?? '') : null;
   return {
     ...(f.stackScope ? { stack_scope: f.stackScope } : {}),
+    ...(f.tenancyHomeRegion ? { tenancy_home_region: f.tenancyHomeRegion } : {}),
+    ...(primaryRegion ? { primary_region: primaryRegion.id, primary_region_short_name: f.homeRegionShortName ?? primaryRegion.shortName } : {}),
     ...(model.bastion?.enabled ? { bastion: {
       client_cidr_block_allow_list: bastionClientCidrs(model.bastion),
       max_session_ttl_in_seconds: model.bastion.maxSessionTtlInSeconds,
     } } : {}),
-    ...(f.stackScope !== 'regional' && f.drRegion ? { dr_region: f.drRegion } : {}),
+    ...(f.stackScope !== 'regional' && f.deploymentMode !== 'primary-only' && f.drRegion ? { dr_region: f.drRegion } : {}),
     ...((model.remotePeeringConnections?.length ?? 0) ? { remote_peering_connections: Object.fromEntries(model.remotePeeringConnections!.map((connection) => [connection.name.trim(), {
       remote_cidrs: connection.remoteCidrs.map((cidr) => cidr.trim()),
       peer_region_name: connection.peerRegionName,
@@ -418,6 +425,11 @@ export function serializeConfig(model: LzModel, upToStep = Infinity, redactSecre
     ...(c.enable_vulnerability_scanning === false ? ['  enable_vulnerability_scanning: false,'] : []),
     ...(c.cost_governance ? [`  cost_governance: ${jsonnetValue(c.cost_governance)},`] : []),
     ...(c.stack_scope ? [`  stack_scope: ${quote(c.stack_scope)},`] : []),
+    ...(c.tenancy_home_region ? [`  tenancy_home_region: ${quote(c.tenancy_home_region)},`] : []),
+    ...(c.primary_region !== undefined && c.primary_region_short_name !== undefined ? [
+      `  primary_region: ${quote(c.primary_region)},`,
+      `  primary_region_short_name: ${quote(c.primary_region_short_name)},`,
+    ] : []),
     ...(c.dr_region ? [`  dr_region: ${quote(c.dr_region)},`] : []),
     ...(c.notification_emails ? [`  notification_emails: ${jsonnetValue(c.notification_emails)},`] : []),
     ...(c.bastion ? [`  bastion: ${jsonnetValue(c.bastion)},`] : []),

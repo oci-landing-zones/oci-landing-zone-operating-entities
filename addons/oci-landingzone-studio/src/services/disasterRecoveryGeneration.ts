@@ -10,6 +10,7 @@ import { drPlatformNotificationScopes } from './disasterRecoveryNotifications';
 import { deploymentReadme } from './deployment';
 import { costCenterReferenceErrors, defaultCostGovernance, ownerEmail, ownerEmailError } from './costGovernance';
 import { regionalCostGovernanceConfig } from './regionalCostGovernance';
+import { linkedPrimaryRegions } from './linkedDr';
 
 type EnvironmentConfig = Omit<EnvConfigEntry, 'project_network'> & { project_network?: EnvConfigEntry['project_network'] };
 interface RpcConfig { remote_cidrs: string[]; peer_region_name: string; peer_id?: string }
@@ -63,7 +64,8 @@ export function buildDrFileConfigs(model: LzModel, draft: DrDesignDraft): { home
   if (issues.length) throw new Error(issues.join('\n'));
   const home: RegionalFileConfig = { ...structuredClone(buildConfig(model)), stack_scope: 'complete', dr_region: region.id };
   const dr: RegionalFileConfig = {
-    ...structuredClone(buildConfig({ ...model, foundation: { ...model.foundation, stackScope: 'regional', notifications: draft.notifications ?? model.foundation.notifications } })),
+    ...structuredClone(buildConfig({ ...model, foundation: { ...model.foundation, ...linkedPrimaryRegions(model.foundation),
+      stackScope: 'regional', notifications: draft.notifications ?? model.foundation.notifications } })),
     stack_scope: 'regional', region: region.id, region_short_name: region.shortName,
     hub: { kind: draft.hubKind, network: { vcn: draft.hubNetwork.hubVcnCidr.trim(), subnets: Object.fromEntries(draft.hubNetwork.subnets.map((subnet) => [subnet.name, subnet.cidr.trim()])) } },
     environments: {}, shared_platforms: {}, security_targets: [],
