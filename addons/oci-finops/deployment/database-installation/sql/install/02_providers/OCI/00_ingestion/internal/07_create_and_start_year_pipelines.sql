@@ -4,7 +4,7 @@ DECLARE
   L_FIRST_YEAR NUMBER := NVL(JSON_VALUE(:fp_install_config,'$.first_focus_year' RETURNING NUMBER ERROR ON ERROR),:source_first_year);
   L_CURRENT_YEAR PLS_INTEGER;
   L_SOURCE_MODE VARCHAR2(30) := :source_mode;
-  L_SOURCE_PREFIX_REGEX VARCHAR2(3000) := :source_prefix_regex;
+  L_SOURCE_PREFIX_URI VARCHAR2(3000) := :source_prefix_uri;
   L_BASE VARCHAR2(4000);
   L_LOCATION VARCHAR2(8000);
   L_NAME VARCHAR2(128);
@@ -36,20 +36,21 @@ BEGIN
   DBMS_OUTPUT.PUT_LINE('requested_first_year=' || L_FIRST_YEAR ||
     ' earliest_source_year=' || :source_first_year);
 
-  -- The 49 source fields keep the proven OCI FOCUS order and timestamp masks.
+  -- Keep the 49 source fields in OCI FOCUS order. Billing periods use dates;
+  -- charge periods use ISO UTC timestamps with minute precision.
   L_FIELD_LIST := q'[
      "AVAILABILITYZONE"            CHAR(4000)
     ,"BILLEDCOST"                  CHAR
     ,"BILLINGACCOUNTID"            CHAR
     ,"BILLINGACCOUNTNAME"          CHAR(32767)
     ,"BILLINGCURRENCY"             CHAR(4000)
-    ,"BILLINGPERIODEND"            CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI:SS.FF9TZR"
-    ,"BILLINGPERIODSTART"          CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI:SS.FF9TZR"
+    ,"BILLINGPERIODEND"            CHAR date_format TIMESTAMP MASK "YYYY-MM-DD"
+    ,"BILLINGPERIODSTART"          CHAR date_format TIMESTAMP MASK "YYYY-MM-DD"
     ,"CHARGECATEGORY"              CHAR(4000)
     ,"CHARGEDESCRIPTION"           CHAR(4000)
     ,"CHARGEFREQUENCY"             CHAR(4000)
-    ,"CHARGEPERIODEND"             CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI$TZR"
-    ,"CHARGEPERIODSTART"           CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI$TZR"
+    ,"CHARGEPERIODEND"             CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MITZR"
+    ,"CHARGEPERIODSTART"           CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MITZR"
     ,"CHARGESUBCATEGORY"           CHAR(32767)
     ,"COMMITMENTDISCOUNTCATEGORY"  CHAR(32767)
     ,"COMMITMENTDISCOUNTID"        CHAR(32767)
@@ -103,9 +104,6 @@ BEGIN
       "compression": "gzip",
       "regexuri": false
       }';
-  IF L_SOURCE_MODE = 'CUSTOM_BUCKET' THEN
-    L_FORMAT := REPLACE(L_FORMAT, '"regexuri": false', '"regexuri": true');
-  END IF;
 
   FOR Y IN L_FIRST_YEAR .. L_CURRENT_YEAR LOOP
     L_NAME := 'OCI_FOCUS_REPORTS_LOAD_' || TO_CHAR(Y, 'FM0000');
@@ -118,11 +116,11 @@ BEGIN
       'location' VALUE CASE
         WHEN L_SOURCE_MODE = 'ORACLE_MANAGED' THEN
           L_BASE || TO_CHAR(Y, 'FM0000') || '/*/*/*.csv.gz'
-        WHEN L_SOURCE_PREFIX_REGEX IS NULL OR L_SOURCE_PREFIX_REGEX = '' THEN
-          L_BASE || '/' || TO_CHAR(Y, 'FM0000') || '/.*[.]csv[.]gz'
+        WHEN L_SOURCE_PREFIX_URI IS NULL OR L_SOURCE_PREFIX_URI = '' THEN
+          L_BASE || '/' || TO_CHAR(Y, 'FM0000') || '/*.csv.gz'
         ELSE
-          L_BASE || '/' || L_SOURCE_PREFIX_REGEX || '/' ||
-          TO_CHAR(Y, 'FM0000') || '/.*[.]csv[.]gz'
+          L_BASE || '/' || L_SOURCE_PREFIX_URI || '/' ||
+          TO_CHAR(Y, 'FM0000') || '/*.csv.gz'
         END,
       'table_name' VALUE 'OCI_FOCUS_REPORTS',
       'table_owner' VALUE USER,
@@ -136,11 +134,11 @@ BEGIN
       ATTRIBUTES => L_ATTRIBUTES);
     IF L_SOURCE_MODE = 'ORACLE_MANAGED' THEN
       L_LOCATION := L_BASE || TO_CHAR(Y, 'FM0000') || '/*/*/*.csv.gz';
-    ELSIF L_SOURCE_PREFIX_REGEX IS NULL OR L_SOURCE_PREFIX_REGEX = '' THEN
-      L_LOCATION := L_BASE || '/' || TO_CHAR(Y, 'FM0000') || '/.*[.]csv[.]gz';
+    ELSIF L_SOURCE_PREFIX_URI IS NULL OR L_SOURCE_PREFIX_URI = '' THEN
+      L_LOCATION := L_BASE || '/' || TO_CHAR(Y, 'FM0000') || '/*.csv.gz';
     ELSE
-      L_LOCATION := L_BASE || '/' || L_SOURCE_PREFIX_REGEX || '/' ||
-        TO_CHAR(Y, 'FM0000') || '/.*[.]csv[.]gz';
+      L_LOCATION := L_BASE || '/' || L_SOURCE_PREFIX_URI || '/' ||
+        TO_CHAR(Y, 'FM0000') || '/*.csv.gz';
     END IF;
     DBMS_OUTPUT.PUT_LINE('created=' || L_NAME ||
       ' source=' || L_LOCATION || ' target=OCI_FOCUS_REPORTS');
@@ -213,20 +211,14 @@ BEGIN
                      '^OCI_FOCUS_REPORTS_LOAD_[0-9]{4}$')
      AND (A.PIPELINE_NAME IS NULL OR F.PIPELINE_NAME IS NULL OR
           INSTR(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1), '/b/') = 0 OR
-          CASE
-            WHEN REGEXP_LIKE(DBMS_LOB.SUBSTR(F.ATTRIBUTE_VALUE,4000,1),
-                             '"regexuri"\s*:\s*true', 'i') THEN
-              CASE WHEN SUBSTR(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),
-                               -LENGTH(SUBSTR(P.PIPELINE_NAME,-4) ||
-                                 '/.*[.]csv[.]gz')) <>
-                             SUBSTR(P.PIPELINE_NAME,-4) || '/.*[.]csv[.]gz'
-                     THEN 1 ELSE 0 END
-            ELSE
-              CASE WHEN SUBSTR(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),
-                               -LENGTH('/0000/*/*/*.csv.gz')) <>
-                             '/' || SUBSTR(P.PIPELINE_NAME,-4) || '/*/*/*.csv.gz'
-                     THEN 1 ELSE 0 END
-          END = 1);
+          NOT REGEXP_LIKE(NVL(DBMS_LOB.SUBSTR(F.ATTRIBUTE_VALUE,4000,1),'{}'),
+                          '"regexuri"\s*:\s*false', 'i') OR
+          (SUBSTR(NVL(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),'?'),
+                  -LENGTH('/0000/*.csv.gz')) <>
+             '/' || SUBSTR(P.PIPELINE_NAME,-4) || '/*.csv.gz' AND
+           SUBSTR(NVL(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),'?'),
+                  -LENGTH('/0000/*/*/*.csv.gz')) <>
+             '/' || SUBSTR(P.PIPELINE_NAME,-4) || '/*/*/*.csv.gz'));
   SELECT COUNT(*) INTO L_WRONG_INTERVALS
     FROM USER_CLOUD_PIPELINES P
     LEFT JOIN USER_CLOUD_PIPELINE_ATTRIBUTES A

@@ -118,7 +118,6 @@ VARIABLE source_namespace VARCHAR2(255)
 VARIABLE source_bucket VARCHAR2(256)
 VARIABLE source_prefix_raw VARCHAR2(1000)
 VARIABLE source_prefix_uri VARCHAR2(3000)
-VARIABLE source_prefix_regex VARCHAR2(3000)
 VARIABLE source_location_base VARCHAR2(4000)
 
 -- Read-only preflight. Complete it before asking for the requested year.
@@ -128,7 +127,6 @@ DECLARE
   L_REALM_DOMAIN VARCHAR2(255) := JSON_VALUE(:fp_install_config,'$.oci_realm_domain' ERROR ON ERROR);
   L_SOURCE_NAMESPACE VARCHAR2(255);
   L_SOURCE_BUCKET VARCHAR2(256);
-  L_SOURCE_PREFIX_REGEX VARCHAR2(3000);
   L_SOURCE_PREFIX_URI VARCHAR2(3000) := JSON_VALUE(:fp_install_config,'$.focus_source.prefix' ERROR ON ERROR);
   L_SOURCE_PREFIX_RAW VARCHAR2(1000);
   L_SOURCE_LOCATION_BASE VARCHAR2(4000);
@@ -322,8 +320,6 @@ BEGIN
   :source_bucket := L_SOURCE_BUCKET;
   :source_prefix_raw := L_SOURCE_PREFIX_RAW;
   :source_prefix_uri := L_SOURCE_PREFIX_URI;
-  L_SOURCE_PREFIX_REGEX := REPLACE(NVL(L_SOURCE_PREFIX_URI, ''), '.', '[.]');
-  :source_prefix_regex := L_SOURCE_PREFIX_REGEX;
   :source_location_base := L_SOURCE_LOCATION_BASE;
   DBMS_OUTPUT.PUT_LINE('earliest_source_year=' || L_MIN_SOURCE_YEAR ||
     ' source_mode=' || L_SOURCE_MODE ||

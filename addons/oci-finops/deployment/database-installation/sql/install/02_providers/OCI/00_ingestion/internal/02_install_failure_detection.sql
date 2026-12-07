@@ -60,7 +60,7 @@ BEGIN
       FROM OCI_FOCUS_FAIL_FILE
      WHERE PIPELINE_NAME = P.PIPELINE_NAME
        AND SOURCE_URI IS NULL
-       AND (INSTR(SOURCE_NAME, '..') > 0 OR
+       AND (REGEXP_LIKE(SOURCE_NAME, '(^|/)[.][.](/|$)') OR
             INSTR(SOURCE_NAME, '*') > 0 OR
             INSTR(SOURCE_NAME, '?') > 0 OR
             INSTR(SOURCE_NAME, ',') > 0 OR

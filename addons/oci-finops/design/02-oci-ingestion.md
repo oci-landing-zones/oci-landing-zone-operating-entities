@@ -579,3 +579,11 @@ Outcomes are recorded in `FINOPS_CORE_RUN`, `FINOPS_CORE_PROVIDER_RUN`, `FINOPS_
 ### `OCI_FOCUS_RETENTION_MONTHLY`
 
 The job is disabled by default and calls `RUN_SCHEDULED` on day 1 at 03:30 in the shared time zone. Enabling it opts into recurring deletion.
+
+## Pending work
+
+- Provide an add-on procedure for creating additional pipelines after the
+  initial installation, using the supported ingestion configuration and existing
+  coordinator/remediation integration. This procedure is not implemented yet;
+  the current annual creation script is installation-only. Manually created
+  diagnostic pipelines used during development are not a new installation flow.

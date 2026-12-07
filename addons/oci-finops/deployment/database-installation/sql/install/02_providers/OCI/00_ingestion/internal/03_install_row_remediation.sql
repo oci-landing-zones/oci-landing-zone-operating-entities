@@ -90,8 +90,8 @@ BEGIN
     FROM USER_CLOUD_PIPELINE_ATTRIBUTES
    WHERE PIPELINE_NAME = L_PIPELINE AND ATTRIBUTE_NAME = 'location';
   L_URI_PREFIX := OCI_FOCUS_SOURCE_PREFIX(L_LOCATION);
-  -- COPY_DATA receives a single concrete URI. The pipeline's regexuri=true
-  -- selects a range of files; it must not reinterpret this concrete URI.
+  -- COPY_DATA receives a single concrete URI. Any pipeline regex selection
+  -- must not reinterpret that concrete URI during remediation.
   SELECT JSON_MERGEPATCH(L_FORMAT, '{"regexuri":false}' RETURNING CLOB)
     INTO L_FORMAT FROM DUAL;
 
@@ -152,7 +152,7 @@ BEGIN
     L_HANDLED := L_HANDLED + 1;
 
     IF SUBSTR(F.SOURCE_NAME, -7) <> '.csv.gz' OR
-       INSTR(F.SOURCE_NAME, '..') > 0 OR
+       REGEXP_LIKE(F.SOURCE_NAME, '(^|/)[.][.](/|$)') OR
        INSTR(F.SOURCE_NAME, '/') = 0 OR
        SUBSTR(F.SOURCE_NAME, 1, 1) = '/' OR
        INSTR(F.SOURCE_NAME, '*') > 0 OR
@@ -355,6 +355,14 @@ BEGIN
       RAISE_APPLICATION_ERROR(-20839, 'Expected one remediation run update');
     END IF;
     COMMIT;
+    -- COPY_DATA uses direct-path inserts. DELETE alone retains the stage high
+    -- water mark, making every subsequent file scan previously used blocks.
+    -- Accounting is committed above; retain the session mutex across this DDL.
+    SELECT COUNT(ROWID) INTO L_STAGE_COUNT FROM OCI_FOCUS_REMED_STAGE;
+    IF L_STAGE_COUNT <> 0 THEN
+      RAISE_APPLICATION_ERROR(-20818, 'Stage reclamation requires an empty table');
+    END IF;
+    EXECUTE IMMEDIATE 'TRUNCATE TABLE OCI_FOCUS_REMED_STAGE DROP STORAGE';
     DBMS_OUTPUT.PUT_LINE('file=' || F.SOURCE_NAME || ' result=' ||
       L_FILE_STATE || ' inserted=' || L_INSERTED || ' manual=' || L_MANUAL);
   END LOOP;

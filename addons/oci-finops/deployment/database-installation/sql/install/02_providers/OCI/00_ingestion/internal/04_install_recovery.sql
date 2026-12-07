@@ -635,6 +635,13 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20839, 'Expected one remediation run update');
   END IF;
   COMMIT;
+  -- Reclaim direct-path allocation only after durable file accounting. Never
+  -- discard staged recovery rows; the session mutex remains held across DDL.
+  SELECT COUNT(ROWID) INTO L_STAGE_COUNT FROM OCI_FOCUS_REMED_STAGE;
+  IF L_STAGE_COUNT <> 0 THEN
+    RAISE_APPLICATION_ERROR(-20893, 'Stage reclamation requires an empty table');
+  END IF;
+  EXECUTE IMMEDIATE 'TRUNCATE TABLE OCI_FOCUS_REMED_STAGE DROP STORAGE';
   OCI_FOCUS_REMED_MUTEX.LEAVE;
 EXCEPTION WHEN OTHERS THEN
   L_ERROR_MESSAGE := SUBSTR(SQLERRM, 1, 4000);

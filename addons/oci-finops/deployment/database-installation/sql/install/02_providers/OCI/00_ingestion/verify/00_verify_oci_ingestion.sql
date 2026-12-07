@@ -155,20 +155,14 @@ BEGIN
                      '^OCI_FOCUS_REPORTS_LOAD_[0-9]{4}$')
      AND (A.PIPELINE_NAME IS NULL OR F.PIPELINE_NAME IS NULL OR
           INSTR(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1), '/b/') = 0 OR
-          CASE
-            WHEN REGEXP_LIKE(DBMS_LOB.SUBSTR(F.ATTRIBUTE_VALUE,4000,1),
-                             '"regexuri"\s*:\s*true', 'i') THEN
-              CASE WHEN SUBSTR(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),
-                               -LENGTH(SUBSTR(P.PIPELINE_NAME,-4) ||
-                                 '/.*[.]csv[.]gz')) <>
-                             SUBSTR(P.PIPELINE_NAME,-4) || '/.*[.]csv[.]gz'
-                     THEN 1 ELSE 0 END
-            ELSE
-              CASE WHEN SUBSTR(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),
-                               -LENGTH('/0000/*/*/*.csv.gz')) <>
-                             '/' || SUBSTR(P.PIPELINE_NAME,-4) || '/*/*/*.csv.gz'
-                     THEN 1 ELSE 0 END
-          END = 1);
+          NOT REGEXP_LIKE(NVL(DBMS_LOB.SUBSTR(F.ATTRIBUTE_VALUE,4000,1),'{}'),
+                          '"regexuri"\s*:\s*false', 'i') OR
+          (SUBSTR(NVL(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),'?'),
+                  -LENGTH('/0000/*.csv.gz')) <>
+             '/' || SUBSTR(P.PIPELINE_NAME,-4) || '/*.csv.gz' AND
+           SUBSTR(NVL(DBMS_LOB.SUBSTR(A.ATTRIBUTE_VALUE,4000,1),'?'),
+                  -LENGTH('/0000/*/*/*.csv.gz')) <>
+             '/' || SUBSTR(P.PIPELINE_NAME,-4) || '/*/*/*.csv.gz'));
   SELECT COUNT(*) INTO L_WRONG_INTERVALS
     FROM USER_CLOUD_PIPELINES P
     LEFT JOIN USER_CLOUD_PIPELINE_ATTRIBUTES A
