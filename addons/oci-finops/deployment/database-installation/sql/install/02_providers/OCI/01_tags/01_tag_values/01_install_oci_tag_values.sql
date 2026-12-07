@@ -58,7 +58,7 @@ BEGIN
     START_DATE      => FINOPS_CORE_SCHEDULE_API.LOCAL_START_DATE(),
     REPEAT_INTERVAL => 'FREQ=HOURLY;BYMINUTE=00;BYSECOND=00',
     ENABLED         => TRUE,
-    COMMENTS        => 'One bounded OCI defined-tag-value day per run');
+    COMMENTS        => 'Bounded OCI defined-tag-value row batches across all dates');
   DBMS_OUTPUT.PUT_LINE('Hourly bounded tag-value job enabled');
 END;
 /

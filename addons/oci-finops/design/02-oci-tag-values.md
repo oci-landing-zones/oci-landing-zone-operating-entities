@@ -8,7 +8,9 @@ Store nonblank values for all cataloged OCI defined tags in a long-form bridge k
 
 The worker reads the stored defined-tag catalog and examines unprocessed FOCUS charges in landing-key order, in batches of at most 500 keys. It extracts nonblank scalar values from flat `Namespace.TagName` JSON keys and commits the values together with a completion marker for each charge, including charges without matching tags. Failed batches roll back together; earlier commits remain durable and completed charges are skipped. Non-scalar values or values longer than 4,000 characters fail the batch.
 
-A shared non-waiting lock prevents parallel manual and scheduled processing. The hourly worker defaults to 10,000 charges per invocation, allocating 20% to today's charges and 80% to the historical cursor during catch-up. `NEXT_DAY` advances only when its day is complete. At today it uses the full limit; after moving beyond today, it cycles from the earliest day to pick up late-arriving charges.
+A shared non-waiting lock prevents parallel manual and scheduled processing. The hourly worker defaults to 10,000 charges per invocation, selecting the oldest pending composite landing keys without grouping them by day. Each atomic batch contains at most 500 charges and may span dates. A five-minute soft deadline is checked before each batch, so an already-started batch may finish after that deadline.
+
+The composite per-charge processing ledger is authoritative. Every scheduled invocation selects pending keys independently of a date cursor, including late arrivals for older dates. The legacy `NEXT_DAY` column is ignored and cleared to null by scheduled runs. Values, completion markers and audit counts commit together after every batch; partial work resumes from the ledger.
 
 The worker uses the last stored catalog rather than calling OCI Identity per batch. New catalog definitions do not automatically reopen completed charges; explicit rechecking controls historical expansion. The source landing, pipeline statuses, remediation, reporting profile and OAC objects are unchanged.
 
@@ -17,11 +19,11 @@ The worker uses the last stored catalog rather than calling OCI Identity per bat
 | State | Meaning |
 | --- | --- |
 | `RUNNING` | Processing is active; counters reflect committed batches. |
-| `COMPLETE` | This invocation ended successfully, possibly with zero rows; it does not establish completion of the day or historical backfill. |
+| `COMPLETE` | This invocation ended successfully, possibly with zero rows; it does not establish completion of historical backfill. |
 | `ERROR` | A processing step failed or a later invocation detected an abandoned run. Committed batches remain available for recovery. |
-| `SKIPPED` | No source rows were available or another invocation held the lock. |
+| `SKIPPED` | Another invocation held the lock. |
 
-The database releases the lock after a lost session; the next invocation closes stale audits and resumes from the committed ledger. Transaction size is bounded by the 500-row batch, while total invocation work is bounded by the configured row limit. Adjustment procedures are in the [maintenance guide](../deployment/database-installation/maintenance-and-diagnostics.md#optional-defined-tag-catch-up-capacity).
+The database releases the lock after a lost session; the next invocation closes stale audits and resumes from the committed ledger. Transaction size is bounded by the 500-row batch, while total invocation work is bounded by the configured row limit and the soft elapsed-time guard. A long individual SQL operation or batch is not forcibly cancelled. Adjustment procedures are in the [maintenance guide](../deployment/database-installation/maintenance-and-diagnostics.md#optional-defined-tag-catch-up-capacity).
 
 ## Why this module is optional
 
@@ -52,7 +54,7 @@ The [full-size SVG](diagrams/02-oci-tag-values.svg) distinguishes one declared c
 | [OCI_TAG_VALUE](#oci_tag_value) | Partitioned table | Nonblank scalar values of cataloged defined tags by FOCUS charge. |
 | [OCI_TAG_VALUE_PROCESSING](#oci_tag_value_processing) | Partitioned table | Durable per-charge examination marker, including zero-value charges. |
 | [OCI_TAG_VALUE_WORK_KEYS](#oci_tag_value_work_keys) | Global temporary table | Up to 500 charge keys for a worker transaction. |
-| [OCI_TAG_VALUE_CONFIG](#oci_tag_value_config) | Table | Singleton historical cursor and per-run row limit. |
+| [OCI_TAG_VALUE_CONFIG](#oci_tag_value_config) | Table | Per-run row limit and legacy date-cursor field, unused by the scheduled worker. |
 | [OCI_TAG_VALUE_RUN](#oci_tag_value_run) | Table | Audit and counters for extraction attempts. |
 | [OCI_TAG_VALUE_LOOKUP_IX](#oci_tag_value), [OCI_TAG_VALUE_RUN_STATUS_IX](#oci_tag_value_run) | Secondary indexes | Support tag lookup and worker-run diagnosis; PK constraints supply the other indexes. |
 | [OCI_TAG_VALUE_API](#oci_tag_value_api) | Package and body | Bounded extraction, historical catch-up, and on-demand recheck. |
@@ -96,13 +98,13 @@ Global temporary table of at most 500 landing keys for the current transaction; 
 
 ### `OCI_TAG_VALUE_CONFIG`
 
-Exactly one row (`CONFIG_ID=1`): `NEXT_DAY TIMESTAMP(6)` for the cyclic historical cursor, `MAX_ROWS_PER_RUN NUMBER(6)` initially 10,000, `UPDATED_AT`. The limit is constrained to 100–100,000 rows.
+Exactly one row (`CONFIG_ID=1`): legacy `NEXT_DAY TIMESTAMP(6)`, `MAX_ROWS_PER_RUN NUMBER(6)` initially 10,000, and `UPDATED_AT`. The limit is constrained to 100–100,000 rows.
 
 | Column | Type and rule | Meaning |
 | --- | --- | --- |
 | `CONFIG_ID` | `NUMBER(1) DEFAULT 1 NOT NULL`; PK; check `=1` | Single configuration row. |
-| `NEXT_DAY` | `TIMESTAMP(6)`; nullable | Historical cursor day; null until the first worker run. |
-| `MAX_ROWS_PER_RUN` | `NUMBER(6) DEFAULT 10000 NOT NULL`; check 100–100,000 | Maximum landing rows examined per scheduled invocation, split between current and historical days. |
+| `NEXT_DAY` | `TIMESTAMP(6)`; nullable | Legacy compatibility column; ignored and cleared to null by scheduled runs. |
+| `MAX_ROWS_PER_RUN` | `NUMBER(6) DEFAULT 10000 NOT NULL`; check 100–100,000 | Maximum landing rows processed per scheduled invocation across all dates. |
 | `UPDATED_AT` | `TIMESTAMP(6) WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL` | Last cursor/configuration update. |
 
 ### `OCI_TAG_VALUE_RUN`
@@ -115,8 +117,8 @@ One scheduled invocation by identity `RUN_ID`: window, start/end times, `STATUS`
 
 | Column | Type and rule | Meaning |
 | --- | --- | --- |
-| `RUN_ID` | `NUMBER GENERATED ALWAYS AS IDENTITY`; PK | Audit identity for one processed day or skipped invocation. |
-| `WINDOW_START`, `WINDOW_END` | `TIMESTAMP(6)`; nullable for `SKIPPED` | End-exclusive charge-day window. |
+| `RUN_ID` | `NUMBER GENERATED ALWAYS AS IDENTITY`; PK | Audit identity for one scheduled invocation. |
+| `WINDOW_START`, `WINDOW_END` | `TIMESTAMP(6)`; nullable | Null for automatic row-based processing; retained for compatibility. |
 | `STARTED_AT` | `TIMESTAMP(6) WITH TIME ZONE DEFAULT SYSTIMESTAMP NOT NULL` | Invocation start. |
 | `FINISHED_AT` | `TIMESTAMP(6) WITH TIME ZONE`; nullable while running | Invocation finish. |
 | `STATUS` | `VARCHAR2(12) NOT NULL`; check `RUNNING`, `COMPLETE`, `ERROR`, `SKIPPED` | Audit state. |
@@ -128,7 +130,7 @@ One scheduled invocation by identity `RUN_ID`: window, start/end times, `STATUS`
 
 ### `OCI_TAG_VALUE_API`
 
-Private package helpers are `CHECK_WINDOW` (time-range validation), `GET_LOCK` and `RELEASE_LOCK` (`DBMS_LOCK` coordination), `PROCESS_WINDOW_IMPL` (selection, extraction, ledger insertion and 500-row commits), and `PROCESS_DAY` (one day audit and remaining-work check). These are internal implementation helpers. The catalog procedure `OCI_TAG_SYNC_CATALOG` is owned by the preceding catalog/profile module and is **not** called from this worker; the worker uses the last successfully stored catalog. The direct `DBMS_LOCK` grant from Module 00 is required. `DBMS_SCHEDULER` creates and executes the job inside ADB; no external host process participates in scheduled execution.
+Private package helpers are `CHECK_WINDOW` (manual time-range validation), `GET_LOCK` and `RELEASE_LOCK` (`DBMS_LOCK` coordination), and `PROCESS_ROWS_IMPL` (selection, extraction, ledger insertion and atomic 500-row commits). The catalog procedure `OCI_TAG_SYNC_CATALOG` belongs to the preceding catalog/profile module and is not called by this worker; extraction uses the last successfully stored catalog. The direct `DBMS_LOCK` grant from Module 00 is required. `DBMS_SCHEDULER` executes the job inside ADB.
 
 #### `OCI_TAG_VALUE_API.PROCESS_WINDOW`
 
@@ -146,7 +148,7 @@ Manual correction after the catalog gains a defined tag. Acquires the same lock,
 
 `OCI_TAG_VALUE_API.RUN_SCHEDULED`
 
-Action of `OCI_TAG_VALUE_HOURLY`. Acquires the same lock without waiting, closes stale `RUNNING` audit rows as `ERROR`, processes today's rows plus the historical cursor day within `MAX_ROWS_PER_RUN`, writes one `OCI_TAG_VALUE_RUN` per processed day, and advances `NEXT_DAY` only after the historical day has no unprocessed rows. An overlapping call writes `SKIPPED` and returns.
+Action of `OCI_TAG_VALUE_HOURLY`. Acquires the shared lock without waiting, closes stale `RUNNING` audits as `ERROR`, and processes pending charge keys in stable `(CHARGEPERIODSTART, OCI_REFERENCENUMBER)` order across all dates. Each invocation has one audit with null window bounds and is bounded by `MAX_ROWS_PER_RUN` and a 300-second soft deadline. Successful runs become `COMPLETE`; failed runs become `ERROR` while retaining counts from committed batches. Overlapping calls write `SKIPPED` and return. Manual `PROCESS_WINDOW` and `RECHECK_WINDOW` retain their validated day-range behavior.
 
 ### `OCI_TAG_VALUE_HOURLY`
 
