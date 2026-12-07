@@ -135,6 +135,26 @@ WHERE JOB_NAME = 'FINOPS_CORE_DAILY';
 
 ## OCI failed files and automatic PK remediation
 
+`OCI_FOCUS_REMED_TIMESTAMP` accepts ten timestamp format families independently
+of the current pipeline masks: date only (`YYYY-MM-DD`); UTC timestamps ending
+in `Z` with minutes, seconds, or fractional seconds; and timestamps with an
+explicit signed `HH:MM` offset, with minutes, seconds, or fractional seconds,
+using either `T` or a single space between the date and time. Offsets are
+normalized to UTC; date-only values become midnight. Existing formats remain
+supported when the pipeline configuration changes. Time-bearing values without
+a zone and ambiguous locale-specific dates are not inferred. These conversions
+do not change the file-qualified primary-key remediation logic. Read-only SQL
+regression checks are in `tests/finops/test_remediation_timestamp.sql` and
+`tests/finops/test_remediation_classify.sql` at the repository root.
+
+`OCI_FOCUS_REMED_NUMBER` converts dot-decimal numeric text, including signed
+values and scientific notation, independently of session numeric separators.
+Only empty source values become NULL; malformed numeric text raises a data
+error. `tests/finops/test_remediation_number.sql` checks conversion and locale
+independence. Source-name validation permits double dots inside identifiers
+such as tenancy OCIDs while rejecting a complete `..` path segment; read-only
+regression checks are in `tests/finops/test_remediation_source_names.sql`.
+
 The existing combined report includes `EXCLUDED`, `DIAGNOSE`, `DEFERRED` and `PIPELINE_LOADED` counts and a bounded list of outstanding files with their last check and cause. `PIPELINE_LOADED` means Oracle completed the file; it is distinct from remediation `FULL`. Every failed file remains tracked, including access and unknown failures. Later coordinator runs recheck outstanding cases; do not reset a pipeline or edit Oracle-owned status tables to retry them.
 
 ```sql
@@ -170,7 +190,7 @@ After restart, inspect module audits and Scheduler history rather than assuming 
 
 ## Optional defined-tag catch-up capacity
 
-The [tag-value design](../../design/02-oci-tag-values.md#how-it-works) defines bounded batches, row limits and historical-cursor behavior. The optional [catch-up adjustment](sql/monitoring/05_accelerate_oci_tag_value_catchup.sql) sets 40,000 rows and a five-minute cadence for an installed, enabled, idle worker. Measure duration, capacity, errors and ingestion impact first; overlapping triggers may be skipped. Record the original settings and reassess them after catch-up using the configuration, run audit and Scheduler history.
+The [tag-value design](../../design/02-oci-tag-values.md#how-it-works) defines bounded batches, row limits and pending-key discovery. A scheduled call processes the oldest pending charge keys across all dates without day grouping, within its configured row cap and a five-minute soft deadline between atomic batches of at most 500 rows. Each invocation writes one audit with null window bounds. A date already visited is not closed to late arrivals: the per-charge ledger determines what remains pending. The optional [catch-up adjustment](sql/monitoring/05_accelerate_oci_tag_value_catchup.sql) sets a 40,000-row upper bound and a five-minute cadence for an installed, enabled, idle worker; the elapsed-time guard still applies. Measure duration, capacity, errors and ingestion impact first; overlapping triggers may be skipped. Record the original settings and reassess them after catch-up using the configuration, run audit and Scheduler history.
 
 ## Rebuild and publish the OAC cost-detail MV
 
@@ -317,6 +337,22 @@ ORDER BY LOG_DATE DESC FETCH FIRST 10 ROWS ONLY;
 ```
 
 `PREVIEW` means counts only; `NO_DATA` means a destructive invocation had no eligible rows; `COMPLETED` means the landing deletes committed, not that the MV refreshed. `BLOCKED` and `FAILED` require reading the message and monthly progress. Eligible counts are observations at the start and can differ from deletion counts if other writers intervene. Audit history is retained; this component does not purge its own logs automatically.
+
+## Shared remediation stage storage
+
+Normal remediation and interrupted-file recovery reclaim `OCI_FOCUS_REMED_STAGE`
+with `TRUNCATE TABLE ... DROP STORAGE` after each fully accounted file. File
+outcomes are committed first; an explicit empty-stage check precedes the DDL,
+and the existing session mutex stays held across its implicit commits. Both
+`FULL` and `PARTIAL` outcomes can reclaim an empty stage because manual rows
+have already been preserved separately. Interrupted or unprocessed stage rows
+are retained for recovery. This changes storage cleanup, not the stage schema,
+date/number conversion, duplicate-key policy, landing rows, or provenance.
+
+Direct-path `COPY_DATA` followed only by row deletes can leave a growing high
+water mark. Repeated full stage scans then read previously used blocks despite
+few current rows. Do not apply this truncate policy to landing, audit, or
+progress tables, whose retained rows have different lifecycles.
 
 ## Purge expired OCI FOCUS landing rows
 

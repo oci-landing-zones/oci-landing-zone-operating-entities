@@ -1,6 +1,8 @@
 # Local installer choices and generated runtime files.
 /config/database-install.json
 /config/finops-platform.json
+/config/*.json.backup-*
+/config/*.json.tmp
 /logs/
 /work/
 .venv/

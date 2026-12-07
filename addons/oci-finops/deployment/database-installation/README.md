@@ -55,6 +55,10 @@ The ADB, compartments, Vault, Secrets and tags must match the [installer prerequ
 
 Follow the [Python installation guide](python-installation.md). Run configuration, validation and installation in that order. Validation checks ADMIN Secret access and a read-only connection to ADB; installation checks the required source/module access before proceeding.
 
+To repeat the full setup, run `configure` again and confirm overwriting the existing configuration. The old file stays unchanged until the final save, when a copy with an automatically generated backup suffix is kept before the new configuration replaces it. Declining the overwrite or cancelling before saving preserves the existing configuration.
+
+Configuration downloads a fresh wallet for the discovered ADB. If its local destination already exists, the wizard asks for confirmation, backs up the entire directory with an automatically generated suffix, and recreates it from scratch. Declining cancels configuration without changing the existing wallet. Reapply any required Bastion/VPN descriptor settings before validation; previous local settings remain in the backup.
+
 After installation, use [ADB maintenance and diagnostics](maintenance-and-diagnostics.md) for SQL health checks, restart procedures and optional maintenance.
 
 ## License

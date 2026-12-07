@@ -247,7 +247,8 @@ def configure_focus_source(oci_module, sdk_config: dict, signer) -> dict:
     _, realm = tenancy_identity(sdk_config, signer)
     print("\n3. FOCUS report bucket")
     print("Defaults: Oracle-managed reports. Edit for your own bucket.")
-    print("Expected layout: <prefix>/<year>/.../*.csv.gz")
+    print("Required layout: <prefix>/<year>/*.csv.gz; four-digit year folders are required.")
+    print("For your own bucket, files may be directly under the year or in subfolders; no depth setting is needed.")
     while True:
         source = {
             "region": prompt_validated_value(
@@ -324,12 +325,26 @@ def verify_notifications_topic(oci_module, sdk_config: dict, signer, topic_id: s
     return topic_id
 
 
+def _unique_backup_path(path: Path) -> Path:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    while True:
+        backup_path = path.with_name(f"{path.name}.backup-{stamp}-{secrets.token_hex(4)}")
+        if not backup_path.exists():
+            return backup_path
+
+
 def save_database_config(path: Path, config: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = path.with_name(path.name + ".tmp")
+    backup_path = None
     try:
         temporary_path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if path.exists():
+            backup_path = _unique_backup_path(path)
+            shutil.copy2(path, backup_path)
         os.replace(temporary_path, path)
+        if backup_path is not None:
+            print(f"Previous configuration backed up to {backup_path}")
     finally:
         if temporary_path.exists():
             temporary_path.unlink()
@@ -337,7 +352,15 @@ def save_database_config(path: Path, config: dict) -> None:
 
 def configure_interactive(path: Path) -> dict:
     if path.exists():
-        raise DeploymentError(f"{path} already exists; it will not be overwritten. Edit it manually or choose another path with --config.")
+        if not path.is_file():
+            raise DeploymentError(f"The configuration path is not a file: {path}")
+        print(f"Existing configuration found at {path}.")
+        if not prompt_yes_no(
+            "Configuration already exists. Overwrite it by running the full configuration wizard again?",
+            default=False,
+        ):
+            raise DeploymentError("Configuration cancelled; the existing configuration was left unchanged.")
+        print("The existing configuration will remain unchanged until you confirm saving the new one; a backup will be kept.")
     try:
         config = deepcopy(json.loads(EXAMPLE_CONFIG.read_text(encoding="utf-8")))
     except (OSError, json.JSONDecodeError) as exc:
@@ -399,7 +422,7 @@ def configure_interactive(path: Path) -> dict:
     expected_adb_name = target_adb_name(oci_module, sdk_config.get("region", db["oci_region"]))
     print(
         f"Discovering the ADB named '{expected_adb_name}' in compartment "
-        f"'{ADB_COMPARTMENT_NAME}' and downloading its wallet."
+        f"'{ADB_COMPARTMENT_NAME}' and preparing its local wallet."
     )
     print("The wallet's HIGH descriptor will be copied unchanged to one new FOCUSPLATFORM TNS alias.")
     sqlplus_path = shutil.which("sqlplus")
@@ -755,50 +778,63 @@ def download_wallet_and_add_alias(oci_module, sdk_config: dict, signer, adb_id: 
         if not re.fullmatch(r"adb-[a-z0-9]+-lz-finops", adb_name, re.IGNORECASE):
             raise DeploymentError("The discovered ADB name cannot be used as a local wallet directory name.")
         wallet_dir = Path.home() / ".finops-platform" / "wallets" / adb_name.lower()
+        if wallet_dir.is_symlink():
+            raise DeploymentError("The local wallet directory must not be a symbolic link.")
+        if wallet_dir.exists():
+            if not wallet_dir.is_dir():
+                raise DeploymentError(f"The local wallet path is not a directory: {wallet_dir}")
+            print(f"An existing wallet directory was found at {wallet_dir}.")
+            print("Its name does not establish that it belongs to the selected ADB.")
+            if not prompt_yes_no(
+                "Replace it with a fresh wallet for the selected ADB, keeping the entire existing directory as a backup?",
+                default=True,
+            ):
+                raise DeploymentError("Wallet replacement declined; the existing directory was left unchanged. Configuration cancelled.")
+            backup_dir = _unique_backup_path(wallet_dir)
+            wallet_dir.rename(backup_dir)
+            print(f"Existing wallet directory backed up to {backup_dir}")
+            print("Manual TNS/Bastion settings remain in the backup and are not copied into the new wallet.")
         wallet_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(wallet_dir.parent.parent, 0o700)
         os.chmod(wallet_dir.parent, 0o700)
         os.chmod(wallet_dir, 0o700)
+        print(f"Downloading a fresh wallet for ADB {adb_name}.")
+        client = oci_module.database.DatabaseClient(sdk_config, signer=signer) if signer else oci_module.database.DatabaseClient(sdk_config)
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%"
+        password_chars = [secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), secrets.choice("23456789"), secrets.choice("!@#$%")]
+        password_chars.extend(secrets.choice(alphabet) for _ in range(17))
+        secrets.SystemRandom().shuffle(password_chars)
+        wallet_password = "".join(password_chars)
+        response = client.generate_autonomous_database_wallet(
+            autonomous_database_id=adb_id,
+            generate_autonomous_database_wallet_details=oci_module.database.models.GenerateAutonomousDatabaseWalletDetails(
+                password=wallet_password,
+                generate_type="SINGLE",
+            ),
+        )
+        wallet_data = response.data
+        # OCI's SDK returns streaming operations as a Response object whose
+        # body is exposed through ``content``. Keep support for byte bodies
+        # and file-like streams as well, so this works across SDK versions.
+        if isinstance(wallet_data, (bytes, bytearray)):
+            pass
+        elif isinstance(getattr(wallet_data, "content", None), (bytes, bytearray)):
+            wallet_data = wallet_data.content
+        elif hasattr(wallet_data, "read"):
+            wallet_data = wallet_data.read()
+        if not isinstance(wallet_data, (bytes, bytearray)):
+            raise DeploymentError("OCI returned the wallet in an unsupported response format.")
+        with ZipFile(BytesIO(wallet_data)) as archive:
+            members = archive.infolist()
+            for member in members:
+                target = (wallet_dir / member.filename).resolve()
+                if wallet_dir.resolve() not in target.parents and target != wallet_dir.resolve():
+                    raise DeploymentError("The wallet archive contains an unsafe file path.")
+            archive.extractall(wallet_dir)
         tns_path = wallet_dir / "tnsnames.ora"
-        if tns_path.exists():
-            tns_text = tns_path.read_text(encoding="utf-8")
-        else:
-            client = oci_module.database.DatabaseClient(sdk_config, signer=signer) if signer else oci_module.database.DatabaseClient(sdk_config)
-            alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%"
-            password_chars = [secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"), secrets.choice("23456789"), secrets.choice("!@#$%")]
-            password_chars.extend(secrets.choice(alphabet) for _ in range(17))
-            secrets.SystemRandom().shuffle(password_chars)
-            wallet_password = "".join(password_chars)
-            response = client.generate_autonomous_database_wallet(
-                autonomous_database_id=adb_id,
-                generate_autonomous_database_wallet_details=oci_module.database.models.GenerateAutonomousDatabaseWalletDetails(
-                    password=wallet_password,
-                    generate_type="SINGLE",
-                ),
-            )
-            wallet_data = response.data
-            # OCI's SDK returns streaming operations as a Response object whose
-            # body is exposed through ``content``. Keep support for byte bodies
-            # and file-like streams as well, so this works across SDK versions.
-            if isinstance(wallet_data, (bytes, bytearray)):
-                pass
-            elif isinstance(getattr(wallet_data, "content", None), (bytes, bytearray)):
-                wallet_data = wallet_data.content
-            elif hasattr(wallet_data, "read"):
-                wallet_data = wallet_data.read()
-            if not isinstance(wallet_data, (bytes, bytearray)):
-                raise DeploymentError("OCI returned the wallet in an unsupported response format.")
-            with ZipFile(BytesIO(wallet_data)) as archive:
-                members = archive.infolist()
-                for member in members:
-                    target = (wallet_dir / member.filename).resolve()
-                    if wallet_dir.resolve() not in target.parents and target != wallet_dir.resolve():
-                        raise DeploymentError("The wallet archive contains an unsafe file path.")
-                archive.extractall(wallet_dir)
-            tns_path = wallet_dir / "tnsnames.ora"
-            if not tns_path.is_file():
-                raise DeploymentError("The downloaded wallet does not contain tnsnames.ora.")
-            tns_text = tns_path.read_text(encoding="utf-8")
+        if not tns_path.is_file():
+            raise DeploymentError("The downloaded wallet does not contain tnsnames.ora.")
+        tns_text = tns_path.read_text(encoding="utf-8")
         configure_wallet_sqlnet(wallet_dir)
         high_aliases = [
             match.group(1)
@@ -1819,8 +1855,10 @@ def main() -> int:
         "configure",
         help="Discover prerequisites and save the database installer configuration",
         description=(
-            "Interactively discovers the configured ADB, Vault Secrets, and FOCUS source, prepares the local wallet/TNS alias, "
-            "and saves the database-only configuration. It does not create database objects or OCI infrastructure."
+            "Interactively discovers the configured ADB, Vault Secrets, and FOCUS source, downloads a fresh wallet "
+            "(backs up an existing directory after confirmation), prepares its TNS alias, "
+            "and saves the database-only configuration. Existing configuration files require confirmation and are backed up on save. "
+            "It does not create database objects or OCI infrastructure."
         ),
     )
     commands.add_parser(
