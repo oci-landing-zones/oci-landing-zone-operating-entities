@@ -54,6 +54,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
+        <br><br>
       </td>
       <td valign="top">
         <strong>Main components:</strong><br>
@@ -64,6 +65,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
+        <br><br>
       </td>
       <td valign="top">
         <strong>Main components:</strong><br>
@@ -74,6 +76,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
+        <br><br>
       </td>
       <td valign="top">
         <strong>Main components:</strong><br>
@@ -84,6 +87,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
+        <br><br>
       </td>
       <td valign="top">
         <strong>Main components:</strong><br>
@@ -94,6 +98,7 @@ The deployment menu includes several Hub architectures, each with distinct netwo
         • Two workload environments with dedicated Spoke VCNs<br>
         • Cloud Guard, Security Zones, Vulnerability Scanning<br>
         • Events, Alarms, Logging, Notifications
+        <br><br>
       </td>
     </tr>
     <tr>

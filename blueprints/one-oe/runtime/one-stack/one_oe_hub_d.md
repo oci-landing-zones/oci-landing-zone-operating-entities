@@ -16,7 +16,7 @@ The diagram provides a comprehensive visual representation of the key OCI resour
 > [!NOTE]
 > - Third-party firewall appliances, HA configuration, floating-IP failover automation, and firewall policies must be supplied separately. The diagram does not imply that these components are deployed by the published JSON files.
 >
-> - Routes targeting the **Trust floating IP** and **Untrust floating IP** are omitted from the initial deployment. Add them after configuring the third-party firewalls, as described in [Step 2: Active/Passive firewall integration](#step-2-activepassive-firewall-integration).
+> - The routes targeting the **Trust floating IP** and **Untrust floating IP** in the architecture diagram represent the intended final routing. They are omitted from the initial Landing Zone deployment because their target private-IP OCIDs become available only after the third-party firewalls and floating private IPs are deployed and configured. Add these routes as described in [Step 2: Active/Passive firewall integration](#step-2-activepassive-firewall-integration).
 > 
 > - In the JSON configurations, the default OCI region is set to Frankfurt, and this is reflected in the naming conventions (e.g., vcn-**fra**-lz-hub). For deployments in other regions, the JSON configurations must be updated accordingly to ensure that the resource names align with the target region.
 > 
@@ -68,7 +68,7 @@ And follow these steps:
   6. Un-check run apply. Click Create.
   
 #### Step 2: Active/Passive firewall integration
-When the third-party firewalls are ready, update the network configuration in the existing ORM stack. Keep the security and observability inputs from the initial deployment.
+After completing the initial Landing Zone deployment, follow these steps to deploy and integrate the third-party firewall pair. Keep the security and observability inputs from the initial deployment unchanged.
 - **Deploy the firewall pair**: Configure vendor-supported HA using the dedicated HA subnet, firewall policies, and address translation. Enable Skip source/destination check on both appliances’ trust and untrust vNICs.
 - **Configure IAM prerequisites**: Create a dynamic group matching only the two firewall instances. Grant the permissions required by the vendor’s OCI HA integration, scoped to the compartments containing the relevant vNICs and private IPs. Manage these IAM resources with the firewall deployment; they are not included in [oneoe_iam.json](oneoe_iam.json).
 - **Configure floating IPs**: Configure the trust and untrust floating private IPs to move automatically to the newly active firewall during failover. Test failover before enabling the inspection routes.

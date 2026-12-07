@@ -2,7 +2,7 @@
 # **[OCI Private DNS configuration and deployment guide](#)**
 
 ## **Overview**
-This guide provides step-by-step instruction on how to configure and deploy OCI Private DNS on top of existing [OCI Open LZ](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) - Hub & Spoke architecture. While it uses the [Hub A model](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/addons/oci-hub-models/hub_a/readme.md) as a reference, the process is applicable to all [Hub models](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/addons/oci-hub-models/readme.md).<br>
+This guide provides step-by-step instruction on how to configure and deploy OCI Private DNS on top of existing [One-OE Landing Zone](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) - Hub & Spoke architecture. While it uses the [Hub A model](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/addons/oci-hub-models/hub_a/readme.md) as a reference, the process is applicable to all [Hub models](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/addons/oci-hub-models/readme.md).<br>
 The components highlighted in the architecture diagram below will be implemented as part of this process.
 
 <img src="images/dns-configuration.png" width="900" height="value">
@@ -11,9 +11,9 @@ The components highlighted in the architecture diagram below will be implemented
 
 ## **Configuration and deployment**
 
-**Step 1**. Ensure that the [OCI Open Landing Zone](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) is deployed, as it serves as the foundation for Private DNS configuration.
+**Step 1**. Ensure that the [One-OE Landing Zone](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) is deployed, as it serves as the foundation for Private DNS configuration.
 
-**Step 2**. Update the Network Configuration JSON to include the blocks shown below. You can also refer to and use the [Private DNS Network JSON template](./oneoe_network_hub_a_private_dns.json) for the Hub A model (light version, without OCI Network Firewalls), which includes all the necessary JSON blocks for Private DNS configuration.
+**Step 2**. Update the Network Configuration JSON to include the blocks shown below. You can also refer to and use the [Private DNS Network JSON template](./oneoe_network_hub_a_private_dns.json) for the Hub A model, which includes all the necessary JSON blocks for Private DNS configuration.
 
 [Private DNS Network JSON template](./oneoe_network_hub_a_private_dns.json) consist of the following six additional blocks, which are added into Network Configuration:
 

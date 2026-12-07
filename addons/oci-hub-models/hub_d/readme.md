@@ -42,8 +42,6 @@ The One-OE Hub D network configuration includes:
 - Public Load Balancer with example workload backends.
 - Two workload environments (Prod and PreProd), each with a Spoke VCN and Service Gateway.
 
-The firewall deployment supplies the two appliances, their interfaces, floating private IPs, and HA configuration.
-
 &nbsp;
 
 ### 3. Specifications and Considerations
