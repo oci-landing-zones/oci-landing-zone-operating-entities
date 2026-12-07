@@ -13,6 +13,22 @@ vi.mock('../../services/lzStore', async (original) => ({ ...await original<typeo
 beforeEach(() => { stored.outputs = {}; });
 
 describe('Resource Manager deployment link', () => {
+  it('shows manual stack creation and provider guidance for other realms', () => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, { realm: 'oc14', region: 'eu-dcc-milan-1', regionShortName: 'bgy' });
+    const markup = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
+    const [manual, cli] = markup.split('Terraform CLI or CI/CD alternative');
+    expect(manual).toContain('your realm&#x27;s OCI Console');
+    expect(manual).toContain('archive/refs/tags/v2.4.1.zip');
+    expect(manual).toContain('ZIP the contents of the extracted release folder so <code class="deployment-code">rms-facade</code> is at the ZIP root');
+    expect(manual).toContain('select <code class="deployment-code">eu-dcc-milan-1</code>');
+    expect(markup).not.toContain('https://cloud.oracle.com/');
+    expect(cli).toContain('~/.oci/regions-config.json');
+    expect(cli).toContain('OCI_REGION_METADATA');
+    expect(cli).toContain('href="https://github.com/oracle/terraform-provider-oci/blob/master/vendor/github.com/oracle/oci-go-sdk/v65/common/regions.json"');
+    expect(cli).toContain('from your realm administrator');
+  });
+
   it('uses current factory files instead of cached files while retaining Hub C backend selection', () => {
     const model = emptyLzModel();
     model.foundation.stackScope = 'regional';

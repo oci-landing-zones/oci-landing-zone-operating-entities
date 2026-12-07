@@ -38,7 +38,7 @@ Optional but important:
 - `dr_region`, optional and distinct from `region`; adds the selected DR Object Storage principal to complete home IAM
 - `region`, defaulting to `eu-frankfurt-1`
 - `region_short_name`, defaulting to `fra`
-- `realm`, defaulting to `oc1` (including when explicitly `null`); supported values are `oc1` and `oc19`
+- `realm`, defaulting to `oc1` (including when explicitly `null`); supported values are `oc1`, `oc19`, and `oc41`. Use `oc41` for `me-dubai-3` or `me-dubai-2` and supply `region` and `region_short_name` explicitly.
 - `cis_level`, defaulting to `2`; Blueprint Factory config mode emits only the selected CIS level's security and observability files
 - `hub.network.subnets`
 - `environments.<env>.project_network`

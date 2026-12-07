@@ -1,6 +1,7 @@
 // function(profile) -> one Recipe 02 and zone for an existing environment compartment.
 function(profile, landing_zone_config={})
   local constants = import '../../constants.libsonnet';
+  local realm_catalog = import '../../realm-regions.json';
   local cost_tags = import '../../lib/cost_tags.libsonnet';
   local non_empty(value) = std.type(value) == 'string' && std.length(std.stripChars(value, ' \t\r\n')) > 0;
   local compartment(value) = non_empty(value) && value != 'TENANCY-ROOT' && !std.startsWith(value, 'ocid1.tenancy.');
@@ -17,7 +18,7 @@ function(profile, landing_zone_config={})
     'CMP-LANDINGZONE-KEY', 'CMP-LZ-NETWORK-KEY', 'CMP-LZ-PLATFORM-KEY', 'CMP-LZ-SECURITY-KEY',
   ], profile.target_compartment_id) :
          'Security Zones profile.target_compartment_id must not reference the landing-zone or shared compartments';
-  local realm = if std.objectHas(profile, 'realm') then profile.realm else 'oc1';
+  local realm = if std.objectHas(profile, 'realm') then profile.realm else realm_catalog.defaultRealm;
   assert !std.objectHas(profile, 'recipe_scope') :
          'Security Zones environment profiles do not accept recipe_scope';
   assert std.type(realm) == 'string' && std.objectHas(constants, realm) :

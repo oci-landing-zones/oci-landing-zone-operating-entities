@@ -108,6 +108,7 @@ Studio currently provides a guided interface for the following repository-suppor
 | Area | Supported choices |
 |---|---|
 | Landing Zone baseline | One-OE config-driven generation |
+| Realms | OC1 (Commercial), OC19 (EU Sovereign), and OC41 |
 | Hub network | Hub A, Hub B, Hub C, and Hub E |
 | Environments | Environment networks, projects, and optional OCI Security Zones for separate deployment |
 | Platforms | Environment OKE (`oke_simple`), Custom, EXACC, and EXACS platforms; shared Custom, EXACC, and EXACS platforms. Choose a type from each panel's dropdown. |
@@ -140,7 +141,9 @@ Use OCI Resource Manager with the generated files in a private Object Storage bu
 Review and the ZIP README follow the same execution order:
 
 1. **Prepare the files.** Unzip, review placeholders and upload the JSON files listed for the base deployment to your private bucket. Complete any Home or RPC acceptor prerequisites first.
-2. **Create and apply phase 1.** Studio's **Deploy to OCI** link opens Create Stack with Orchestrator **v2.4.1** and `configuration_source = "ocibucket"` prefilled. Select `rms-facade` as the working directory and enter `oci_configuration_bucket`. Set `oci_configuration_objects` to the listed phase 1 files, including network, security and observability. Home also includes IAM and governance. Set any applicable runtime dependency/output variables before creating the stack. Create without applying, then plan, review and apply.
+2. **Create and apply phase 1.** For OC1 and OC19, Studio's **Deploy to OCI** link opens Create Stack with Orchestrator **v2.4.1** and `configuration_source = "ocibucket"` prefilled. For other realms, extract the Orchestrator ZIP linked in Review. ZIP the contents of the extracted release folder so `rms-facade` is at the ZIP root. In your realm's OCI Console, create a stack from the new ZIP and check that the stack's `region` variable matches the deployment region. If Resource Manager cannot resolve the region, use the Terraform CLI or CI/CD instructions below.
+
+   Select `rms-facade` as the working directory, set `configuration_source = "ocibucket"` and enter `oci_configuration_bucket`. Set `oci_configuration_objects` to the listed phase 1 files, including network, security and observability. Home also includes IAM and governance. Set any applicable runtime dependency/output variables before creating the stack. Create without applying, then plan, review and apply.
 3. **Update and apply phase 2.** After phase 1 succeeds, edit the same stack's variables. Set `oci_configuration_objects` to the listed phase 2 files, keeping security and observability and adding any generated workload files. For Hub C, prepare the third-party firewalls first and upload the edited `network_backends.json`. Use that network file for phase 2 and subsequent updates. Save the variables, then plan, review and apply in the same stack and state.
 4. **Complete external setup, when applicable.** Finish the selected router/provider or platform work described in the guide. Instructions appear only for options in that design.
 
@@ -149,6 +152,10 @@ When you select environment Security Zones, Studio includes `security_zones_envi
 For DR, complete Home first with matching compartments and IAM, and set `save_output = true` on Home. Copy **both** `compartments_output.json` and `network_output.json` from its successful deployment to the private DR bucket and list both in `oci_dependency_objects` on the separate DR stack. Keep these runtime dependencies separate from configuration inputs; they are not included in the Studio ZIP. For CIS2, select the DR region in Home to prepare its Object Storage key grant.
 
 The CLI alternative uses the same pinned `rms-facade`: set `configuration_source = "file"` and supply absolute paths in `local_config_file_paths`, with runtime dependencies in `local_dependency_file_paths` when required. Supply the tenancy and region, initialize, save and review a plan, then apply that plan. Retain the same state when moving to phase 2. Review and the ZIP README include this sequence for customer-controlled CI/CD as well.
+
+Check the OCI Terraform provider's built-in region catalog at the tag for your provider version. Get official endpoint metadata for any missing regions from your realm administrator. For one region, set `OCI_REGION_METADATA` to a JSON object in the Terraform runner environment. If the run can contact multiple regions that need metadata, add them to `~/.oci/regions-config.json` on that runner. Include the tenancy home region when it needs metadata. Verify endpoint resolution and service availability during planning. [Provider region catalog](https://github.com/oracle/terraform-provider-oci/blob/master/vendor/github.com/oracle/oci-go-sdk/v65/common/regions.json) · [Oracle region metadata guide](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdk_adding_new_region_endpoints.htm)
+
+OC41 Home IAM includes local usage-report and budget permissions. Cross-tenancy usage-report access requires a verified OC41 reporting tenancy and a separate IAM grant.
 
 For deployment details, use the [Terraform deployment guide](../../commons/content/terraform.md) or [OCI Resource Manager deployment guide](../../commons/content/orm.md).
 

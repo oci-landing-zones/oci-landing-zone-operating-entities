@@ -1,6 +1,6 @@
 // gen/config.libsonnet
 // Config normalization and subnet policy selection for OCI Landing Zone.
-local constants = import 'constants.libsonnet';
+local realm_catalog = import 'realm-regions.json';
 local cidrs = import 'lib/cidrs.libsonnet';
 local collections = import 'lib/collections.libsonnet';
 local subnet_utils = import 'lib/subnets.libsonnet';
@@ -18,7 +18,9 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
     hub_c: ['untrust', 'trust', 'lb', 'mgmt', 'mon', 'dns'],
   },
   local supported_hub_kinds = std.objectFields(hub_subnet_order),
-  local supported_realms = std.objectFields(constants),
+  local supported_realms = std.objectFields(realm_catalog.realms),
+  local default_region = realm_catalog.realms[realm_catalog.defaultRealm].regions[0],
+  local oc41_regions = [region.id for region in realm_catalog.realms.oc41.regions],
   local supported_stack_scopes = ['complete', 'regional'],
 
   local spoke_subnet_names = ['web', 'app', 'db', 'infra'],
@@ -184,10 +186,10 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
            'config.region and config.region_short_name must either both be provided or both be omitted';
     local region =
       if has_region then config.region
-      else 'eu-frankfurt-1';
+      else default_region.id;
     local region_short_name =
       if has_region_short_name then config.region_short_name
-      else 'fra';
+      else default_region.shortName;
     local dr_region = optional_non_empty_string(config, 'dr_region', 'config.dr_region');
     assert dr_region == null || (
       std.length(std.split(dr_region, '-')) >= 3 &&
@@ -200,9 +202,19 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
            'config.dr_region must differ from config.region';
     local realm =
       if std.objectHas(config, 'realm') && config.realm != null then config.realm
-      else 'oc1';
+      else realm_catalog.defaultRealm;
     assert std.member(supported_realms, realm) :
            'config.realm must be one of: %s' % std.join(', ', supported_realms);
+    assert realm != 'oc41' || has_region :
+           'config.region and config.region_short_name are required for oc41';
+    assert realm != 'oc41' || std.member(oc41_regions, region) :
+           'config.region must be %s for oc41' % std.join(' or ', oc41_regions);
+    assert realm != 'oc41' || dr_region == null || std.member(oc41_regions, dr_region) :
+           'config.dr_region must be %s for oc41' % std.join(' or ', oc41_regions);
+    assert realm == 'oc41' || !std.member(oc41_regions, region) :
+           'config.region %s requires config.realm to be oc41' % region;
+    assert realm == 'oc41' || dr_region == null || !std.member(oc41_regions, dr_region) :
+           'config.dr_region %s requires config.realm to be oc41' % dr_region;
 
     local raw_cis_level =
       if std.objectHas(config, 'cis_level') && config.cis_level != null then config.cis_level

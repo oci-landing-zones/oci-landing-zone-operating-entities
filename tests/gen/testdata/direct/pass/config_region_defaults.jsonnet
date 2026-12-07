@@ -1,6 +1,8 @@
 // region defaults stay stable across defaulted and explicit config inputs
 // covers FRA defaults, null-region fallback, null-realm fallback, and PHX naming
 local multi = import 'gen/landing_zone_multi.jsonnet';
+local realm_catalog = import 'gen/realm-regions.json';
+local realm_constants = import 'gen/constants.libsonnet';
 local base = {
   hub: { kind: 'hub_e', network: { vcn: '10.0.0.0/21' } },
   environments: {
@@ -34,6 +36,8 @@ local summarize(outputs, region) =
     internet_destination: prod_route_rules['rr-%s-natgw' % std.asciiLower(region)].destination,
     reporting_region: outputs['security_cis2.json'].cloud_guard_configuration.reporting_region,
   };
+assert std.objectFields(realm_catalog.realms) == std.objectFields(realm_constants) :
+       'Every catalog realm must define generator constants';
 {
   default_region: summarize(default_outputs, 'FRA'),
   null_region: summarize(null_region_outputs, 'FRA'),
