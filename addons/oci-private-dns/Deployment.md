@@ -59,23 +59,23 @@ Note: Full configuration of the NSGs are available in the [Private DNS Network J
 
                             "resolver_endpoints": {
                                 "RESOLVER_HUB_ENDPOINT_FORWARDER_1": {
-                                    "name"                      : "dns_fra_forwarder_hub",
-                                    "enpoint_type"              : "VNIC",
+                                    "name"                      : "dns_forwarder_fra_hub",
+                                    "endpoint_type"             : "VNIC",
                                     "forwarding_address"        : "10.0.5.10",
                                     "is_forwarding"             : "true",
                                     "is_listening"              : "false",
                                     "nsg"                       : ["NSG-FRA-LZ-HUB-DNS-KEY"],
-                                    "subnet"                    : "SN-FRA-LZ-HUB-DNS"
+                                    "subnet"                    : "SN-FRA-LZ-HUB-DNS-KEY"
                                 },
 
                                 "RESOLVER_HUB_ENDPOINT_LISTENER_1": {
-                                    "name"                      : "dns_fra_listener_hub",
-                                    "enpoint_type"              : "VNIC",
+                                    "name"                      : "dns_listener_fra_hub",
+                                    "endpoint_type"             : "VNIC",
                                     "is_forwarding"             : "false",
                                     "is_listening"              : "true",
                                     "listening_address"         : "10.0.5.11",
                                     "nsg"                       : ["NSG-FRA-LZ-HUB-DNS-KEY"],
-                                    "subnet"                    : "SN-FRA-LZ-HUB-DNS"
+                                    "subnet"                    : "SN-FRA-LZ-HUB-DNS-KEY"
                                 }
                             }
                         },
@@ -109,7 +109,7 @@ Note: Full configuration of the NSGs are available in the [Private DNS Network J
                             "resolver_endpoints": {
                                 "RESOLVER_P_ENDPOINT_FORWARDER_1": {
                                     "name"                      : "dns_fra_forwarder_prod",
-                                    "enpoint_type"              : "VNIC",
+                                    "endpoint_type"             : "VNIC",
                                     "forwarding_address"        : "10.0.67.10",
                                     "is_forwarding"             : "true",
                                     "is_listening"              : "false",
@@ -167,7 +167,7 @@ Note: Full configuration of the NSGs are available in the [Private DNS Network J
                             "resolver_endpoints": {
                                 "RESOLVER_PP_ENDPOINT_FORWARDER_1": {
                                     "name"                      : "dns_fra_forwarder_preprod",
-                                    "enpoint_type"              : "VNIC",
+                                    "endpoint_type"             : "VNIC",
                                     "forwarding_address"        : "10.0.131.10",
                                     "is_forwarding"             : "true",
                                     "is_listening"              : "false",
