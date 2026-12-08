@@ -65,6 +65,14 @@ export default function App() {
             <Route path="*"       element={<Navigate to="/" replace />} />
           </Routes>
         </React.Suspense>
+        <a className="studio-feedback-link" href="mailto:oci-landing-zone-studio-feedback_grp@oracle.com">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m4 7 8 6 8-6" />
+          </svg>
+          Send feedback
+        </a>
       </Router>
     </AppErrorBoundary>
   );
