@@ -24,6 +24,7 @@ local hub_builders = {
   hub_a: import 'hub/hub_a.libsonnet',
   hub_b: import 'hub/hub_b.libsonnet',
   hub_c: import 'hub/hub_c.libsonnet',
+  hub_d: import 'hub/hub_d.libsonnet',
   hub_e: import 'hub/hub_e.libsonnet',
 };
 

@@ -9,8 +9,6 @@
 
 The diagram illustrates the deployment topology, including Identity Domains, groups, compartments, IP CIDR ranges and route tables.
 
-> **Security Zones:** the current JSON files create only **Recipe 01** on `cmp-landingzone`, using the selected CIS level. Optional **Recipe 02** environment zones are managed separately through the [OCI Security Zones add-on](../../../../addons/oci-security-zones/README.md).
-
 <img src="../../design/images/oneoe_hub_c_deployment_view.png" width="900" height="value">
 
 &nbsp; 
@@ -19,6 +17,8 @@ The diagram illustrates the deployment topology, including Identity Domains, gro
 > - The JSON configuration does not include the deployment of third-party Firewalls; these are depicted in the diagram for illustrative purposes only.
 > 
 > - In the JSON configurations, the default OCI region is set to Frankfurt, and this is reflected in the naming conventions (e.g., vcn-**fra**-lz-hub). For deployments in other regions, the JSON configurations must be updated accordingly to ensure that the resource names align with the target region.
+> 
+> - **Security Zones:** the current JSON files create only **Recipe 01** on `cmp-landingzone`, using the selected CIS level. Optional **Recipe 02** environment zones are managed separately through the [OCI Security Zones addon](../../../../addons/oci-security-zones/README.md).
 
 &nbsp;
 
@@ -46,8 +46,8 @@ For details on the Security Zone policies included in each deployment option, se
 |:-|:-|
 | **IAM configuration**</br> [oneoe_iam.json](oneoe_iam.json) | • Compartments</br> • Identity Domain</br> • IAM groups and policies |
 | **Governance configuration**</br> [oneoe_governance.json](oneoe_governance.json)| • IAM role and cost tags </br> • Compartment Tag Defaults </br> • [Monthly budgets and alert recipients](cost-governance.md#monthly-budgets)|
-| **Network configuration**: [oneoe_network_hub_c.json](oneoe_network_hub_c.json) or [oneoe_network_hub_c_backends.json](oneoe_network_hub_c_backends.json) | • [Hub C](/addons/oci-hub-models/hub_c/readme.md) VCN with associated subnets </br> • Private Network Load Balancers (trust and untrust) </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). For detailed configuration information, see [Security Lists and Network Security Groups](./one_oe_hub_c_sl_nsg.md) </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
-| **Security configuration — Steps 1 and 2**</br> [oneoe_security_cis1.json](oneoe_security_cis1.json) | • Cloud Guard</br> • [Security Zone Recipe 01 (CIS Level 1)](./sz_recipes_cis1.md)</br> • Vulnerability Scanning |
+| **Network configuration** </br> [oneoe_network_hub_c.json](oneoe_network_hub_c.json) or </br> [oneoe_network_hub_c_backends.json](oneoe_network_hub_c_backends.json) | • [Hub C](/addons/oci-hub-models/hub_c/readme.md) VCN with associated subnets </br> • Private Network Load Balancers (trust and untrust) </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). For detailed configuration information, see [Security Lists and Network Security Groups](./one_oe_hub_c_sl_nsg.md) </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
+| **Security configuration**</br> [oneoe_security_cis1.json](oneoe_security_cis1.json) | • Cloud Guard</br> • [Security Zone Recipe 01 (CIS Level 1)](./sz_recipes_cis1.md)</br> • Vulnerability Scanning |
 | **Observability configuration**</br> [oneoe_observability_cis1.json](oneoe_observability_cis1.json) | • Events</br> • Alarms</br> • Logging, including network flow logs</br> • Notifications |
 
 &nbsp;
@@ -69,7 +69,7 @@ And follow these steps:
 #### Step 2
   When the external firewall targets are ready, update the network configuration in the existing ORM stack. Keep the security and observability inputs from the initial deployment.
 
-  1. **NLB firewall backends**:</br>
+   - **NLB firewall backends**:</br>
      - The network route tables reference the Trust and Untrust NLB keys.
      - The published configurations do not deploy third-party firewall VMs. When external firewalls are ready, use [oneoe_network_hub_c_backends.json](oneoe_network_hub_c_backends.json) and replace the firewall private-IP OCID placeholders with their real backend targets. Alternatively, keep [oneoe_network_hub_c.json](oneoe_network_hub_c.json) and manage backend registration separately.
      - When firewall compute is supplied to the same Orchestrator stack or through dependency outputs, backend `target_id` supports primary instance keys and qualified secondary-interface keys.
@@ -79,7 +79,7 @@ And follow these steps:
 
 Run and review the plan, then apply the network update.
 
-For optional additional Security Zones, use the [OCI Security Zones add-on](../../../../addons/oci-security-zones/README.md).
+For optional additional Security Zones, use the [OCI Security Zones addon](../../../../addons/oci-security-zones/README.md).
 
 &nbsp;
 
@@ -91,8 +91,8 @@ For optional additional Security Zones, use the [OCI Security Zones add-on](../.
 |:-|:-|
 | **IAM configuration**</br> [oneoe_iam.json](oneoe_iam.json) | • Compartments</br> • Identity Domain</br> • IAM groups and policies |
 | **Governance configuration**</br> [oneoe_governance.json](oneoe_governance.json)| • IAM role and cost tags </br> • Compartment Tag Defaults </br> • [Monthly budgets and alert recipients](cost-governance.md#monthly-budgets)|
-| **Network configuration**: [oneoe_network_hub_c.json](oneoe_network_hub_c.json) or [oneoe_network_hub_c_backends.json](oneoe_network_hub_c_backends.json) | • [Hub C](/addons/oci-hub-models/hub_c/readme.md) VCN with associated subnets </br> • Private Network Load Balancers (trust and untrust) </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). For detailed configuration information, see [Security Lists and Network Security Groups](./one_oe_hub_c_sl_nsg.md) </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
-| **Security configuration — Steps 1 and 2**</br> [oneoe_security_cis2.json](oneoe_security_cis2.json) | • Cloud Guard</br> • [Security Zone Recipe 01 (CIS Level 2)](./sz_recipes_cis2.md)</br> • Vulnerability Scanning</br> • Vault and Software Key |
+| **Network configuration** </br> [oneoe_network_hub_c.json](oneoe_network_hub_c.json) or </br> [oneoe_network_hub_c_backends.json](oneoe_network_hub_c_backends.json) | • [Hub C](/addons/oci-hub-models/hub_c/readme.md) VCN with associated subnets </br> • Private Network Load Balancers (trust and untrust) </br> • Internet and Service Gateways</br> • Dynamic Routing Gateway (DRG)</br> • Route Tables with corresponding route rules</br> • Two Spoke VCNs (Prod and PreProd) with private-only subnets </br> • Service gateways in the Spoke VCNs</br> • Security Lists (SLs) and Network Security Groups (NSGs). For detailed configuration information, see [Security Lists and Network Security Groups](./one_oe_hub_c_sl_nsg.md) </br> • Public Load Balancer ([free tier LBaaS](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm#loadbalancing)) with two example backend IP addresses from the production web tier: 10.0.64.10 and 10.0.64.20. The LBaaS and backend configurations are provided solely for example purposes and should be updated to reference actual workload instances |
+| **Security configuration**</br> [oneoe_security_cis2.json](oneoe_security_cis2.json) | • Cloud Guard</br> • [Security Zone Recipe 01 (CIS Level 2)](./sz_recipes_cis2.md)</br> • Vulnerability Scanning</br> • Vault and Software Key |
 | **Observability configuration**</br> [oneoe_observability_cis2.json](oneoe_observability_cis2.json) | • Events</br> • Alarms</br> • Logging, including network flow logs</br> • Notifications |
 
 &nbsp;
