@@ -1,11 +1,11 @@
 # Manual One-OE Terraform tests
 
-Run the live Hub E suite manually from the Operating Entities checkout you want to test. It uses that checkout's blueprint JSON and fetches the pinned Orchestrator v2.4.1 archive over HTTPS.
+Run the live Hub E suite manually from the Operating Entities checkout you want to test. The suite sets `terraform.source` to the pinned Orchestrator v2.4.1 HTTPS archive and uses the checkout's blueprint JSON as variable files.
 
 From a checkout of the [test harness](https://github.com/hrvolapeter/oci-terraform-testing), build the pinned version with Go 1.26.11 or newer.
 
 ```bash
-git checkout --detach 607cfe0181ff630d41c354e4986fc1d1a8afdcce
+git checkout --detach 299b401925bf2f4a6ee7d828a6916e15ac85b4db
 go install ./cmd/oci-terraform-testing
 ```
 
@@ -15,19 +15,18 @@ Put the installed binary on your `PATH`. The suite also requires Terraform 1.5.7
 
 | Area | Expected behavior |
 | --- | --- |
-| IAM and role separation | IAM admins can update the test project policy. Network admins can update the tagged hub VCN. Auditors can read a project NSG. Tenancy security admins can read tenancy details. Policy updates are denied to network admins, auditors, and security admins. Auditors cannot update the project NSG, and tenancy security admins cannot update the hub VCN. |
-| Project network permissions | Prod and PreProd project admins can read their own environment VCN and update their own project NSG. Cross-environment VCN reads and NSG updates are denied in both directions. The Prod project admin cannot update the shared Prod VCN. |
-| Object Storage | Both project admins can download their own environment's canary. Reads across environments and deletion of each admin's own canary are denied. |
-| Hub and Prod traffic | The public load balancer reaches the private Prod web tier. Prod web reaches the app VM on TCP 80 and 443, and Prod app reaches the data-tier VM on TCP 1521. Prod web cannot reach app TCP 8080 or bypass the app to reach the data-tier VM. |
-| PreProd traffic | A private PreProd probe can reach the load balancer's public endpoint. The same probe cannot connect directly to the private Prod app or data-tier VMs. |
+| IAM and role separation | IAM admins can update the test project policy. Network admins can update VCNs in the tagged hub, Prod, and PreProd network compartments. Auditors can read the Prod project NSG. Tenancy security admins can read tenancy details. Network admins, auditors, and security admins cannot update the project policy. IAM admins and security admins cannot update the hub VCN. Auditors cannot update the project NSG. |
+| Project network permissions | Prod and PreProd project admins can read their own shared VCN and update their own project NSG. Neither can update its shared VCN. Cross-environment VCN reads and NSG updates are denied in both directions. |
+| Hub and Prod traffic | The public load balancer reaches private Prod web. Prod web reaches Prod app on TCP 80 and 443. Prod app reaches Prod data on TCP 1521. Prod web cannot reach app on 8080 or data on 1521. Prod app cannot reach data on 1522, and Prod data cannot initiate a connection to app on 443. |
+| Prod and PreProd traffic | PreProd web can reach the load balancer's public endpoint on TCP 80. Direct connections from PreProd web to Prod app on TCP 80 and 443 and to Prod data on 1521 are denied. Prod web cannot connect directly to PreProd web on TCP 80. |
 
-Each IAM denial uses a temporary user whose allowed operation succeeds first. For Object Storage denials, the operator also verifies the target object's contents before and after the check. Terraform applies the Hub E blueprint once. The harness resolves the asserted placements from the outputs and uses OCI APIs to create the private VMs, their listeners and the private canary buckets. A TCP denial requires a source timeout and destination listener evidence spanning the attempt.
+For each IAM denial, the temporary user must first succeed at an allowed operation. Each TCP denial requires a source timeout while the destination listener is reachable locally.
 
 ## Test against OCI
 
-Use a dedicated test tenancy with Frankfurt (`eu-frankfurt-1`) as its home region. The operator needs permission to provision the fixture, manage temporary Identity Domains users and their API keys, and submit, read, and cancel OCI Compute Instance Run Commands. The suite creates four private `VM.Standard.E4.Flex` instances, two private buckets, the Hub E load balancer, and NAT gateways. These resources can incur charges.
+Use a dedicated test tenancy with Frankfurt (`eu-frankfurt-1`) as its home region. The operator needs permission to provision the blueprint, manage temporary Identity Domains users and API keys, and manage probe VMs, Run Command executions, and the temporary IAM grants. The suite creates four private `VM.Standard.E4.Flex` instances, the Hub E load balancer, and NAT gateways. These resources can incur charges.
 
-Set `OCI_TEST_PROFILE` to a valid security-token profile. Export `OCI_TEST_TENANCY_OCID` and `OCI_TEST_IMAGE_OCID` (an Oracle Linux 9 x86 platform image with Python 3, Oracle Cloud Agent, and IMDSv2 support, compatible with `VM.Standard.E4.Flex`). The harness grants instances in the new test project compartments access to their own commands before launching the VMs with the Run Command plugin enabled. OCI IAM may take time to propagate that grant. The live suite is skipped by default.
+Set `OCI_TEST_PROFILE` to a valid security-token profile. Export `OCI_TEST_TENANCY_OCID` and `OCI_TEST_IMAGE_OCID` (an Oracle Linux 9 x86 platform image with Python 3, Oracle Cloud Agent, and IMDSv2 support, compatible with `VM.Standard.E4.Flex`). The harness launches the VMs with the Run Command plugin, grants access to their own commands, and waits for command delivery. The live suite is skipped by default.
 
 Orchestrator v2.4.1 references the retired Exadata `release-1.2.0` branch. Terraform resolves it during initialization even though this suite deploys no Exadata resources. In a shell dedicated to the test, expose the published Exadata `v1.2.0` tag under that branch name using a local mirror. The Orchestrator archive still downloads over HTTPS.
 
@@ -64,7 +63,7 @@ OCI_AUTH=SecurityToken OCI_CONFIG_FILE_PROFILE="$OCI_TEST_PROFILE" \
     --artifacts tests/terraform/.local/results
 ```
 
-The harness removes the run-owned VMs, canaries and temporary IAM resources before Terraform destroys Hub E. Verify the cleanup result and keep reports, recovery data and retained workdirs private. An incomplete cleanup retains the Hub E deployment until the harness verifies that its temporary resources are gone. If cleanup fails, set `workdir` to the retained fixture directory and resume with the same OCI profile.
+The harness removes the probe VMs and temporary IAM resources before Terraform destroys Hub E. Verify the cleanup result and keep reports and recovery data private. If cleanup fails, set `workdir` to the retained fixture directory and resume with the same OCI profile.
 
 ```bash
 OCI_AUTH=SecurityToken OCI_CONFIG_FILE_PROFILE="$OCI_TEST_PROFILE" \
