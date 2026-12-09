@@ -125,7 +125,7 @@ Studio intentionally does not replace the Landing Zone framework contract. A res
 
 ## 4. Review and deployment
 
-Use **Export LZ design (pdf)** in Review to download the One-OE architecture report for the current design. The PDF includes the template version and selected architecture, without deployment credentials or personal author metadata.
+Use **Export LZ design (pdf)** in Review to download the One-OE architecture report for the current design. The PDF opens with a cover and a linked contents page. Its functional, security, network and operational views describe the selected design, with diagrams of its compartments and connectivity, an address inventory, and deployment steps. The appendix includes a zoomable architecture diagram.
 
 The Studio download is a deployment input, not an automatic deployment. The ZIP contains the design configuration, generated JSON artifacts and a `README.txt` with the matching deployment file lists. Review it in your normal architecture, network, security, and change-management processes. The design source `config.jsonnet`, README and diagram exports are not Terraform deployment inputs.
 

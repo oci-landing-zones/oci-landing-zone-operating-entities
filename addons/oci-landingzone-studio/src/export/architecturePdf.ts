@@ -1,133 +1,30 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
-import { structuralEdgePoints } from '../diagram/displayGeometry';
-import { absoluteNodeRects } from '../diagram/flowGeometry';
-import { deploymentStages } from '../generator/outputNames';
-import type { DiagramModel, LzModel } from '../model/types';
-import {
-  completionNetwork, deploymentHandover, deploymentPrerequisites, deploymentSettings,
-  environmentSecurityZonesSteps, HUB_C_BACKEND_STEPS, ORCHESTRATOR_VERSION,
-} from '../services/deployment';
-import { getHubKind } from '../services/hubKinds';
-import { buildConfig } from '../services/lzConfig';
+import type { ArchitectureReport, ReportTable } from './architectureReport';
+import { drawCompartmentsView, drawDetailedTopology, drawFunctionalView, drawNetworkView } from './architecturePdfDiagrams';
+import coverBand from './assets/cover-band.jpg?inline';
+import pageBand from './assets/page-band.jpg?inline';
+import wordmark from './assets/oracle-wordmark.png?inline';
 
-export const TEMPLATE_VERSION = '1.0';
+export { architectureReport, TEMPLATE_VERSION } from './architectureReport';
 
-interface Section {
-  title: string;
-  lines: string[];
-}
-
-interface ArchitectureReport {
-  name: string;
-  metadata: string;
-  generatedAt: Date;
-  sections: Section[];
-  diagram: DiagramModel;
-}
-
-const map = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
-
-export function architectureReport(
-  name: string, model: LzModel, diagram: DiagramModel, artifacts: Record<string, string>, generatedAt = new Date(),
-): ArchitectureReport {
-  const { foundation, network } = model;
-  const regional = foundation.stackScope === 'regional';
-  const hub = getHubKind(network.hubKind);
-  const config = buildConfig(model);
-  const files = Object.keys(artifacts);
-  const stages = deploymentStages(files, completionNetwork(config));
-  const readArtifact = (file: string) => map(JSON.parse(artifacts[file] ?? '{}'));
-  const governance = readArtifact('governance.json');
-  const budgetCount = Object.keys(map(map(governance.budgets_configuration).budgets)).length;
-  const resourceLabels = [...new Set(diagram.nodes.filter((node) => node.kind === 'resourcegroup').map((node) => node.label))];
-  const compartments = diagram.nodes.filter((node) => node.kind === 'compartment');
-  const byId = new Map(diagram.nodes.map((node) => [node.id, node]));
-  const envLines = model.environments.filter((env) => env.name.trim()).map((env) => {
-    const projects = model.projects.filter((project) => project.environments === 'all' || project.environments.includes(env.id));
-    const platforms = model.platforms.filter((platform) => platform.environments === 'all' || platform.environments.includes(env.id));
-    return [
-      `Environment: ${env.name}`,
-      ...(projects.length ? [`  Projects: ${projects.map((project) => project.name).join(', ')}`] : []),
-      ...(platforms.length ? [`  Platforms: ${platforms.map((platform) => `${platform.key} (${platform.type})`).join(', ')}`] : []),
-    ];
-  }).flat();
-  const networkRows = diagram.nodes.filter((node) => node.kind === 'vcn' || node.kind === 'subnet').map((node) =>
-    `${node.kind === 'vcn' ? 'VCN' : '  Subnet'}: ${node.label.replaceAll('\n', ' | ')}`);
-  const date = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(generatedAt);
-  return {
-    name, generatedAt, metadata: `One-OE template v${TEMPLATE_VERSION} | ${date}`, diagram,
-    sections: [
-      { title: '1. Design summary', lines: [
-        `Deployment: ${regional ? 'Regional disaster recovery (DR)' : 'Complete (Home region)'}`,
-        `Region: ${foundation.region} | Realm: ${foundation.realm.toUpperCase()}`,
-        ...(foundation.homeRegion && regional ? [`Home region: ${foundation.homeRegion}`] : []),
-        ...(foundation.drRegion && !regional ? [`Planned DR region: ${foundation.drRegion}`] : []),
-        `Hub: ${hub?.label ?? network.hubKind} | CIS baseline: Level ${foundation.cisLevel}`,
-        'This report describes the configuration prepared by Studio and its expected resources.',
-      ] },
-      { title: '2. Functional view', lines: [
-        ...(envLines.length ? envLines : ['Hub and shared services']),
-        ...model.sharedPlatforms.map((platform) => `Shared platform: ${platform.key} (Custom)`),
-        ...Object.entries(config.shared_platforms).filter(([, platform]) => ['exacc', 'exacs'].includes(platform.extension?.type ?? ''))
-          .map(([key]) => `Shared platform: ${key}`),
-        ...Object.entries(config.environments).flatMap(([env, entry]) => Object.entries(entry.platforms)
-          .filter(([, platform]) => ['exacc', 'exacs'].includes(platform.extension?.type ?? ''))
-          .map(([key]) => `Platform in ${env}: ${key}`)),
-      ] },
-      { title: '3. Security, governance and observability', lines: [
-        ...(regional ? ['This regional deployment reuses Home compartments, IAM, governance, Cloud Guard and Security Zones.'] : []),
-        ...(files.includes('iam.json') ? ['IAM and compartment configuration included.'] : []),
-        ...(files.includes('governance.json') ? [`Cost governance and defined tags included. Budgets: ${budgetCount}.`] : []),
-        ...(compartments.length ? [regional ? 'Compartments shown for regional resource placement:' : 'Compartment hierarchy:', ...compartments.map((node) => {
-          const parent = node.parentId ? byId.get(node.parentId) : undefined;
-          return `  ${node.label.replaceAll('\n', ' ')}${parent?.kind === 'compartment' ? ` (under ${parent.label.replaceAll('\n', ' ')})` : ''}`;
-        })] : []),
-        ...(!regional && config.security_targets.length ? [`Optional environment Security Zones: ${config.security_targets.join(', ')}`] : []),
-        ...resourceLabels.map((label) => `  ${label.replaceAll('\n', ' ')}`),
-      ] },
-      { title: '4. Network architecture', lines: [
-        ...(hub ? [hub.description] : []),
-        ...networkRows,
-        ...Object.keys(model.hybridConnectivity?.ipsecs ?? {}).map((key) => `Site-to-Site VPN: ${key}`),
-        ...Object.entries(model.hybridConnectivity?.fast_connect_virtual_circuits ?? {})
-          .filter(([, circuit]) => circuit.provision_fc_virtual_circuit !== false).map(([key]) => `FastConnect: ${key}`),
-        ...(model.remotePeeringConnections ?? []).map((peer) => `Remote peering: ${peer.name} (${peer.role}, ${peer.peerRegionName})`),
-      ] },
-      { title: '5. Deployment and outstanding tasks', lines: [
-        `OCI Resource Manager | Landing Zone Orchestrator ${ORCHESTRATOR_VERSION}`,
-        ...deploymentPrerequisites(config),
-        ...deploymentSettings(config),
-        stages[0].title, ...stages[0].files.map((file) => `  ${file}`),
-        'Review the plan before applying the configuration.',
-        ...(stages[0].files.join() === stages[1].files.join() ? [] : [
-          stages[1].title, ...stages[1].files.map((file) => `  ${file}`),
-        ]),
-        ...(network.hubKind === 'hub_c' ? HUB_C_BACKEND_STEPS : []),
-        ...environmentSecurityZonesSteps(config, files),
-        ...deploymentHandover(config),
-      ] },
-    ],
-  };
-}
-
-const ink = rgb(0.13, 0.18, 0.17);
-const muted = rgb(0.33, 0.38, 0.36);
-const red = rgb(0.65, 0.15, 0.11);
-const border = rgb(0.65, 0.70, 0.67);
+const sheet = { width: 595.28, height: 841.89 };
+const margin = 52;
+const contentWidth = sheet.width - margin * 2;
+const bottom = 67;
+const ink = rgb(.13, .14, .13);
+const muted = rgb(.32, .35, .34);
+const clay = rgb(.63, .28, .13);
+const teal = rgb(.17, .35, .4);
+const cream = rgb(.98, .97, .94);
+const gold = rgb(.98, .73, .22);
+const rule = rgb(.83, .84, .80);
+const pale = rgb(.96, .97, .96);
 const white = rgb(1, 1, 1);
-const margin = 48;
-const portrait = [595.28, 841.89] as const;
 
 function printable(text: string, font: PDFFont): string {
-  return Array.from(text.normalize('NFC').replace(/[\r\n\t]/g, ' '), (char) => {
+  return Array.from(text.normalize('NFC').replace(/\s+/gu, ' '), (char) => {
     if (char < ' ') return '';
-    try {
-      font.encodeText(char);
-      return char;
-    } catch {
-      return '?';
-    }
+    try { font.encodeText(char); return char; } catch { return '?'; }
   }).join('');
 }
 
@@ -142,57 +39,16 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
     }
     if (line) result.push(line);
     line = '';
-    for (const character of word) {
-      if (font.widthOfTextAtSize(line + character, size) > width && line) {
+    for (const char of word) {
+      if (line && font.widthOfTextAtSize(line + char, size) > width) {
         result.push(line);
         line = '';
       }
-      line += character;
+      line += char;
     }
   }
   if (line) result.push(line);
   return result;
-}
-
-function topologyPage(pdf: PDFDocument, diagram: DiagramModel, font: PDFFont, bold: PDFFont) {
-  const shown = diagram.nodes.filter((node) => !['routetable', 'rtdot', 'resourcegroup', 'project', 'operator'].includes(node.kind));
-  if (!shown.length) return;
-  const rects = absoluteNodeRects(shown);
-  const rectangles = [...rects.values()];
-  const minX = Math.min(...rectangles.map(({ x }) => x));
-  const minY = Math.min(...rectangles.map(({ y }) => y));
-  const width = Math.max(...rectangles.map(({ x, width }) => x + width)) - minX;
-  const height = Math.max(...rectangles.map(({ y, height }) => y + height)) - minY;
-  const page = pdf.addPage(width > height ? [portrait[1], portrait[0]] : [...portrait]);
-  const scale = Math.min((page.getWidth() - 2 * margin) / width, (page.getHeight() - 155) / height, 1);
-  const px = (x: number) => margin + (x - minX) * scale;
-  const py = (y: number) => page.getHeight() - 108 - (y - minY) * scale;
-  const isContainer = (id: string) => shown.some((node) => node.parentId === id);
-  page.drawText('Network topology', { x: margin, y: page.getHeight() - 70, font: bold, size: 23, color: ink });
-  page.drawText('The address inventory in section 4 lists the VCNs and subnets.', {
-    x: margin, y: page.getHeight() - 87, font, size: 9, color: muted,
-  });
-  const drawNode = ({ node, x, y, width, height }: typeof rectangles[number]) => {
-    const fill = node.kind === 'vcn' ? rgb(0.92, 0.96, 0.96) : isContainer(node.id) ? rgb(0.97, 0.97, 0.95) : white;
-    page.drawRectangle({ x: px(x), y: py(y + height), width: width * scale, height: height * scale, color: fill, borderColor: border, borderWidth: 0.5 });
-    const textSize = Math.min(10, Math.max(4, 12 * scale));
-    const inset = Math.min(5, 6 * scale);
-    const lines = node.label.split('\n').flatMap((label) => wrap(label, font, textSize, Math.max(textSize, width * scale - inset * 2)));
-    lines.slice(0, Math.max(0, Math.floor((height * scale - inset) / (textSize * 1.15)))).forEach((line, index) => {
-      page.drawText(line, { x: px(x) + inset, y: py(y) - inset - textSize * (1 + index * 1.15), size: textSize, font, color: ink });
-    });
-  };
-  rectangles.filter(({ id }) => isContainer(id)).forEach(drawNode);
-  for (const edge of diagram.edges) {
-    if (edge.animated || !rects.has(edge.source) || !rects.has(edge.target)) continue;
-    const points = structuralEdgePoints(edge, rects);
-    points.slice(1).forEach((point, index) => page.drawLine({
-      start: { x: px(points[index].x), y: py(points[index].y) },
-      end: { x: px(point.x), y: py(point.y) },
-      thickness: 0.7, color: muted,
-    }));
-  }
-  rectangles.filter(({ id }) => !isContainer(id)).forEach(drawNode);
 }
 
 export async function createArchitecturePdf(report: ArchitectureReport): Promise<Uint8Array<ArrayBuffer>> {
@@ -203,48 +59,147 @@ export async function createArchitecturePdf(report: ArchitectureReport): Promise
   pdf.setSubject(report.metadata);
   pdf.setCreationDate(report.generatedAt);
   pdf.setModificationDate(report.generatedAt);
-  const [font, bold] = await Promise.all([pdf.embedFont(StandardFonts.Helvetica), pdf.embedFont(StandardFonts.HelveticaBold)]);
-  let page: PDFPage = pdf.addPage([...portrait]);
-  let y = page.getHeight() - 66;
-  const write = (value: string, size: number, face = font, color = ink, inset = 0) => {
-    for (const line of wrap(value, face, size, page.getWidth() - 2 * margin - inset)) {
-      if (y < 62 + size) {
-        page = pdf.addPage([...portrait]);
-        y = page.getHeight() - 58;
-      }
-      page.drawText(line, { x: margin + inset, y, size, font: face, color });
-      y -= size * 1.38;
-    }
-  };
-  write('OCI LANDING ZONE STUDIO', 10, bold, red);
-  y -= 13;
-  write(report.name, 31, bold);
-  write('One-OE architecture design', 17, font, muted);
-  y -= 5;
-  write(report.metadata, 10, font, muted);
-  y -= 20;
-  for (const section of report.sections) {
-    if (y < 110) {
-      page = pdf.addPage([...portrait]);
-      y = page.getHeight() - 58;
-    }
-    write(section.title, 15, bold);
-    y -= 4;
-    for (const line of section.lines) write(line, 10, font, ink, line.startsWith('  ') ? 12 : 0);
-    y -= 19;
-    if (section.title.startsWith('4.')) {
-      topologyPage(pdf, report.diagram, font, bold);
-      if (report.diagram.nodes.length) {
-        page = pdf.addPage([...portrait]);
-        y = page.getHeight() - 58;
-      }
-    }
+  pdf.setLanguage('en');
+  const [regular, bold, serif, coverArt, band, logo] = await Promise.all([
+    pdf.embedFont(StandardFonts.Helvetica), pdf.embedFont(StandardFonts.HelveticaBold), pdf.embedFont(StandardFonts.TimesRoman),
+    pdf.embedJpg(coverBand), pdf.embedJpg(pageBand), pdf.embedPng(wordmark),
+  ]);
+  const fonts = { regular, bold };
+  const newPage = () => pdf.addPage([sheet.width, sheet.height]);
+  const cover = newPage();
+  cover.drawRectangle({ x: 0, y: 0, ...sheet, color: cream });
+  cover.drawImage(coverArt, { x: 0, y: 0, height: sheet.height, width: sheet.height * coverArt.width / coverArt.height });
+  const addLogo = (page: PDFPage, x: number, y: number, width: number) => page.drawImage(logo, { x, y, width, height: width * logo.height / logo.width });
+  addLogo(cover, margin, sheet.height - 70, 87);
+  cover.drawText('BUSINESS / TECHNICAL BRIEF', { x: margin, y: 535, font: bold, size: 9, color: clay });
+  cover.drawText('One-OE Blueprint', { x: margin, y: 483, font: serif, size: 41, color: ink });
+  let titleSize = 32;
+  let title = wrap(report.name, serif, titleSize, contentWidth);
+  while (title.length * titleSize * 1.18 > 208 && titleSize > 13) {
+    titleSize -= 1;
+    title = wrap(report.name, serif, titleSize, contentWidth);
   }
-  for (const [index, sheet] of pdf.getPages().entries()) {
-    sheet.drawLine({ start: { x: margin, y: 42 }, end: { x: sheet.getWidth() - margin, y: 42 }, thickness: 0.5, color: border });
-    sheet.drawText('OCI Landing Zone Studio', { x: margin, y: 27, font, size: 8, color: muted });
-    sheet.drawText(String(index + 1), { x: sheet.getWidth() - margin - 10, y: 27, font, size: 8, color: muted });
+  const maxLines = Math.floor(208 / (titleSize * 1.18));
+  if (title.length > maxLines) {
+    title = title.slice(0, maxLines);
+    let last = title[maxLines - 1];
+    while (last && serif.widthOfTextAtSize(last + '…', titleSize) > contentWidth) last = last.slice(0, -1);
+    title[maxLines - 1] = last + '…';
   }
-  const bytes = await pdf.save();
-  return new Uint8Array(bytes);
+  let y = 436;
+  for (const line of title) {
+    cover.drawText(line, { x: margin, y, font: serif, size: titleSize, color: ink });
+    y -= titleSize * 1.18;
+  }
+  cover.drawRectangle({ x: margin, y: y - 10, width: 28, height: 2.5, color: gold });
+  cover.drawText('Landing zone architecture design', { x: margin, y: y - 43, font: serif, size: 16, color: ink });
+  cover.drawText(report.metadata, { x: margin, y: y - 65, font: regular, size: 10, color: muted });
+  cover.drawText('OCI Landing Zone Studio', { x: margin, y: 44, font: regular, size: 9, color: muted });
+
+  const contents = newPage();
+  const entries: { title: string; detail: string; page: PDFPage }[] = [];
+  const drawFigure = { functional: drawFunctionalView, compartments: drawCompartmentsView, network: drawNetworkView };
+  for (const [index, section] of report.sections.entries()) {
+    let page = newPage();
+    const number = String(index + 1).padStart(2, '0');
+    const tables = section.tables.filter(table => table.rows.length);
+    entries.push({ title: section.title, detail: tables.map(t => t.title).join('  ·  '), page });
+    page.drawText(`ARCHITECTURE DESIGN   /   ${number}`, { x: margin, y: 771, font: bold, size: 9, color: clay });
+    page.drawText(section.title, { x: margin, y: 725, font: serif, size: 35, color: ink });
+    y = 695;
+    for (const line of wrap(section.overview, serif, 13, contentWidth)) {
+      page.drawText(line, { x: margin, y, font: serif, size: 13, color: ink });
+      y -= 18;
+    }
+    y -= 12;
+    if (section.figure) {
+      const height = 205;
+      drawFigure[section.figure.kind](page, { x: margin, y: y - height, width: contentWidth, height }, fonts, report.context, report.diagram);
+      y -= height + 18;
+      page.drawText(section.figure.caption, { x: margin, y, font: regular, size: 8.5, color: muted });
+      y -= 32;
+    }
+    const continuePage = () => {
+      page = newPage();
+      page.drawText(`${number}   /   ${section.title.toUpperCase()}`, { x: margin, y: 772, font: bold, size: 9, color: clay });
+      y = 738;
+    };
+    const drawTable = (table: ReportTable) => {
+      const left = table.columns[0] === 'Step' ? 45 : Math.round(contentWidth * .42);
+      const size = 10;
+      const leading = 13;
+      const heading = (continued: boolean) => {
+        page.drawText(table.title + (continued ? ' (continued)' : ''), { x: margin, y, font: serif, size: 19, color: clay });
+        y -= 13;
+        page.drawRectangle({ x: margin, y: y - 25, width: contentWidth, height: 25, color: teal });
+        [margin + 9, margin + left + 9].forEach((x, i) => page.drawText(table.columns[i], { x, y: y - 16, font: bold, size: 9, color: white }));
+        y -= 25;
+      };
+      const first = table.rows[0];
+      const firstHeight = Math.max(1, wrap(first[0], regular, size, left - 18).length,
+        wrap(first[1], regular, size, contentWidth - left - 18).length) * leading + 10;
+      if (y - bottom < 38 + Math.min(firstHeight, 100)) continuePage();
+      heading(false);
+      table.rows.forEach(([key, value], i) => {
+        const cols = [wrap(key, regular, size, left - 18), wrap(value, regular, size, contentWidth - left - 18)];
+        const lines = Math.max(1, cols[0].length, cols[1].length);
+        // Keep ordinary rows together. Rows taller than a fresh page can span repeated headers.
+        if (i > 0 && lines * leading + 10 > y - bottom && lines * leading + 10 <= 738 - 38 - bottom) {
+          continuePage(); heading(true);
+        }
+        let offset = 0;
+        while (offset < lines) {
+          const count = Math.min(lines - offset, Math.floor((y - bottom - 10) / leading));
+          if (count < 1) { continuePage(); heading(true); continue; }
+          const height = count * leading + 10;
+          if (i % 2 === 0) page.drawRectangle({ x: margin, y: y - height, width: contentWidth, height, color: pale });
+          cols.forEach((column, k) => column.slice(offset, offset + count).forEach((line, j) => {
+            page.drawText(line, { x: margin + (k === 0 ? 9 : left + 9), y: y - 16 - j * leading, font: regular, size, color: ink });
+          }));
+          y -= height;
+          page.drawLine({ start: { x: margin, y }, end: { x: margin + contentWidth, y }, thickness: .4, color: rule });
+          offset += count;
+          if (offset < lines) { continuePage(); heading(true); }
+        }
+      });
+      y -= 29;
+    };
+    tables.forEach(drawTable);
+  }
+  const topology = drawDetailedTopology(pdf, fonts, report.diagram);
+  if (topology) entries.push({ title: 'Architecture diagram', detail: 'Detailed topology from the Studio design', page: topology });
+
+  contents.drawText('ONE-OE BLUEPRINT', { x: margin, y: 768, font: bold, size: 9, color: clay });
+  contents.drawText('Contents', { x: margin, y: 716, font: serif, size: 39, color: ink });
+  const introduction = 'The following views describe the landing zone configured in Studio, from workload placement and access boundaries to networking and deployment.';
+  wrap(introduction, serif, 14, contentWidth).forEach((line, i) => contents.drawText(line, { x: margin, y: 677 - i * 19, font: serif, size: 14, color: ink }));
+  y = 594;
+  const pages = pdf.getPages();
+  entries.forEach((entry, index) => {
+    const top = y + 22;
+    contents.drawLine({ start: { x: margin, y: top }, end: { x: margin + contentWidth, y: top }, thickness: .8, color: rule });
+    const ordinal = index < report.sections.length ? String(index + 1).padStart(2, '0') : 'A';
+    contents.drawText(ordinal, { x: margin, y, font: bold, size: 10, color: clay });
+    contents.drawText(entry.title, { x: margin + 39, y: y - 2, font: serif, size: 20, color: ink });
+    const pageNumber = String(pages.indexOf(entry.page) + 1);
+    contents.drawText(pageNumber, { x: margin + contentWidth - bold.widthOfTextAtSize(pageNumber, 12), y, font: bold, size: 12, color: teal });
+    y -= 22;
+    for (const line of wrap(entry.detail, regular, 9.5, contentWidth - 65)) {
+      contents.drawText(line, { x: margin + 40, y, font: regular, size: 9.5, color: muted });
+      y -= 14;
+    }
+    const link = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [margin, y, margin + contentWidth, top], Border: [0, 0, 0], Dest: [entry.page.ref, 'Fit'] });
+    contents.node.addAnnot(pdf.context.register(link));
+    y -= 31;
+  });
+  for (let i = 1; i < pages.length; i++) {
+    const p = pages[i];
+    const w = p.getWidth(), h = p.getHeight();
+    // Keep the decorative band at a constant height even on the landscape diagram.
+    p.drawImage(band, { x: 0, y: h - 15, width: w, height: 15 });
+    p.drawLine({ start: { x: margin, y: 48 }, end: { x: w - margin, y: 48 }, thickness: .5, color: rule });
+    p.drawText(`${i + 1}   /   OCI Landing Zone Studio`, { x: margin, y: 30, font: regular, size: 8, color: muted });
+    addLogo(p, w - margin - 56, 30, 56);
+  }
+  return new Uint8Array(await pdf.save());
 }
