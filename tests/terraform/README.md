@@ -1,6 +1,6 @@
 # Manual One-OE Terraform tests
 
-Run the live Hub E suite manually from the Operating Entities checkout you want to test. The suite sets `terraform.source` to the pinned Orchestrator v2.4.1 HTTPS archive and uses the checkout's blueprint JSON as variable files.
+Run the live Hub E suite manually from the Operating Entities checkout you want to test. The suite uses the Orchestrator `v2.4.1` tag ZIP and the checkout's blueprint JSON as variable files.
 
 From a checkout of the [test harness](https://github.com/hrvolapeter/oci-terraform-testing), build the pinned version with Go 1.26.11 or newer.
 

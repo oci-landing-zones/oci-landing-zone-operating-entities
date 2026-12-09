@@ -8,7 +8,7 @@ suite "one_oe_hub_e" {
 
   fixture "hub_e" {
     terraform {
-      source = "https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/fdd9c71316462cb08ca4f8db61601f423c1f7e3c.zip"
+      source = "https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.1.zip"
       vars_files = [
         "../../blueprints/one-oe/runtime/one-stack/oneoe_iam.json",
         "../../blueprints/one-oe/runtime/one-stack/oneoe_network_hub_e.json",
