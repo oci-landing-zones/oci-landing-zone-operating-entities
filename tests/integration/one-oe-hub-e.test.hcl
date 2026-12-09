@@ -300,6 +300,14 @@ suite "one_oe_hub_e" {
       command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
     }
 
+    assert "network_admin_can_update_prod_app_nsg" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-NETWORK-ADMIN-KEY"].display_name
+      command         = "oci network nsg update --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id} --display-name permission-probe-prod-app-${suffix} --force"
+      output_contains = "permission-probe-prod-app-${suffix}"
+    }
+
     assert "lz_security_admin_can_list_tagged_hub_nsg_rules" {
       type            = "permission"
       identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
@@ -307,13 +315,27 @@ suite "one_oe_hub_e" {
       command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-HUB-LB-KEY"].id}"
     }
 
-    assert "lz_security_admin_cannot_list_prod_app_nsg_rules" {
+    assert "lz_security_admin_can_read_prod_app_nsg" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
+      command         = "oci network nsg get --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
+    }
+
+    assert "lz_security_admin_can_list_prod_app_nsg_rules" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
+      command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
+    }
+
+    assert "lz_security_admin_cannot_update_prod_app_nsg" {
       type              = "permission"
-      depends_on        = ["lz_security_admin_can_list_tagged_hub_nsg_rules", "network_admin_can_list_prod_app_nsg_rules"]
+      depends_on        = ["lz_security_admin_can_read_prod_app_nsg", "lz_security_admin_can_list_prod_app_nsg_rules", "network_admin_can_update_prod_app_nsg"]
       identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
       group             = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
       readiness_command = "oci network nsg get --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
-      command           = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
+      command           = "oci network nsg update --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id} --display-name permission-probe-prod-app-${suffix} --force"
       expect            = "fail"
     }
 
