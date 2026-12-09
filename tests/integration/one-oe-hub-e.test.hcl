@@ -43,6 +43,34 @@ suite "one_oe_hub_e" {
       output_contains = "permission-probe-${suffix}"
     }
 
+    assert "iam_admin_can_update_preprod_project_policy" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-IAM-ADMIN-KEY"].display_name
+      command         = "oci iam policy update --policy-id ${output.iam_resources.policies["PCY-LZ-PREPROD-PROJ1-ADMIN-KEY"].id} --description permission-probe-${suffix} --force"
+      output_contains = "permission-probe-${suffix}"
+    }
+
+    assert "prod_project_admin_cannot_update_own_policy" {
+      type              = "permission"
+      depends_on        = ["iam_admin_can_update_project_policy"]
+      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group             = output.iam_resources.identity_domain_groups["GRP-LZ-PROD-PROJ1-ADMIN-KEY"].display_name
+      readiness_command = "oci iam policy get --policy-id ${output.iam_resources.policies["PCY-LZ-PROD-PROJ1-ADMIN-KEY"].id}"
+      command           = "oci iam policy update --policy-id ${output.iam_resources.policies["PCY-LZ-PROD-PROJ1-ADMIN-KEY"].id} --description permission-probe-${suffix} --force"
+      expect            = "fail"
+    }
+
+    assert "preprod_project_admin_cannot_update_own_policy" {
+      type              = "permission"
+      depends_on        = ["iam_admin_can_update_preprod_project_policy"]
+      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group             = output.iam_resources.identity_domain_groups["GRP-LZ-PREPROD-PROJ1-ADMIN-KEY"].display_name
+      readiness_command = "oci iam policy get --policy-id ${output.iam_resources.policies["PCY-LZ-PREPROD-PROJ1-ADMIN-KEY"].id}"
+      command           = "oci iam policy update --policy-id ${output.iam_resources.policies["PCY-LZ-PREPROD-PROJ1-ADMIN-KEY"].id} --description permission-probe-${suffix} --force"
+      expect            = "fail"
+    }
+
     assert "network_admin_can_update_tagged_hub_vcn" {
       type            = "permission"
       identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
@@ -118,6 +146,40 @@ suite "one_oe_hub_e" {
       group             = output.iam_resources.identity_domain_groups["GRP-LZ-PREPROD-PROJ1-ADMIN-KEY"].display_name
       readiness_command = "oci network vcn get --vcn-id ${output.network_resources.vcns["VCN-FRA-LZ-PREPROD-PROJECTS-KEY"].id}"
       command           = "oci network vcn get --vcn-id ${output.network_resources.vcns["VCN-FRA-LZ-PROD-PROJECTS-KEY"].id}"
+      expect            = "fail"
+    }
+
+    assert "prod_project_admin_can_read_prod_app_subnet" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-PROD-PROJ1-ADMIN-KEY"].display_name
+      command         = "oci network subnet get --subnet-id ${output.network_resources.subnets["SN-FRA-LZ-PROD-APP-KEY"].id}"
+    }
+
+    assert "preprod_project_admin_can_read_preprod_app_subnet" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-PREPROD-PROJ1-ADMIN-KEY"].display_name
+      command         = "oci network subnet get --subnet-id ${output.network_resources.subnets["SN-FRA-LZ-PREPROD-APP-KEY"].id}"
+    }
+
+    assert "prod_project_admin_cannot_read_preprod_app_subnet" {
+      type              = "permission"
+      depends_on        = ["prod_project_admin_can_read_prod_app_subnet", "preprod_project_admin_can_read_preprod_app_subnet"]
+      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group             = output.iam_resources.identity_domain_groups["GRP-LZ-PROD-PROJ1-ADMIN-KEY"].display_name
+      readiness_command = "oci network subnet get --subnet-id ${output.network_resources.subnets["SN-FRA-LZ-PROD-APP-KEY"].id}"
+      command           = "oci network subnet get --subnet-id ${output.network_resources.subnets["SN-FRA-LZ-PREPROD-APP-KEY"].id}"
+      expect            = "fail"
+    }
+
+    assert "preprod_project_admin_cannot_read_prod_app_subnet" {
+      type              = "permission"
+      depends_on        = ["preprod_project_admin_can_read_preprod_app_subnet", "prod_project_admin_can_read_prod_app_subnet"]
+      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group             = output.iam_resources.identity_domain_groups["GRP-LZ-PREPROD-PROJ1-ADMIN-KEY"].display_name
+      readiness_command = "oci network subnet get --subnet-id ${output.network_resources.subnets["SN-FRA-LZ-PREPROD-APP-KEY"].id}"
+      command           = "oci network subnet get --subnet-id ${output.network_resources.subnets["SN-FRA-LZ-PROD-APP-KEY"].id}"
       expect            = "fail"
     }
 
@@ -228,6 +290,30 @@ suite "one_oe_hub_e" {
       group             = output.iam_resources.identity_domain_groups["GRP-SECURITY-ADMIN-KEY"].display_name
       readiness_command = "oci iam tenancy get --tenancy-id ${env.OCI_TEST_TENANCY_OCID}"
       command           = "oci iam policy update --policy-id ${output.iam_resources.policies["PCY-LZ-PROD-PROJ1-ADMIN-KEY"].id} --description permission-probe-${suffix} --force"
+      expect            = "fail"
+    }
+
+    assert "network_admin_can_list_prod_app_nsg_rules" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-NETWORK-ADMIN-KEY"].display_name
+      command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
+    }
+
+    assert "lz_security_admin_can_list_tagged_hub_nsg_rules" {
+      type            = "permission"
+      identity_domain = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group           = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
+      command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-HUB-LB-KEY"].id}"
+    }
+
+    assert "lz_security_admin_cannot_list_prod_app_nsg_rules" {
+      type              = "permission"
+      depends_on        = ["lz_security_admin_can_list_tagged_hub_nsg_rules", "network_admin_can_list_prod_app_nsg_rules"]
+      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group             = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
+      readiness_command = "oci network nsg get --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
+      command           = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
       expect            = "fail"
     }
 
