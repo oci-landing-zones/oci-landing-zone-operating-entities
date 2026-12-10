@@ -146,7 +146,9 @@ The deployment menu includes several Hub architectures, each with distinct netwo
 
 ### Cost governance
 
-The published blueprint includes six cost tags, compartment Tag Defaults and one monthly budget for `cmp-landingzone` and its descendants. Review the cost allocations and alert recipients before deploying. See the [One-OE cost governance guide](cost-governance.md).
+The One-OE blueprint includes six tags for cost reporting. When you create a resource that supports tags, OCI applies the default value for each tag you omit. Before deployment, we recommend defining the allowed values for each tag and choosing defaults that fit your organization.
+
+A single monthly budget tracks spending across `cmp-landingzone` and all its child compartments, regardless of tag values. Replace the example email address with the address your team uses for budget alerts. See the [One-OE cost governance guide](cost-governance.md).
 
 ### Security baseline and optional zones
 
