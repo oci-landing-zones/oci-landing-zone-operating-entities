@@ -1,8 +1,10 @@
 import type { CSSProperties } from 'react';
 import type { PlatformConfig } from '../model/types';
+import { OKE_DATABASE_SERVICES, okeDatabaseServices } from '../services/okeDatabase';
+import { DEFAULT_OKE_VERSION } from '../services/okeVersions';
 import {
   okeDefaultParams, okeNetworkProfilePatch, okeProfileCidrError,
-  platformEnvInstances, setOkeEnvironmentCidr,
+  platformEnvInstances, setOkeEnvironmentCidr, okeServiceSubnetPatch, OKE_SERVICE_SUBNETS,
 } from '../services/platforms';
 import { s } from '../wizard/steps/networkEditorStyles';
 import { VcnEditor } from '../wizard/steps/HubNetworkStep';
@@ -55,7 +57,7 @@ export default function OkeSettingsFields({ platform, onPlatform }: {
           error={errors('kubernetesVersion')}
           style={s.input}
           value={oke.kubernetesVersion}
-          placeholder="v1.36.4"
+          placeholder={DEFAULT_OKE_VERSION}
           onChange={(event) => setOke({ kubernetesVersion: event.target.value })}
         />
       </div>
@@ -80,7 +82,7 @@ export default function OkeSettingsFields({ platform, onPlatform }: {
             <div className="studio-info-heading">
               <label style={s.label} htmlFor={`${platform.id}-size`}>Network profile</label>
               <InfoButton title="OKE network profiles">
-                <p>Small, Medium and Large use /20, /18 and /16 VCNs respectively. The profile allocates the required subnets for the selected pod networking and File Storage settings.</p>
+                <p>Small, Medium and Large use /20, /18 and /16 VCNs respectively. The profile allocates the required subnets for the selected pod networking and optional subnets.</p>
                 <p>Choose Manual subnets to edit those subnet ranges yourself. Changing a profile recalculates this cluster’s network, so review its address plan afterward.</p>
               </InfoButton>
             </div>
@@ -292,7 +294,97 @@ export default function OkeSettingsFields({ platform, onPlatform }: {
             </span>
             <Switch checked={oke.createFss} onChange={(checked) => setOke({ createFss: checked })} ariaLabel="Enable File Storage support" />
           </div>
+          {OKE_SERVICE_SUBNETS.map(({ name, flag }) => {
+            const label = name === 'database' ? 'Database subnet' : 'Messaging subnet';
+            return <div key={name} style={local.switchRow}>
+              <span style={local.switchLabel}>
+                <span>{label}</span>
+                <InfoButton title={label}>
+                  {name === 'messaging'
+                    ? <p>Creates a private subnet for messaging endpoints you deploy separately. Allows {oke.cniType === 'native' ? 'pods' : 'Flannel workers'} to reach OCI Streaming with Apache Kafka on TCP 9092 and 9093.</p>
+                    : <p>Creates a private subnet for database endpoints you deploy separately. Configure service access rules separately.</p>}
+                </InfoButton>
+              </span>
+              <Switch
+                checked={oke[flag] === true}
+                onChange={(checked) => onPlatform(okeServiceSubnetPatch(platform, { ...oke, [flag]: checked }))}
+                ariaLabel={label}
+              />
+            </div>;
+          })}
         </div>
+      </fieldset>
+
+      <fieldset style={local.group}>
+        <legend style={s.subHead}>Database access</legend>
+        <div style={local.switchRow}>
+          <span style={local.switchLabel}>
+            <span>Create database NSGs</span>
+            <InfoButton title="Database NSGs">
+              <p>Prepare private access rules for database endpoints in this OKE VCN. Attach the database NSGs to your endpoints after provisioning them.</p>
+              <p>OCI combines the permissions from all attached NSGs and subnet security lists.</p>
+            </InfoButton>
+          </span>
+          <Switch checked={oke.createDatabaseNsgs === true}
+            onChange={(checked) => setOke({ createDatabaseNsgs: checked })} ariaLabel="Create database NSGs" />
+        </div>
+        {oke.createDatabaseNsgs && <>
+          <fieldset style={{ ...local.group, marginTop: 12 }}>
+            <legend style={s.label}>Database services</legend>
+            <div style={local.grid}>
+              {OKE_DATABASE_SERVICES.map((id) => (
+                <label key={id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input type="checkbox" checked={oke.dbServiceList?.includes(id) ?? false}
+                    onChange={(event) => {
+                      const selected = oke.dbServiceList ?? [];
+                      setOke({ dbServiceList: event.target.checked ? [...selected, id] : selected.filter((item) => item !== id) });
+                    }} />
+                  {okeDatabaseServices[id].label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {(oke.dbServiceList?.length ?? 0) > 0 && <div style={{ marginTop: 12 }}>
+            <label style={s.label} htmlFor={`${platform.id}-db-nsg-mode`}>Client NSG mode</label>
+            <select id={`${platform.id}-db-nsg-mode`} value={oke.separateDbNsg ? 'separate' : 'shared'}
+              onChange={(event) => setOke({ separateDbNsg: event.target.value === 'separate' })}>
+              <option value="shared">Shared OKE NSG</option>
+              <option value="separate">Separate client NSGs</option>
+            </select>
+            <p style={s.help}>
+              {oke.separateDbNsg
+                ? 'Attach each generated client NSG to the intended workload network interfaces where supported.'
+                : `The existing ${oke.cniType === 'native' ? 'pod' : 'worker'} NSG receives the client rules.`}
+            </p>
+          </div>}
+        </>}
+      </fieldset>
+      <fieldset style={local.group}>
+        <legend style={s.subHead}>Messaging access</legend>
+        <div style={local.switchRow}>
+          <span style={local.switchLabel}>
+            <span>Create OCI Streaming NSG</span>
+            <InfoButton title="OCI Streaming NSG">
+              <p>Creates Kafka (TCP 9092) and REST (TCP 443) rules for the selected client NSG.</p>
+              <p>Attach the generated NSG to a Streaming private endpoint in this OKE VCN. You can use the optional messaging subnet or an existing private subnet.</p>
+            </InfoButton>
+          </span>
+          <Switch checked={oke.createStreamingNsg === true}
+            onChange={(checked) => setOke({ createStreamingNsg: checked })} ariaLabel="Create OCI Streaming NSG" />
+        </div>
+        {oke.createStreamingNsg && <div style={{ marginTop: 12 }}>
+          <label style={s.label} htmlFor={`${platform.id}-streaming-nsg-mode`}>Client NSG mode</label>
+          <select id={`${platform.id}-streaming-nsg-mode`} value={oke.separateStreamingNsg ? 'separate' : 'shared'}
+            onChange={(event) => setOke({ separateStreamingNsg: event.target.value === 'separate' })}>
+            <option value="shared">Shared OKE NSG</option>
+            <option value="separate">Separate client NSG</option>
+          </select>
+          <p style={s.help}>
+            {oke.separateStreamingNsg
+              ? 'Attach the Streaming client NSG to the intended workload network interfaces where supported.'
+              : `The existing ${oke.cniType === 'native' ? 'pod' : 'worker'} NSG receives the client rules.`}
+          </p>
+        </div>}
       </fieldset>
     </div>
   );

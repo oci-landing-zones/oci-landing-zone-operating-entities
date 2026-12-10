@@ -1,0 +1,68 @@
+{
+    "cache": {
+        "label" : "OCI Cache",
+
+        "ports": [
+            [
+                6379,
+                6379
+            ]
+        ]
+    },
+
+    "mysql": {
+        "label" : "MySQL",
+
+        "ports": [
+            [
+                3306,
+                3306
+            ],
+            [
+                33060,
+                33060
+            ]
+        ]
+    },
+
+    "opensearch": {
+        "label" : "OpenSearch",
+
+        "ports": [
+            [
+                9200,
+                9200
+            ],
+            [
+                5601,
+                5601
+            ]
+        ]
+    },
+
+    "oracledb": {
+        "label" : "Oracle Database",
+
+        "ports": [
+            [
+                1521,
+                1522
+            ],
+            [
+                27017,
+                27017
+            ]
+        ]
+    },
+
+    "postgres": {
+        "label" : "PostgreSQL",
+
+        "ports": [
+            [
+                5432,
+                5432
+            ]
+        ]
+    }
+}

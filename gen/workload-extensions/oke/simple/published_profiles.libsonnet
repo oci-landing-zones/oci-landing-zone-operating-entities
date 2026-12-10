@@ -1,4 +1,4 @@
-local kubernetes_version = 'v1.35.2';
+local kubernetes_version = 'v1.37.1';
 local services_cidr = '10.96.0.0/16';
 local api_endpoint_allowed_cidrs = ['10.0.1.0/24'];
 local oke_platform = {

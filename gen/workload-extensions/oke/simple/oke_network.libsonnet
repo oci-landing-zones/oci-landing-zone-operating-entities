@@ -1,4 +1,6 @@
 // OKE network output builder.
+local database = import './oke_database.libsonnet';
+local streaming = import './oke_streaming.libsonnet';
 
 function(ctx, overlay_output=false, tag_fields={}) {
   local n = ctx.n,
@@ -27,7 +29,10 @@ function(ctx, overlay_output=false, tag_fields={}) {
             subnets: resources.subnets(ctx, tag_fields=tag_fields),
             route_tables: resources.route_tables(ctx, overlay_output=overlay_output, tag_fields=tag_fields),
             security_lists: resources.security_lists(ctx, tag_fields=tag_fields),
-            network_security_groups: resources.network_security_groups(ctx, tag_fields=tag_fields),
+            network_security_groups:
+              local core_groups = resources.network_security_groups(ctx, tag_fields=tag_fields);
+              local database_groups = database.resources(ctx, core_groups, tag_fields=tag_fields);
+              streaming.resources(ctx, database_groups, tag_fields=tag_fields),
             vcn_specific_gateways: resources.vcn_specific_gateways(ctx, overlay_output=overlay_output, tag_fields=tag_fields),
           },
         },

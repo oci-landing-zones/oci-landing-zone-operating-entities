@@ -6,6 +6,22 @@ local nsg = rules.nsg;
 local service = rules.service;
 local hub_public_lb = import './oke_network_hub_public_lb_rules.libsonnet';
 local public_lb = import './oke_public_load_balancer.libsonnet';
+local kafka_ports = ['9092', '9093'];
+local kafka_request = 'Allow OKE clients to reach OCI Streaming with Apache Kafka';
+local kafka_reply = 'Allow OCI Streaming with Apache Kafka replies to OKE clients';
+
+// Subnet roles are enabled by the validated platform network configuration.
+local service_subnets(ctx) = [
+  {
+    name: entry.name,
+    dns_suffix: entry.dns_suffix,
+    subnet_key: ctx.n.key('SN', ctx.key_segments + [entry.name]),
+    route_key: ctx.n.key('RT', ctx.key_segments + [entry.name]),
+    security_key: ctx.n.key('SL', ctx.key_segments + [entry.name]),
+  }
+  for entry in [{ name: 'database', dns_suffix: 'db' }, { name: 'messaging', dns_suffix: 'msg' }]
+  if std.objectHas(ctx.subnets, entry.name)
+];
 
 {
   public_lb_frontend_nsg(ctx, tag_fields={}):: {
@@ -106,7 +122,19 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         route_table_key: ctx.rt_fss_key,
         security_list_keys: [ctx.sl_fss_key],
       },
-    } else {})),
+    } else {}) + {
+      [entry.subnet_key]: tag_fields + {
+        display_name: n.display('sn', ctx.display_segments + [entry.name]),
+        dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, entry.dns_suffix]),
+        cidr_block: ctx.subnets[entry.name],
+        dhcp_options_key: 'default_dhcp_options',
+        prohibit_internet_ingress: true,
+        prohibit_public_ip_on_vnic: true,
+        route_table_key: entry.route_key,
+        security_list_keys: [entry.security_key],
+      }
+      for entry in service_subnets(ctx)
+    }),
 
   route_tables(ctx, overlay_output=false, tag_fields={})::
     local n = ctx.n;
@@ -155,7 +183,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
           network_entity_key: ctx.sgw_key,
         },
       };
-    local fss_route_rules = {
+    local service_only_routes = {
       [n.route_rule([n.region, 'sgw'])]: {
         description: 'Route for OCI services',
         destination: 'all-services',
@@ -182,7 +210,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
           network_entity_key: ctx.drg_key,
         },
       } else {});
-      fss_route_rules
+      service_only_routes
       + (if internet_access then {
         [key]: route_rules[key]
         for key in std.objectFields(route_rules)
@@ -194,7 +222,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
     {
       [desc.key]: tag_fields + {
         display_name: n.display('rt', ctx.display_segments + [desc.suffix]),
-        route_rules: if desc.key == ctx.rt_fss_key then fss_route_rules
+        route_rules: if std.objectHas(desc, 'service_only') then service_only_routes
           else if desc.key == ctx.rt_workers_key then component_routes(ctx.worker_internet_access, ctx.worker_spoke_access)
           else if desc.key == ctx.rt_pods_key then component_routes(ctx.pod_internet_access, ctx.pod_spoke_access)
           else route_rules,
@@ -206,12 +234,16 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
       ] + (if ctx.is_overlay_network then [] else [
         { key: ctx.rt_pods_key, suffix: 'pods' },
       ]) + (if ctx.create_fss then [
-        { key: ctx.rt_fss_key, suffix: 'fss' },
-      ] else [])
+        { key: ctx.rt_fss_key, suffix: 'fss', service_only: true },
+      ] else []) + [
+        { key: entry.route_key, suffix: entry.name, service_only: true }
+        for entry in service_subnets(ctx)
+      ]
     },
 
   security_lists(ctx, tag_fields={})::
     local n = ctx.n;
+    local kafka_client_cidr = ctx.subnets[if ctx.is_overlay_network then 'workers' else 'pods'];
     local icmp_egress_rules = [
       {
         description: 'Required to enable Path MTU Discovery responses to work, and non-OCI communication',
@@ -295,11 +327,26 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
           egress: icmp_egress_rules,
           ingress: icmp_ingress_rules,
         },
-      ] else [])
+      ] else []) + [
+        {
+          key: entry.security_key,
+          suffix: entry.name,
+          egress: icmp_egress_rules + [
+            rules.cidr.tcp_egress_src(kafka_reply, kafka_client_cidr, port)
+            for port in kafka_ports if entry.name == 'messaging'
+          ],
+          ingress: icmp_ingress_rules + [
+            rules.cidr.tcp_ingress_dst(kafka_request, kafka_client_cidr, port)
+            for port in kafka_ports if entry.name == 'messaging'
+          ],
+        }
+        for entry in service_subnets(ctx)
+      ]
     },
 
   network_security_groups(ctx, tag_fields={})::
     local n = ctx.n;
+    local kafka_client_nsg = if ctx.is_overlay_network then ctx.nsg_workers_key else ctx.nsg_pods_key;
     (peering.resources(ctx, tag_fields=tag_fields) + {
       [ctx.nsg_cp_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['cp']),
@@ -476,7 +523,18 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
           nsg_pods: nsg.all_ingress('Allow ALL ingress to workers from pods', ctx.nsg_pods_key),
         }) + hub_public_lb.worker_ingress(ctx),
       },
-    }),
+    }) + (if std.objectHas(ctx.subnets, 'messaging') then {
+      [kafka_client_nsg]+: {
+        egress_rules+: {
+          ['osak_' + port]: rules.cidr.tcp_egress_dst(kafka_request, ctx.subnets.messaging, port)
+          for port in kafka_ports
+        },
+        ingress_rules+: {
+          ['osak_' + port]: rules.cidr.tcp_ingress_src(kafka_reply, ctx.subnets.messaging, port)
+          for port in kafka_ports
+        },
+      },
+    } else {}),
 
   vcn_specific_gateways(ctx, overlay_output=false, tag_fields={})::
     local n = ctx.n;

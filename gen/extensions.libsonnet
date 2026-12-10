@@ -211,6 +211,8 @@ local extension_components = import 'lib/extension_components.libsonnet';
       ext_type,
       std.join(', ', [sn for sn in subnet_names if !std.objectHas(ext_meta.default_subnets, sn)]),
     ];
+    local fixed_subnets = if std.objectHas(ext_meta, 'fixed_subnets') then ext_meta.fixed_subnets else {};
+    local required_names = subnet_names + std.objectFields(fixed_subnets);
     local subnet_label =
       'Platform %s.network.subnets for extension %s' % [pe.scope.platform_name, ext_type];
     local resolved_subnets =
@@ -218,17 +220,17 @@ local extension_components = import 'lib/extension_components.libsonnet';
         if pe.platform_config.network.subnets != null then
           subnet_utils.validate_subnet_map(
             pe.platform_config.network.subnets,
-            subnet_names,
+            required_names,
             subnet_label,
             pe.platform_config.network.vcn
           )
-        else subnet_utils.auto_subnets(
-          pe.platform_config.network.vcn,
-          [
-            { name: sn_name, size: ext_meta.default_subnets[sn_name] }
-            for sn_name in subnet_names
-          ]
-        )
+        else
+          local allocated = subnet_utils.auto_subnets(
+            pe.platform_config.network.vcn,
+            [{ name: sn_name, size: ext_meta.default_subnets[sn_name] } for sn_name in subnet_names]
+          );
+          if std.length(fixed_subnets) == 0 then allocated
+          else subnet_utils.validate_subnet_map(allocated + fixed_subnets, required_names, subnet_label, pe.platform_config.network.vcn)
       else null;
     resolved_subnets,
 
