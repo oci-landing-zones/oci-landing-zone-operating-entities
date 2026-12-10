@@ -72,7 +72,7 @@ local security_zone_policy_ocids(realm) = {
 
     usage_report_tenancy_ocid: 'ocid1.tenancy.oc19..aaaaaaaaqukxloflocfzrs2yrqwemn356zrtyo2hdnjtu3gn3mg5e3ve6g4a',
 
-    // Extracted from addons/oci-sovereign-landing-zone/security.auto.tfvars.json.
+    // Extracted from addons/oci-sovereign-landing-zone/examples/legacy-security.json.
     security_zone_policy_ocids: security_zone_policy_ocids('oc19'),
   },
 }

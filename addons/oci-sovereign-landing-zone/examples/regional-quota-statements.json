@@ -1,0 +1,12 @@
+[
+  "zero compute-core quota /*/ in tenancy",
+  "unset compute-core quota /*/ in tenancy where request.region = 'eu-frankfurt-2'",
+  "zero database quota /*/ in tenancy",
+  "unset database quota /*/ in tenancy where request.region = 'eu-frankfurt-2'",
+  "zero vcn quota /*/ in tenancy",
+  "unset vcn quota /*/ in tenancy where request.region = 'eu-frankfurt-2'",
+  "zero filesystem quota /*/ in tenancy",
+  "unset filesystem quota /*/ in tenancy where request.region = 'eu-frankfurt-2'",
+  "zero object-storage quota /*/ in tenancy",
+  "unset object-storage quota /*/ in tenancy where request.region = 'eu-frankfurt-2'"
+]

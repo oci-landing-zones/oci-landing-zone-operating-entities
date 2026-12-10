@@ -1,4 +1,6 @@
-# Cloud Guard Recipes
+# Earlier Sovereign Security Zone Recipes
+
+These five examples describe the earlier sovereign configuration. For current One-OE deployments, see the [Security Zones implementation guide](./implementation.md#4-security-zones) for the default Recipe 01 and the optional environment Recipe 02.
 
 **RECIPE 1**
 
