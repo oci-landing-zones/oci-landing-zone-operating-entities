@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import realmCatalog from '../../../../gen/realm-regions.json';
 import { emptyLzModel, normalizeModel } from '../model/defaults';
-import { getRegionsForRealm, isSupportedRealm, REALM_OPTIONS, regionShortNameError } from './regions';
+import { getDefaultRegionForRealm, getRegionsForRealm, isSupportedRealm, REALM_OPTIONS, regionShortNameError } from './regions';
 
 describe('region short names', () => {
   it.each(['', ' ', 'fra', 'fr2', 'FRA', 'a-b', ' a ', 'é!?'])('accepts any value up to three characters: %j', (value) => {
@@ -13,12 +14,21 @@ describe('region short names', () => {
 });
 
 describe('generator-supported realms', () => {
-  it('offers only the realms defined by gen/constants.libsonnet', () => {
-    expect(REALM_OPTIONS.map(({ id }) => id)).toEqual(['oc1', 'oc19']);
-    expect(isSupportedRealm('oc1')).toBe(true);
-    expect(isSupportedRealm('oc19')).toBe(true);
+  it('uses the shared realm and region catalog', () => {
+    const realms = Object.entries(realmCatalog.realms);
+    expect(REALM_OPTIONS).toEqual(realms.map(([id, { label }]) => ({ id, label })));
+    for (const [id, { regions }] of realms) {
+      expect(isSupportedRealm(id)).toBe(true);
+      expect(getRegionsForRealm(id)).toEqual(regions);
+      expect(getDefaultRegionForRealm(id)).toEqual(regions[0]);
+    }
     expect(isSupportedRealm('oc2')).toBe(false);
     expect(getRegionsForRealm('oc2')).toEqual([]);
+    const { defaultRealm } = realmCatalog;
+    const region = getDefaultRegionForRealm(defaultRealm)!;
+    expect(emptyLzModel().foundation).toMatchObject({
+      realm: defaultRealm, region: region.id, regionShortName: region.shortName,
+    });
   });
 
   it('does not rewrite a current-version record', () => {

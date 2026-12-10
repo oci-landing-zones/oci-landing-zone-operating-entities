@@ -4,17 +4,31 @@ import type { LzConfig } from './lzConfig';
 export const ORCHESTRATOR_VERSION = 'v2.4.1';
 export const ORCHESTRATOR_URL = 'https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator';
 export const ORCHESTRATOR_RELEASE_URL = `${ORCHESTRATOR_URL}/releases/tag/${ORCHESTRATOR_VERSION}`;
+export const ORCHESTRATOR_ARCHIVE_URL = `${ORCHESTRATOR_URL}/archive/refs/tags/${ORCHESTRATOR_VERSION}.zip`;
 export const ENVIRONMENT_SECURITY_ZONES_GUIDE = 'https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/addons/oci-security-zones/README.md';
 export const RESOURCE_MANAGER_STACKS_URL = 'https://cloud.oracle.com/resourcemanager/stacks';
 export const DEPLOY_TO_OCI_URL = `${RESOURCE_MANAGER_STACKS_URL}/create?${new URLSearchParams({
-  zipUrl: `${ORCHESTRATOR_URL}/archive/refs/tags/${ORCHESTRATOR_VERSION}.zip`,
+  zipUrl: ORCHESTRATOR_ARCHIVE_URL,
   zipUrlVariables: JSON.stringify({ configuration_source: 'ocibucket' }),
 })}`;
+export const TERRAFORM_REGION_CATALOG_URL = 'https://github.com/oracle/terraform-provider-oci/blob/master/vendor/github.com/oracle/oci-go-sdk/v65/common/regions.json';
+export const TERRAFORM_REGION_METADATA_GUIDE_URL = 'https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdk_adding_new_region_endpoints.htm';
+export const TERRAFORM_REGION_METADATA_STEP = 'Get the official endpoint metadata for any missing regions from your realm administrator. For one region, set `OCI_REGION_METADATA` to a JSON object in the Terraform runner environment. If Terraform can contact multiple regions that need metadata, add them to the JSON array in `~/.oci/regions-config.json` on that runner. Include the tenancy home region when it needs metadata.';
 
 export const PRIVATE_SOURCE_STEP = 'Unzip the download and review the generated JSON files. Replace required placeholders, then upload the files listed for the base deployment to your private Object Storage bucket.';
 export const APPLY_STEP = 'Select Create without running an apply. From the stack details page, select Plan, review the changes and policy impact, then select Apply. Wait for a successful apply before starting phase 2.';
 export const UPDATE_STEP = 'Save the updated variables. Run Plan, review the changes, then Apply in the same stack. Wait for a successful apply.';
 export const EXISTING_DEPLOYMENT_STEP = 'Use the existing stack and Terraform state. Retain the complete desired configuration, including resources already managed by that stack.';
+
+export function usesPrefilledStack(realm: string): boolean {
+  return realm === 'oc1' || realm === 'oc19';
+}
+
+export function manualStackCreation(region: string): string {
+  return 'Extract the Orchestrator archive. ZIP the contents of the extracted release folder so `rms-facade` is at the ZIP root. '
+    + `Sign in to your realm's OCI Console and select \`${region}\`. In Resource Manager, create a stack from the new ZIP and select \`rms-facade\` as the working directory. `
+    + 'Check that the stack’s `region` variable matches the deployment region. If Resource Manager cannot resolve the region, use the Terraform CLI or CI/CD instructions below.';
+}
 
 export function completionNetwork(config: LzConfig): 'network.json' | 'network_backends.json' {
   return config.hub.kind === 'hub_c' ? 'network_backends.json' : 'network.json';
@@ -53,6 +67,9 @@ export function deploymentPrerequisites(config: LzConfig): string[] {
   const peers = Object.values(config.remote_peering_connections ?? {});
   const tunnels = Object.values(config.hybrid_connectivity?.ipsecs ?? {}).flatMap((vpn) => Object.values(vpn.tunnels_management));
   return [
+    ...(config.realm === 'oc41' && !regional ? [
+      'OC41 Home IAM includes local usage-report and budget permissions. Cross-tenancy usage-report access requires a verified OC41 reporting tenancy and a separate IAM grant.',
+    ] : []),
     ...(regional ? [
       'Deploy the Home Region stack first with matching compartments, project and platform IAM, and governance.'
         + (config.cis_level === 2 ? ' Select this DR region in Home to grant Object Storage access to its encryption keys.' : ''),
@@ -137,6 +154,7 @@ export function deploymentReadme(config: LzConfig, files: string[]): string {
   const [first, second] = deploymentStages(files, completionNetwork(config));
   const handover = deploymentHandover(config);
   const securityZones = environmentSecurityZonesSteps(config, files);
+  const prefilledStack = usesPrefilledStack(config.realm);
   return [
     `${scope} deployment (${config.region})`,
     `Landing Zone Orchestrator ${ORCHESTRATOR_VERSION}: ${ORCHESTRATOR_RELEASE_URL}`,
@@ -150,8 +168,13 @@ export function deploymentReadme(config: LzConfig, files: string[]): string {
     'Upload only the generated deployment JSON files; do not mix them with published blueprint files.',
     '',
     '2. Create and apply phase 1',
-    `Open ${DEPLOY_TO_OCI_URL} and select rms-facade as the working directory.`,
-    'Confirm configuration_source = "ocibucket". Enter your bucket in oci_configuration_bucket and set oci_configuration_objects to exactly these phase 1 files:',
+    ...(prefilledStack ? [
+      `Open ${DEPLOY_TO_OCI_URL} and select rms-facade as the working directory.`,
+    ] : [
+      `Orchestrator ZIP: ${ORCHESTRATOR_ARCHIVE_URL}`,
+      manualStackCreation(config.region),
+    ]),
+    'Set or confirm configuration_source = "ocibucket". Enter your bucket in oci_configuration_bucket and set oci_configuration_objects to exactly these phase 1 files:',
     ...first.files.map((file) => `  ${file}`),
     ...deploymentSettings(config),
     APPLY_STEP,
@@ -165,7 +188,15 @@ export function deploymentReadme(config: LzConfig, files: string[]): string {
     ...(handover.length ? ['', '4. Complete external setup', ...handover] : []),
     ...(securityZones.length ? ['', 'Deploy optional environment Security Zones', ...securityZones, ENVIRONMENT_SECURITY_ZONES_GUIDE] : []),
     '', 'Updating an existing landing zone', EXISTING_DEPLOYMENT_STEP,
-    '', 'Alternative: Terraform CLI or CI/CD', ...deploymentCliSteps(config).map((step, i) => `${i + 1}. ${step}`),
+    '', 'Alternative: Terraform CLI or CI/CD',
+    ...(!prefilledStack ? [
+      'Check the OCI Terraform provider’s built-in region catalog. Select the tag for the provider version you use.',
+      TERRAFORM_REGION_CATALOG_URL,
+      TERRAFORM_REGION_METADATA_STEP,
+      `Oracle’s region metadata guide: ${TERRAFORM_REGION_METADATA_GUIDE_URL}`,
+      '',
+    ] : []),
+    ...deploymentCliSteps(config).map((step, i) => `${i + 1}. ${step}`),
     '',
   ].join('\n').replaceAll('`', '');
 }

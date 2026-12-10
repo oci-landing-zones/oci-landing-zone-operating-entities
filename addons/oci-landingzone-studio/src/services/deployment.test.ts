@@ -73,6 +73,30 @@ describe('default deployment settings', () => {
     expect(ORCHESTRATOR_RELEASE_URL).toBe('https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/releases/tag/v2.4.1');
   });
 
+  it.each(['oc1', 'oc19'])('keeps the prefilled Resource Manager workflow for %s', (realm) => {
+    const config = buildConfig(emptyLzModel());
+    config.realm = realm;
+    const guide = deploymentReadme(config, expectedDeploymentFiles(config));
+    expect(guide).toContain(DEPLOY_TO_OCI_URL);
+    expect(guide).not.toContain('OCI_REGION_METADATA');
+  });
+
+  it('offers manual setup and conditional provider guidance for other realms', () => {
+    const config = buildConfig(emptyLzModel());
+    Object.assign(config, { realm: 'oc14', region: 'eu-dcc-milan-1', region_short_name: 'bgy' });
+    const guide = deploymentReadme(config, expectedDeploymentFiles(config));
+    expect(guide).toContain("your realm's OCI Console");
+    expect(guide).toContain('eu-dcc-milan-1');
+    expect(guide).toContain('v2.4.1.zip');
+    expect(guide).toContain('ZIP the contents of the extracted release folder so rms-facade is at the ZIP root');
+    expect(guide).toContain('https://github.com/oracle/terraform-provider-oci/blob/master/vendor/github.com/oracle/oci-go-sdk/v65/common/regions.json');
+    expect(guide).toContain('OCI_REGION_METADATA');
+    expect(guide).toContain('~/.oci/regions-config.json');
+    expect(guide).toContain('from your realm administrator');
+    expect(guide).not.toContain('https://cloud.oracle.com/');
+    expect(guide).not.toContain('"realmDomainComponent"');
+  });
+
   it('packages the settings and exact phase files for a base deployment', () => {
     const config = buildConfig(emptyLzModel());
     config.security_targets = [];

@@ -75,4 +75,16 @@ local security_zone_policy_ocids(realm) = {
     // Extracted from addons/oci-sovereign-landing-zone/security.auto.tfvars.json.
     security_zone_policy_ocids: security_zone_policy_ocids('oc19'),
   },
+
+  oc41: {
+    service_identifiers: {
+      fss: 'fssocprod',
+      objectstorage(region):: 'objectstorage-%s' % region,
+    },
+
+    usage_report_tenancy_ocid: null,
+
+    // The OC41 Security Zones API returned the same policy suffixes.
+    security_zone_policy_ocids: security_zone_policy_ocids('oc41'),
+  },
 }

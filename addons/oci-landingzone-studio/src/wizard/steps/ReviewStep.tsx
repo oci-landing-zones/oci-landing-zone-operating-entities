@@ -33,12 +33,14 @@ import { validateRegionalDeployment } from '../../services/regionalDeployment';
 import { BASTION_DOCUMENTATION_URL, validateBastion } from '../../services/bastion';
 import { regionShortNameError } from '../../services/regions';
 import {
-  APPLY_STEP, DEPLOY_TO_OCI_URL, ENVIRONMENT_SECURITY_ZONES_GUIDE, EXISTING_DEPLOYMENT_STEP, HUB_C_BACKEND_STEPS, ORCHESTRATOR_VERSION, UPDATE_STEP,
+  APPLY_STEP, DEPLOY_TO_OCI_URL, ENVIRONMENT_SECURITY_ZONES_GUIDE,
+  EXISTING_DEPLOYMENT_STEP, HUB_C_BACKEND_STEPS, ORCHESTRATOR_ARCHIVE_URL, ORCHESTRATOR_VERSION, UPDATE_STEP,
   ORCHESTRATOR_URL as LANDING_ZONE_ORCHESTRATOR_URL,
   ORCHESTRATOR_RELEASE_URL as LANDING_ZONE_ORCHESTRATOR_RELEASE_URL,
   PRIVATE_SOURCE_STEP, RESOURCE_MANAGER_STACKS_URL, completionNetwork,
+  TERRAFORM_REGION_CATALOG_URL, TERRAFORM_REGION_METADATA_GUIDE_URL, TERRAFORM_REGION_METADATA_STEP,
   deploymentCliSteps, deploymentHandover, deploymentOutputs, deploymentPrerequisites, deploymentReadme, deploymentSettings, expectedDeploymentFiles,
-  environmentSecurityZonesSteps,
+  environmentSecurityZonesSteps, manualStackCreation, usesPrefilledStack,
 } from '../../services/deployment';
 import { ErrorNotice } from '../../components/FieldError';
 import type { DiagramModel } from '../../model/types';
@@ -118,6 +120,7 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
 
   const configText = useMemo(() => serializeConfig(model), [model]);
   const deploymentConfig = useMemo(() => buildConfig(model), [model]);
+  const prefilledStack = usesPrefilledStack(deploymentConfig.realm);
   const currentConfig = useRef(configText);
   useLayoutEffect(() => { currentConfig.current = configText; }, [configText]);
   const hub = getHubKind(model.network.hubKind);
@@ -313,8 +316,12 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
           </div>
           <div className="deployment-step">
             <h3>2. Create and apply phase 1</h3>
-            <p>Open <a className="guide-link" href={DEPLOY_TO_OCI_URL} target="_blank" rel="noreferrer">Deploy to OCI ↗</a> for a prefilled <strong>Create Stack</strong> wizard using the Landing Zone Orchestrator and private Object Storage configuration source. Select <code className="deployment-code">rms-facade</code> as the working directory.</p>
-            <p>In the stack variables, confirm <Setting name="configuration_source" value="ocibucket" />. Enter your bucket name in <Setting name="oci_configuration_bucket" /> and set <Setting name="oci_configuration_objects" /> to exactly these phase 1 files:</p>
+            {prefilledStack ? (
+              <p>Open <a className="guide-link" href={DEPLOY_TO_OCI_URL} target="_blank" rel="noreferrer">Deploy to OCI ↗</a> for a prefilled <strong>Create Stack</strong> wizard using the Landing Zone Orchestrator and private Object Storage configuration source. Select <code className="deployment-code">rms-facade</code> as the working directory.</p>
+            ) : (
+              <p>Download the <a className="guide-link" href={ORCHESTRATOR_ARCHIVE_URL}>Orchestrator ZIP</a>. <DeploymentText text={manualStackCreation(deploymentConfig.region)} /></p>
+            )}
+            <p>In the stack variables, set or confirm <Setting name="configuration_source" value="ocibucket" />. Enter your bucket name in <Setting name="oci_configuration_bucket" /> and set <Setting name="oci_configuration_objects" /> to exactly these phase 1 files:</p>
             <ul className="deployment-files" aria-label="Phase 1 files">{firstStage.files.map((file) => <li key={file}><code className="deployment-file">{file}</code></li>)}</ul>
             {deploymentSettings(deploymentConfig).map((step) => <p key={step}><DeploymentText text={step} /></p>)}
             <p>{APPLY_STEP}</p>
@@ -352,12 +359,16 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
           </details>
           <details className="deployment-step deployment-alternative">
             <summary>Terraform CLI or CI/CD alternative</summary>
+            {!prefilledStack && <>
+              <p>Check the OCI Terraform provider’s <a className="guide-link" href={TERRAFORM_REGION_CATALOG_URL} target="_blank" rel="noreferrer">built-in region catalog</a>. Select the tag for the provider version you use.</p>
+              <p><DeploymentText text={TERRAFORM_REGION_METADATA_STEP} /> See <a className="guide-link" href={TERRAFORM_REGION_METADATA_GUIDE_URL} target="_blank" rel="noreferrer">Oracle’s region metadata guide</a>.</p>
+            </>}
             <p>Use the same phase file lists and applicable prerequisites above. Replace the Resource Manager actions with this sequence:</p>
             <ol className="deployment-list">{deploymentCliSteps(deploymentConfig).map((step) => <li key={step}><DeploymentText text={step} /></li>)}</ol>
           </details>
           <div className="deployment-links-heading">OCI Resource Manager resources</div>
           <div className="deployment-links" style={local.links} aria-label="OCI Resource Manager resources">
-            <a href={RESOURCE_MANAGER_STACKS_URL} target="_blank" rel="noreferrer"><span>Open Resource Manager stacks</span><span aria-hidden="true">↗</span></a>
+            {prefilledStack && <a href={RESOURCE_MANAGER_STACKS_URL} target="_blank" rel="noreferrer"><span>Open Resource Manager stacks</span><span aria-hidden="true">↗</span></a>}
             <a href={RESOURCE_MANAGER_CREATE_STACK_GUIDE_URL} target="_blank" rel="noreferrer"><span>Read: create a stack</span><span aria-hidden="true">↗</span></a>
             <a href={RESOURCE_MANAGER_PLAN_GUIDE_URL} target="_blank" rel="noreferrer"><span>Read: plan a deployment</span><span aria-hidden="true">↗</span></a>
             <a href={RESOURCE_MANAGER_APPLY_GUIDE_URL} target="_blank" rel="noreferrer"><span>Read: apply a deployment</span><span aria-hidden="true">↗</span></a>

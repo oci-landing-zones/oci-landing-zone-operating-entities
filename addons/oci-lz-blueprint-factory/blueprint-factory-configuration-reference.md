@@ -134,7 +134,7 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `region` | string | No* | `eu-frankfurt-1` | OCI region used by generated configuration. |
 | `region_short_name` | string | No* | `fra` | Short region label used by resource naming. |
 | `dr_region` | string | No | Omitted | DR region whose Object Storage service must be authorized by complete home IAM. Must differ from `region`. |
-| `realm` | string | No | `oc1` | OCI realm. Supported values are `oc1` and `oc19`. |
+| `realm` | string | No | `oc1` | OCI realm. Supported values are `oc1`, `oc19`, and `oc41`. |
 | `cis_level` | number or string | No | `2` | CIS level to emit: `1` or `2`. |
 | `stack_scope` | `complete` or `regional` | No | `complete` | Declares which resource domains this source config owns. |
 | `security_targets` | array of strings | No | Empty | Environment names selected for the separate Recipe 02 Security Zones add-on. |
@@ -143,6 +143,8 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `notification_emails` | object of email arrays | No | Published example address | One-OE Cloud Guard, IAM, Network, and Security topic recipients. |
 
 *`region` and `region_short_name` must be supplied together or omitted together. Explicit `null` values are treated as omitted.
+
+For `oc41`, supply `region` and `region_short_name` explicitly. The deployment region and any `dr_region` must be `me-dubai-3` or `me-dubai-2`. These regions require `realm: 'oc41'`. The usual naming keys are `pcz` and `abr`, respectively. OC41 Home IAM includes local usage-report and budget permissions. Cross-tenancy usage-report access requires a verified OC41 reporting tenancy and a separate IAM grant.
 
 The complete stack applies Security Zone Recipe 01 to `cmp-landingzone`. To add stricter Recipe 02 zones, set `security_targets` to an array of names defined under `environments`, such as `['prod']`. An omitted, `null`, or empty selection keeps the Recipe 01 baseline. A non-empty selection emits one combined `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` file for a separate stack.
 

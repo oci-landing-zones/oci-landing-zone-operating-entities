@@ -1,10 +1,13 @@
 // gen/defaults.libsonnet
 // Default configs for all hub types.
 // Each hub type gets a complete config that can be passed to config.normalize().
+local realm_catalog = import 'realm-regions.json';
+local default_realm = realm_catalog.defaultRealm;
+local default_region = realm_catalog.realms[default_realm].regions[0];
 local base = {
-  region: 'eu-frankfurt-1',
-  region_short_name: 'fra',
-  realm: 'oc1',
+  region: default_region.id,
+  region_short_name: default_region.shortName,
+  realm: default_realm,
   security_targets: ['prod'],
   environments: {
     prod: {

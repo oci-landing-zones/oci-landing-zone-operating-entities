@@ -61,6 +61,10 @@ local nlb(n, zone, backends={}, tag_fields={}) = {
 
 function(hub_ctx)
   local n = hub_ctx.naming;
+  local config = std.get(hub_ctx, 'config', {});
+  local example_location =
+    if std.get(config, 'realm') == 'oc41' then 'oc41.' + config.region
+    else 'oc1.eu-frankfurt-1';
   local tag_fields =
     if std.objectHas(hub_ctx, 'config') then cost_tags.field(hub_ctx.config, 'network')
     else {};
@@ -353,12 +357,12 @@ function(hub_ctx)
       nlb(n, zone, backends={}):: nlb(n, zone, backends=backends, tag_fields=tag_fields),
       placeholder_targets:: {
         trust: [
-          'NETWORK FIREWALL-1 PRIVATE IP OCID IN TRUST SUBNET, e.g. ocid1.privateip.oc1.eu-frankfurt-1.abtheljrr...',
-          'NETWORK FIREWALL-2 PRIVATE IP OCID IN TRUST SUBNET, e.g. ocid1.privateip.oc1.eu-frankfurt-1.abtheljrt...',
+          'NETWORK FIREWALL-1 PRIVATE IP OCID IN TRUST SUBNET, e.g. ocid1.privateip.%s.abtheljrr...' % example_location,
+          'NETWORK FIREWALL-2 PRIVATE IP OCID IN TRUST SUBNET, e.g. ocid1.privateip.%s.abtheljrt...' % example_location,
         ],
         untrust: [
-          'NETWORK FIREWALL-1 PRIVATE IP OCID IN UNTRUST SUBNET, e.g. ocid1.privateip.oc1.eu-frankfurt-1.abtheljsm...',
-          'NETWORK FIREWALL-2 PRIVATE IP OCID IN UNTRUST SUBNET, e.g. ocid1.privateip.oc1.eu-frankfurt-1.abtheljsh...',
+          'NETWORK FIREWALL-1 PRIVATE IP OCID IN UNTRUST SUBNET, e.g. ocid1.privateip.%s.abtheljsm...' % example_location,
+          'NETWORK FIREWALL-2 PRIVATE IP OCID IN UNTRUST SUBNET, e.g. ocid1.privateip.%s.abtheljsh...' % example_location,
         ],
       },
 
