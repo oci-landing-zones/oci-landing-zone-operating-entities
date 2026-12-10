@@ -6,6 +6,9 @@ local nsg = rules.nsg;
 local service = rules.service;
 local hub_public_lb = import './oke_network_hub_public_lb_rules.libsonnet';
 local public_lb = import './oke_public_load_balancer.libsonnet';
+local kafka_ports = ['9092', '9093'];
+local kafka_request = 'Allow OKE clients to reach OCI Streaming with Apache Kafka';
+local kafka_reply = 'Allow OCI Streaming with Apache Kafka replies to OKE clients';
 
 // Subnet roles are enabled by the validated platform network configuration.
 local service_subnets(ctx) = [
@@ -240,6 +243,7 @@ local service_subnets(ctx) = [
 
   security_lists(ctx, tag_fields={})::
     local n = ctx.n;
+    local kafka_client_cidr = ctx.subnets[if ctx.is_overlay_network then 'workers' else 'pods'];
     local icmp_egress_rules = [
       {
         description: 'Required to enable Path MTU Discovery responses to work, and non-OCI communication',
@@ -327,8 +331,14 @@ local service_subnets(ctx) = [
         {
           key: entry.security_key,
           suffix: entry.name,
-          egress: icmp_egress_rules,
-          ingress: icmp_ingress_rules,
+          egress: icmp_egress_rules + [
+            rules.cidr.tcp_egress_src(kafka_reply, kafka_client_cidr, port)
+            for port in kafka_ports if entry.name == 'messaging'
+          ],
+          ingress: icmp_ingress_rules + [
+            rules.cidr.tcp_ingress_dst(kafka_request, kafka_client_cidr, port)
+            for port in kafka_ports if entry.name == 'messaging'
+          ],
         }
         for entry in service_subnets(ctx)
       ]
@@ -336,6 +346,7 @@ local service_subnets(ctx) = [
 
   network_security_groups(ctx, tag_fields={})::
     local n = ctx.n;
+    local kafka_client_nsg = if ctx.is_overlay_network then ctx.nsg_workers_key else ctx.nsg_pods_key;
     (peering.resources(ctx, tag_fields=tag_fields) + {
       [ctx.nsg_cp_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['cp']),
@@ -512,7 +523,18 @@ local service_subnets(ctx) = [
           nsg_pods: nsg.all_ingress('Allow ALL ingress to workers from pods', ctx.nsg_pods_key),
         }) + hub_public_lb.worker_ingress(ctx),
       },
-    }),
+    }) + (if std.objectHas(ctx.subnets, 'messaging') then {
+      [kafka_client_nsg]+: {
+        egress_rules+: {
+          ['osak_' + port]: rules.cidr.tcp_egress_dst(kafka_request, ctx.subnets.messaging, port)
+          for port in kafka_ports
+        },
+        ingress_rules+: {
+          ['osak_' + port]: rules.cidr.tcp_ingress_src(kafka_reply, ctx.subnets.messaging, port)
+          for port in kafka_ports
+        },
+      },
+    } else {}),
 
   vcn_specific_gateways(ctx, overlay_output=false, tag_fields={})::
     local n = ctx.n;

@@ -64,7 +64,41 @@ local valid(vcn, role, cidr, enabled) =
     sn.route_table_key == routeKey && sn.security_list_keys == [securityKey] &&
     std.length(routes) == 1 && routes[0].destination_type == 'SERVICE_CIDR_BLOCK' &&
     routes[0].network_entity_key == 'SGW-FRA-LZ-PROD-PLATFORM-OKE-KEY' &&
-    std.all([r.protocol == 'ICMP' for r in rules.ingress_rules + rules.egress_rules]);
+    std.length([r for r in rules.ingress_rules if r.protocol == 'ICMP']) == 2 &&
+    std.length([r for r in rules.egress_rules if r.protocol == 'ICMP']) == 2 &&
+    (role == 'messaging' || std.all([r.protocol == 'ICMP' for r in rules.ingress_rules + rules.egress_rules]));
+
+local kafka_rules(base, enabled, client_role) =
+  local nsg_key = key('NSG', client_role);
+  local client_cidr = enabled.subnets[key('SN', client_role)].cidr_block;
+  local messaging_cidr = enabled.subnets[key('SN', 'messaging')].cidr_block;
+  local sl = enabled.security_lists[key('SL', 'messaging')];
+  local client = enabled.network_security_groups[nsg_key];
+  local original = base.network_security_groups[nsg_key];
+  local ports = ['9092', '9093'];
+  local matches(rule, peer, field, min, max, other, port) =
+    rule.protocol == 'TCP' && rule.stateless && rule[field] == peer &&
+    rule[field + '_type'] == 'CIDR_BLOCK' &&
+    rule[min] == port && rule[max] == port && !std.objectHas(rule, other);
+  local restores(direction) = {
+    [k]: client[direction][k]
+    for k in std.objectFields(client[direction])
+    if !std.member(['osak_9092', 'osak_9093'], k)
+  } == original[direction];
+  std.length(sl.ingress_rules) == 4 && std.length(sl.egress_rules) == 4 &&
+  std.all([
+    matches([r for r in sl.ingress_rules if r.protocol == 'TCP'][i], client_cidr, 'src', 'dst_port_min', 'dst_port_max', 'src_port_min', ports[i]) &&
+    matches([r for r in sl.egress_rules if r.protocol == 'TCP'][i], client_cidr, 'dst', 'src_port_min', 'src_port_max', 'dst_port_min', ports[i]) &&
+    matches(client.egress_rules['osak_' + ports[i]], messaging_cidr, 'dst', 'dst_port_min', 'dst_port_max', 'src_port_min', ports[i]) &&
+    matches(client.ingress_rules['osak_' + ports[i]], messaging_cidr, 'src', 'src_port_min', 'src_port_max', 'dst_port_min', ports[i])
+    for i in [0, 1]
+  ]) &&
+  restores('ingress_rules') && restores('egress_rules') &&
+  std.objectFields(enabled.network_security_groups) == std.objectFields(base.network_security_groups) &&
+  std.all([
+    enabled.network_security_groups[k] == base.network_security_groups[k]
+    for k in std.objectFields(base.network_security_groups) if k != nsg_key
+  ]);
 
 local manual = render(db=true, manual={
   'control-plane': '10.0.90.128/29',
@@ -94,6 +128,7 @@ local enabled = render(db=true, msg=true);
       valid(enabled.network, 'database', profiles[0].db, true) &&
       valid(enabled.network, 'messaging', profiles[0].msg, true) &&
       std.all([enabled.network.subnets[k] == base.network.subnets[k] for k in std.objectFields(base.network.subnets)]) &&
-      enabled.network.network_security_groups == base.network.network_security_groups &&
-      enabled.oke == base.oke && enabled.iam == base.iam then [] else ['generated resources']),
+      kafka_rules(base.network, enabled.network, 'pods') &&
+      enabled.oke == base.oke && enabled.iam == base.iam then [] else ['generated resources']) +
+  (if kafka_rules(render(cni='overlay').network, render(cni='overlay', msg=true).network, 'workers') then [] else ['Flannel Kafka rules']),
 }

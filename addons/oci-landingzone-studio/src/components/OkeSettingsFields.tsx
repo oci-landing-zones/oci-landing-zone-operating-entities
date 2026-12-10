@@ -299,7 +299,11 @@ export default function OkeSettingsFields({ platform, onPlatform }: {
             return <div key={name} style={local.switchRow}>
               <span style={local.switchLabel}>
                 <span>{label}</span>
-                <InfoButton title={label}><p>Creates a private subnet for {name} endpoints you deploy separately. Configure service access rules separately.</p></InfoButton>
+                <InfoButton title={label}>
+                  {name === 'messaging'
+                    ? <p>Creates a private subnet for messaging endpoints you deploy separately. Allows {oke.cniType === 'native' ? 'pods' : 'Flannel workers'} to reach OCI Streaming with Apache Kafka on TCP 9092 and 9093.</p>
+                    : <p>Creates a private subnet for database endpoints you deploy separately. Configure service access rules separately.</p>}
+                </InfoButton>
               </span>
               <Switch
                 checked={oke[flag] === true}

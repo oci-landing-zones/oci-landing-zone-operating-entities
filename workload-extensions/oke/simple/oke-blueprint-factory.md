@@ -226,7 +226,7 @@ If `cluster_size` is set, do not also define OKE platform subnets in the configu
 
 Enable either private service subnet with `create_db_subnet: true` or `create_msg_subnet: true` in the OKE extension parameters. Both options default to off and appear under **Optional features** in Studio. In an automatic profile, database occupies the second-to-last block and messaging the last block of the VCN. Each block is /26 for Small, /25 for Medium, and /24 for Large. Enabling either option leaves existing subnet CIDRs in place.
 
-Each subnet has its own Service Gateway route table and ICMP-only security list. Deploy database and messaging endpoints separately and configure their access rules before connecting workloads.
+Each subnet has its own Service Gateway route table and ICMP rules. For OCI Streaming with Apache Kafka, enabling the messaging subnet automatically adds stateless TCP rules on port 9092 (SASL/SCRAM) and port 9093 (mTLS). These rules connect the messaging subnet to the VCN Native pod subnet or the Flannel worker subnet through the corresponding client NSG. Requests match the destination listener port, and replies match the source listener port. Deploy the endpoints and configure authentication separately. The OCI Streaming NSG option below applies independently.
 
 ## **7. Manual OKE Subnet CIDRs**
 
