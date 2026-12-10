@@ -34,251 +34,6 @@
                     "type"                                         : "COMPARTMENT",
                     "values"                                       : ["CMP-LANDINGZONE-KEY"]
                 }
-            },
-
-            "BUDGET-COST-CENTER-CC12345-KEY": {
-                "name"                                             : "budget-cost-center-cc12345",
-                "description"                                      : "Monthly budget for tag-lz-cost-center=CC12345.",
-                "amount"                                           : 5000,
-
-                "alert_rule": {
-                    "name"                                         : "budget-cost-center-cc12345-80",
-                    "message"                                      : "Actual spending for tag-lz-cost-center=CC12345 has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "CC12345",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-cost-center.CC12345"]
-                }
-            },
-
-            "BUDGET-BUSINESS-UNIT-IT-KEY": {
-                "name"                                             : "budget-business-unit-it",
-                "description"                                      : "Monthly budget for tag-lz-business-unit=IT.",
-                "amount"                                           : 5000,
-
-                "alert_rule": {
-                    "name"                                         : "budget-business-unit-it-80",
-                    "message"                                      : "Actual spending for tag-lz-business-unit=IT has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "IT",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-business-unit.IT"]
-                }
-            },
-
-            "BUDGET-BUSINESS-UNIT-FINANCE-KEY": {
-                "name"                                             : "budget-business-unit-finance",
-                "description"                                      : "Monthly budget for tag-lz-business-unit=Finance.",
-                "amount"                                           : 5000,
-
-                "alert_rule": {
-                    "name"                                         : "budget-business-unit-finance-80",
-                    "message"                                      : "Actual spending for tag-lz-business-unit=Finance has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "Finance",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-business-unit.Finance"]
-                }
-            },
-
-            "BUDGET-BUSINESS-UNIT-RETAIL-KEY": {
-                "name"                                             : "budget-business-unit-retail",
-                "description"                                      : "Monthly budget for tag-lz-business-unit=Retail.",
-                "amount"                                           : 5000,
-
-                "alert_rule": {
-                    "name"                                         : "budget-business-unit-retail-80",
-                    "message"                                      : "Actual spending for tag-lz-business-unit=Retail has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "Retail",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-business-unit.Retail"]
-                }
-            },
-
-            "BUDGET-ENV-PROD-KEY": {
-                "name"                                             : "budget-env-prod",
-                "description"                                      : "Monthly budget for tag-lz-environment=prod.",
-                "amount"                                           : 3000,
-
-                "alert_rule": {
-                    "name"                                         : "budget-env-prod-80",
-                    "message"                                      : "Actual spending for tag-lz-environment=prod has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-environment.prod"]
-                }
-            },
-
-            "BUDGET-ENV-PREPROD-KEY": {
-                "name"                                             : "budget-env-preprod",
-                "description"                                      : "Monthly budget for tag-lz-environment=preprod.",
-                "amount"                                           : 2000,
-
-                "alert_rule": {
-                    "name"                                         : "budget-env-preprod-80",
-                    "message"                                      : "Actual spending for tag-lz-environment=preprod has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-environment.preprod"]
-                }
-            },
-
-            "BUDGET-PROJ1-KEY": {
-                "name"                                             : "budget-proj1",
-                "description"                                      : "Monthly budget for tag-lz-project=proj1.",
-                "amount"                                           : 500,
-
-                "alert_rule": {
-                    "name"                                         : "budget-proj1-80",
-                    "message"                                      : "Actual spending for tag-lz-project=proj1 has reached 80% of the monthly budget.",
-                    "recipients"                                   : "email.address@example.com",
-                    "threshold_metric"                             : "ACTUAL",
-                    "threshold_type"                               : "PERCENTAGE",
-                    "threshold_value"                              : 80
-                },
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "governance",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "proj1"
-                },
-
-                "schedule": {
-                    "day_of_month_to_begin"                        : 1,
-                    "processing_period_type"                       : "MONTH",
-                    "reset_period"                                 : "MONTHLY"
-                },
-
-                "target": {
-                    "type"                                         : "TAG",
-                    "values"                                       : ["tagns-lz-cost-governance.tag-lz-project.proj1"]
-                }
             }
         },
 
@@ -312,7 +67,7 @@
                             "TAG-LZ-BUSINESS-UNIT-KEY-REQUIRED": {
                                 "compartment_ids"                  : ["CMP-LANDINGZONE-KEY"],
                                 "default_value"                    : "tobedefined",
-                                "is_user_required"                 : true
+                                "is_user_required"                 : false
                             }
                         },
 
@@ -335,7 +90,7 @@
                             "TAG-LZ-COST-CENTER-KEY-REQUIRED": {
                                 "compartment_ids"                  : ["CMP-LANDINGZONE-KEY"],
                                 "default_value"                    : "tobedefined",
-                                "is_user_required"                 : true
+                                "is_user_required"                 : false
                             }
                         }
                     },
@@ -350,7 +105,7 @@
                             "TAG-LZ-ENVIRONMENT-KEY-REQUIRED": {
                                 "compartment_ids"                  : ["CMP-LANDINGZONE-KEY"],
                                 "default_value"                    : "tobedefined",
-                                "is_user_required"                 : true
+                                "is_user_required"                 : false
                             }
                         },
 
@@ -376,7 +131,7 @@
                             "TAG-LZ-OWNER-KEY-REQUIRED": {
                                 "compartment_ids"                  : ["CMP-LANDINGZONE-KEY"],
                                 "default_value"                    : "tobedefined",
-                                "is_user_required"                 : true
+                                "is_user_required"                 : false
                             }
                         }
                     },
@@ -391,7 +146,7 @@
                             "TAG-LZ-PLATFORM-KEY-REQUIRED": {
                                 "compartment_ids"                  : ["CMP-LANDINGZONE-KEY"],
                                 "default_value"                    : "tobedefined",
-                                "is_user_required"                 : true
+                                "is_user_required"                 : false
                             }
                         },
 
@@ -424,7 +179,7 @@
                             "TAG-LZ-PROJECT-KEY-REQUIRED": {
                                 "compartment_ids"                  : ["CMP-LANDINGZONE-KEY"],
                                 "default_value"                    : "notapplicable",
-                                "is_user_required"                 : true
+                                "is_user_required"                 : false
                             }
                         },
 

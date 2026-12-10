@@ -6,13 +6,6 @@ local published(config) = {
       tags_enabled: true,
       budgets: {
         'BUDGET-LANDINGZONE-KEY': {},
-        'BUDGET-COST-CENTER-CC12345-KEY': {},
-        'BUDGET-BUSINESS-UNIT-IT-KEY': {},
-        'BUDGET-BUSINESS-UNIT-FINANCE-KEY': {},
-        'BUDGET-BUSINESS-UNIT-RETAIL-KEY': {},
-        'BUDGET-ENV-PROD-KEY': {},
-        'BUDGET-ENV-PREPROD-KEY': {},
-        'BUDGET-PROJ1-KEY': {},
       },
     },
   },

@@ -163,7 +163,7 @@ notification_emails: {
 
 ### Cost tags and budgets
 
-Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions and their compartment Tag Defaults. List the monthly budgets you want in `cost_governance.budgets`. Omitting `cost_governance` preserves the existing role-tag configuration. The published One-OE blueprint sets `tags_enabled: true` and lists its eight budgets explicitly.
+Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions and their compartment Tag Defaults. List the monthly budgets you want in `cost_governance.budgets`. Omitting `cost_governance` preserves the existing role-tag configuration. The published One-OE blueprint sets `tags_enabled: true` and selects only the compartment budget (`BUDGET-LANDINGZONE-KEY`).
 
 ```jsonnet
 cost_governance: {
@@ -189,14 +189,14 @@ cost_governance: {
 | `budgets` | Select preset budgets by key or define new ones. Each entry can set `name`, `amount`, `threshold_value`, `recipients` and `tag`. An omitted or empty map generates no budgets. |
 | `default_budget_recipent_emails` | A non-empty array with one email address per entry. Budgets use these addresses unless the budget sets `recipients`. If both settings are omitted, the generated alert uses `email.address@example.com`. |
 
-Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the presets selected by the published blueprint.
+Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) describes the monthly budget included in the published blueprint.
 
 #### Define a budget for a tag value
 
 A tag budget tracks actual spend across the tenancy for resources carrying one defined tag key and value. For example, separate budgets can track `tag-lz-environment=prod` and `tag-lz-environment=shared`. A resource with both an environment tag and a cost-center tag can contribute to budgets for both. Creating a budget does not assign its tag to resources.
 
 1. Choose the value as it appears on the resources you want to track. In the budget's `tag` object, set `name` to one of `tag-lz-cost-center`, `tag-lz-business-unit`, `tag-lz-owner`, `tag-lz-platform`, `tag-lz-environment` or `tag-lz-project`. Set `value` to a single string. Factory supplies the `tagns-lz-cost-governance` namespace.
-2. Select a [preset key](../../blueprints/one-oe/runtime/one-stack/cost-governance.md#monthly-budgets) under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
+2. Select a preset key, such as `BUDGET-ENV-PROD-KEY`, under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
 3. Set `amount` to a positive whole number in the tenancy's rate-card currency. The budget resets on the first of each month. The alert defaults to 80% of actual spending. Set `default_budget_recipent_emails` once for the teams that handle most alerts. A budget can set its own percentage with `threshold_value` and replace the default recipients with a comma-separated string in `recipients`.
 
 #### Allocate costs across shared services and production projects

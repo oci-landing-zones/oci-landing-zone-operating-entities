@@ -1,6 +1,8 @@
 # One-OE cost governance
 
-The published One-OE blueprint assigns six defined tags to supported resources for cost reporting. Review the values in `oneoe_governance.json` and replace `tobedefined` and the example email addresses before deployment. Use Orchestrator v2.4.1 or later for Tag Defaults on compartments created by the same stack.
+The One-OE blueprint includes six tags for cost reporting. When you create a resource that supports tags, OCI applies the default value for each tag you omit.
+
+If you want users to provide all six values when they create a resource, use [OCI LZ Blueprint Factory](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-budgets) to create a custom blueprint with required tags.
 
 ![One-OE FinOps tags](../../design/images/FinOps_tags.png)
 
@@ -8,37 +10,31 @@ The published One-OE blueprint assigns six defined tags to supported resources f
 
 | Tag | What the value identifies |
 |---|---|
-| `tag-lz-cost-center` | The cost center that owns the resource. The example uses `CC12345` as a budget target. |
+| `tag-lz-cost-center` | The cost center that owns the resource. The example cost center is `CC12345`. |
 | `tag-lz-business-unit` | The business unit associated with the assigned cost center. |
 | `tag-lz-owner` | The owner’s email address. |
 | `tag-lz-platform` | The service or platform, such as `network`, `oke` or `finops`. |
 | `tag-lz-environment` | The owning environment, or `shared` for shared infrastructure. |
 | `tag-lz-project` | The owning project, or `notapplicable` for resources outside a project. |
 
-The published One-OE blueprint sets `cost_governance.tags_enabled: true`. Factory generates the cost-tag namespace and the selected tag budgets, applies the mapped tags to supported resources, and sets `is_user_required: true` on all six Tag Defaults. OCI requires callers to supply those values when creating taggable resources in `cmp-landingzone` and its children.
+To use your organization’s tag values, we recommend generating your deployment files with [OCI LZ Blueprint Factory](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-budgets). If you use the published JSON files directly, update `tobedefined` wherever it appears in the files you plan to deploy, and make sure each replacement is allowed for that tag in `oneoe_governance.json`. Keep `notapplicable` for resources outside a project. Set the budget alert email in `oneoe_governance.json`.
 
-Check that each workload supplies the required tags, including on resources its modules create implicitly. OCVS v1.1.0 does not forward these tags to SDDCs and VLANs, and Compute/Storage v0.2.9 does not forward instance tags to the primary VNIC and boot volume. See [OCI Tag Defaults](https://docs.oracle.com/en-us/iaas/Content/Tagging/Tasks/managingtagdefaults.htm).
+If your organization requires tags, check that workloads also tag the resources they create automatically, such as network interfaces and boot volumes.
 
-In a combined deployment, Orchestrator v2.4.1 can create classic IAM groups before the cost-tag namespace exists. Factory therefore omits explicit FinOps labels on those groups. New project-admin groups in the landing-zone identity domain receive their environment and project tags. With the default external-membership handling, IAM v0.3.5 retains the existing tags on previously managed identity-domain groups.
+<details>
+<summary>Deployment notes for specific modules</summary>
+
+- **Orchestrator:** Use v2.4.1 or later to set [tag defaults](https://docs.oracle.com/en-us/iaas/Content/Tagging/Tasks/managingtagdefaults.htm) on compartments created in the same deployment.
+- **Workloads:** OCVS v1.1.0 skips cost tags on SDDCs and VLANs. Compute/Storage v0.2.9 relies on OCI to propagate instance tags. If your deployment requires tags, verify them on the primary network interface and boot volume.
+- **IAM groups:** In a combined deployment, Blueprint Factory skips cost tags on classic IAM groups. New project-admin groups receive environment and project tags. With default membership settings, IAM v0.3.5 preserves existing tags on previously managed identity-domain groups.
+
+</details>
 
 ## Monthly budgets
 
-The published blueprint explicitly selects these eight presets in `cost_governance.budgets`. Each budget starts on the first day of the month and alerts at 80% of actual spending in the tenancy's rate-card currency.
+One-OE includes one monthly budget of 10,000 in your tenancy’s billing currency. It covers `cmp-landingzone` and all its child compartments, including resources without cost tags. OCI checks spending every 24 hours and emails your team if actual spending reaches 80% of the budget. Before deployment, replace the example email address with your team’s address.
 
-| Target | Factory budget key | Monthly amount |
-|---|---|---:|
-| Landing-zone compartment and descendants | `BUDGET-LANDINGZONE-KEY` | 10,000 |
-| Cost center `CC12345` | `BUDGET-COST-CENTER-CC12345-KEY` | 5,000 |
-| Business unit `IT` | `BUDGET-BUSINESS-UNIT-IT-KEY` | 5,000 |
-| Business unit `Finance` | `BUDGET-BUSINESS-UNIT-FINANCE-KEY` | 5,000 |
-| Business unit `Retail` | `BUDGET-BUSINESS-UNIT-RETAIL-KEY` | 5,000 |
-| Environment `prod` | `BUDGET-ENV-PROD-KEY` | 3,000 |
-| Environment `preprod` | `BUDGET-ENV-PREPROD-KEY` | 2,000 |
-| Project `proj1` | `BUDGET-PROJ1-KEY` | 500 |
-
-Factory generates budgets from the keys you specify in `cost_governance.budgets`. An omitted or empty map generates no budgets. Select a preset with an empty object to use its defaults. For example, include `'BUDGET-PROJECT-DATA-KEY': {}` to select the preset for a configured `data` project. Use `tag: { name: 'tag-lz-environment', value: 'shared' }` to target shared resources. Tag budgets count matching resources across the tenancy, so their totals can overlap. Replace the sample recipients with the team responsible for each alert.
-
-For supported tag names, budget targets and alert settings, see [Define a budget for a tag value](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#define-a-budget-for-a-tag-value).
+To set budgets based on tags such as cost center, business unit, environment, or project, see [Define a budget for a tag value in OCI LZ Blueprint Factory](../../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#define-a-budget-for-a-tag-value).
 
 # License
 
