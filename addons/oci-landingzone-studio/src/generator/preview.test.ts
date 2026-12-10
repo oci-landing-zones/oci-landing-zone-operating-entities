@@ -31,11 +31,25 @@ describe('canonical diagram preview', () => {
     expect(files.filter((file) => file.startsWith('security_cis'))).toEqual([`security_cis${cisLevel}.json`]);
     expect(network).toEqual(outputs['network.json']);
     expect(inventory).toEqual(extractGeneratedResources(outputs, outputs['iam.json'].compartments_configuration));
+    const policies = outputs['iam.json'].policies_configuration.supplied_policies as Record<string, { name: string }>;
+    expect(inventory.iamPolicies).toEqual(expect.arrayContaining(Object.entries(policies).map(([key, policy]) => ({ key, name: policy.name }))));
+    expect(inventory.iamPolicies?.length).toBeGreaterThan(0);
+    expect(inventory.deploymentDetails?.filter((group) => group.kind === 'iampolicies').flatMap((group) => group.items)).toHaveLength(Object.keys(policies).length);
+    expect(inventory.deploymentDetails?.some((group) => group.kind === 'vaultkeys')).toBe(cisLevel === 2);
+    const targets = outputs[`security_cis${cisLevel}.json`].cloud_guard_configuration.targets;
+    expect(inventory.groups.find((group) => group.kind === 'cloudguard')).toMatchObject({
+      compartmentKey: 'TENANCY-ROOT',
+      items: Object.entries(targets).map(([key, target]) => ({ key, name: (target as { name: string }).name })),
+    });
     if (cisLevel === 2) {
-      expect([...new Set(inventory.groups.map((group) => group.kind))].sort()).toEqual(['alarms', 'bastion', 'budgets', 'events', 'flowlogs', 'identitydomain', 'notifications', 'scanning', 'securityrecipes', 'vault']);
+      expect([...new Set(inventory.groups.map((group) => group.kind))].sort()).toEqual(['alarms', 'bastion', 'budgets', 'cloudguard', 'events', 'flowlogs', 'identitydomain', 'notifications', 'scanning', 'securityrecipes', 'vault']);
       expect(inventory.groups.find((group) => group.kind === 'vault')?.items).toEqual([{ key: 'VLT-LZ-SHARED-SECURITY-KEY', name: 'vlt-lz-shared-security' }]);
       expect(inventory.groups.find((group) => group.kind === 'events' && group.compartmentKey === 'TENANCY-ROOT')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
     }
+    expect(inventory.auditArchive).toEqual([
+      { id: 'auditbucket:CMP-LZ-SECURITY-KEY', kind: 'auditbucket', compartmentKey: 'CMP-LZ-SECURITY-KEY', items: [{ key: 'BKT-LZ-SERVICE-CONNECTOR-KEY', name: 'bkt-lz-service-connector', ...(cisLevel === 2 ? { kmsKey: 'KEY-LZ-SHARED-OSS-AUDIT-BKT-KEY' } : {}) }] },
+      { id: 'auditconnector:CMP-LZ-SECURITY-KEY', kind: 'auditconnector', compartmentKey: 'CMP-LZ-SECURITY-KEY', items: [{ key: 'SCH-LZ-MONITOR-KEY', name: 'sch-lz-monitor' }] },
+    ]);
     const group = inventory.groups.find((entry) => entry.kind === 'bastion')!;
     expect(group.items).toEqual(Object.entries(security.bastions).map(([key, value]) => ({ key,
       name: (value as { name: string }).name, subnetKey: (value as { subnet_id: string }).subnet_id,
@@ -71,7 +85,7 @@ describe('canonical diagram preview', () => {
     const outputs = Object.fromEntries(Object.entries(generated.files).map(([name, value]) => [name, JSON.parse(value)]));
     expect(preview.network).toEqual(outputs['network.json']);
     expect(preview.inventory).toEqual(extractGeneratedResources(outputs, outputs['iam.json'].compartments_configuration));
-    expect([...new Set(preview.inventory.groups.map((group) => group.kind))].sort()).toEqual(['alarms', 'budgets', 'events', 'flowlogs', 'identitydomain', 'notifications', 'requiredtags', 'scanning', 'securityrecipes', 'vault']);
+    expect([...new Set(preview.inventory.groups.map((group) => group.kind))].sort()).toEqual(['alarms', 'budgets', 'cloudguard', 'events', 'flowlogs', 'identitydomain', 'notifications', 'requiredtags', 'scanning', 'securityrecipes', 'vault']);
     expect(preview.uncoveredCostResources).toEqual([]);
     expect(preview.inventory.groups.find((group) => group.kind === 'vault')?.items).toMatchObject([{ key: 'VLT-LZ-SHARED-SECURITY-KEY', name: 'vlt-lz-shared-security' }]);
     expect(preview.inventory.groups.find((group) => group.kind === 'events' && group.compartmentKey === 'TENANCY-ROOT')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
@@ -84,6 +98,14 @@ describe('canonical diagram preview', () => {
     expect(inventory.groups.some((group) => group.kind === 'vault')).toBe(false);
     expect(inventory.groups.some((group) => group.kind === 'securityrecipes')).toBe(true);
     expect(inventory.groups.some((group) => group.kind === 'flowlogs')).toBe(true);
+  }, 60_000);
+
+  it('omits targets for externally managed Cloud Guard and recipes for disabled scanning', async () => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, { cloudGuardEnabled: false, cloudGuardExistingConfirmed: true, vulnerabilityScanningEnabled: false });
+    const { inventory } = await generatePreview(model);
+    expect(inventory.groups.some((group) => group.kind === 'cloudguard' || group.kind === 'scanning')).toBe(false);
+    expect(inventory.groups.some((group) => group.kind === 'securityrecipes')).toBe(true);
   }, 60_000);
 
   it('includes extension-contributed resources and their generated compartment ancestry', async () => {
@@ -99,12 +121,16 @@ describe('canonical diagram preview', () => {
     expect(inventory.groups.every((group) => inventory.compartments.some((compartment) => compartment.key === group.compartmentKey))).toBe(true);
   }, 60_000);
 
-  it('honors regional output filtering while retaining Home compartment references for placement', async () => {
+  it.each([1, 2] as const)('honors CIS%i regional output filtering while retaining Home compartment references for placement', async (cisLevel) => {
     const model = emptyLzModel();
-    Object.assign(model.foundation, { stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1' });
+    Object.assign(model.foundation, { cisLevel, stackScope: 'regional', region: 'eu-amsterdam-1', regionShortName: 'ams', homeRegion: 'eu-frankfurt-1' });
     const { inventory } = await generatePreview(model);
-    expect(inventory.groups.some((group) => group.kind === 'securityrecipes' || group.compartmentKey === 'TENANCY-ROOT')).toBe(false);
-    expect(inventory.groups.some((group) => group.kind === 'vault')).toBe(true);
+    expect(inventory.groups.some((group) => group.kind === 'securityrecipes' || group.kind === 'cloudguard' || group.compartmentKey === 'TENANCY-ROOT')).toBe(false);
+    expect(inventory.groups.some((group) => group.kind === 'scanning')).toBe(true);
+    expect(inventory.groups.some((group) => group.kind === 'vault')).toBe(cisLevel === 2);
+    expect(inventory.auditArchive).toEqual([
+      { id: 'auditbucket:CMP-LZ-SECURITY-KEY', kind: 'auditbucket', compartmentKey: 'CMP-LZ-SECURITY-KEY', items: [{ key: 'BKT-AMS-LZ-SERVICE-CONNECTOR-KEY', name: 'bkt-ams-lz-service-connector', ...(cisLevel === 2 ? { kmsKey: 'KEY-LZ-SHARED-OSS-AUDIT-BKT-KEY' } : {}) }] },
+    ]);
     expect(inventory.compartments).toContainEqual({ key: 'CMP-LZ-PROD-SECURITY-KEY', name: 'cmp-lz-prod-security', parentKey: 'CMP-LZ-PROD-KEY' });
     const topicNames = inventory.groups.filter((group) => group.kind === 'notifications').flatMap((group) => group.items.map((item) => item.name));
     expect(topicNames).not.toContain('nott-lz-cloudguard');

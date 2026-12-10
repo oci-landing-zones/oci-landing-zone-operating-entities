@@ -1,14 +1,14 @@
 import type { CSSProperties } from 'react';
 import { useWizard } from '../wizardContext';
 import FieldError from '../../components/FieldError';
-import { notificationEmailError } from '../../services/notificationEmails';
+import { notificationEmailError, validateNotificationEmails } from '../../services/notificationEmails';
 import type { FoundationConfig, OneOeNotifications } from '../../model/types';
+import type { GeneratedResourceInventory } from '../../services/generatedResources';
 import { oracle } from '../../theme';
 import { s as form } from './networkEditorStyles';
 
 const s: Record<string, CSSProperties> = {
-  panel: form.panel, body: { padding: 20 }, title: form.title,
-  accent: { height: 3, background: oracle.red, borderRadius: '8px 8px 0 0' },
+  title: form.title,
   field: { marginBottom: 14 }, label: form.label, input: form.input, help: form.help,
   topicRow: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.15fr)', gap: 16, alignItems: 'start', padding: '14px 0', borderTop: `1px solid ${oracle.border}` },
 };
@@ -19,6 +19,22 @@ const topicHelp: Record<Exclude<keyof OneOeNotifications, 'default' | 'useSingle
   network: 'Network events and alarms, including load balancers and network interfaces.',
   security: 'Security events and alarms for audit and infrastructure resources.',
 };
+
+export function ObservabilitySummary({ inventory }: { inventory?: GeneratedResourceInventory }) {
+  const { model } = useWizard();
+  const { notifications, stackScope, cloudGuardEnabled } = model.foundation;
+  const sharedRecipients = notifications?.useSingleRecipient ?? Boolean(notifications?.default);
+  const recipientErrors = validateNotificationEmails(notifications, stackScope === 'regional', cloudGuardEnabled !== false);
+  const recipientStatus = recipientErrors.length ? 'Review recipients' : sharedRecipients ? 'Shared recipients' : 'Recipients by topic';
+  const count = (kind: 'events' | 'alarms') => inventory?.groups.reduce((total, group) =>
+    total + (group.kind === kind ? group.items.length : 0), 0);
+
+  return <dl className="foundation-facts">
+    <div><dt>Event rules</dt><dd>{count('events') ?? 'Pending preview'}</dd></div>
+    <div><dt>Alarms</dt><dd>{count('alarms') ?? 'Pending preview'}</dd></div>
+    <div><dt>Notifications</dt><dd className={recipientErrors.length ? 'foundation-summary-error' : undefined}>{recipientStatus}</dd></div>
+  </dl>;
+}
 
 export default function NotificationsSection() {
   const { model, setField } = useWizard();
@@ -41,10 +57,9 @@ export default function NotificationsSection() {
     } });
   }
   return (
-      <section style={s.panel} aria-labelledby="observability-notifications-title">
-        <div style={s.accent} />
-        <div style={s.body}>
-          <h2 id="observability-notifications-title" style={s.title}>Observability Notifications (Events &amp; alarms)</h2>
+      <section className="studio-settings-panel" aria-labelledby="observability-notifications-title">
+        <div>
+          <h2 id="observability-notifications-title" style={s.title}>Notifications</h2>
           <p style={form.intro}>Choose who receives events and alarms. Enter email addresses separated by commas.</p>
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: oracle.ink }}>

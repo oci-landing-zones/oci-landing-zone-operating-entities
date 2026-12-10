@@ -18,6 +18,7 @@ import {
 } from '../../services/cidr';
 import type { HubKind, NetworkConfig, Subnet } from '../../model/types';
 import { FONT, s } from './networkEditorStyles';
+import BastionSettings from './BastionSettings';
 import FieldError from '../../components/FieldError';
 import InfoButton from '../../components/InfoButton';
 import { configKeyError, fieldErrorProps } from '../../services/fieldErrors';
@@ -334,7 +335,7 @@ export function VcnEditor({ idPrefix, vcnCidr, subnets, emptyNote, onApply, conf
         })}
 
         {hub ? <>
-          {hub.bastionEnabled && <p style={s.help}>OCI Bastion requires the mgmt subnet. Disable OCI Bastion in Security before removing it.</p>}
+          {hub.bastionEnabled && <p style={s.help}>OCI Bastion requires the mgmt subnet. Turn off OCI Bastion below to remove this subnet.</p>}
           {missingHubSubnets.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
             {missingHubSubnets.map((name) => <button key={name} type="button" style={s.addBtn} disabled={!restoreCidr}
               onClick={() => { if (restoreCidr) setSubnets([...subnets, { name, cidr: restoreCidr }]); }}>Add {name} subnet</button>)}
@@ -482,6 +483,7 @@ export default function HubNetworkStep() {
           )}
         </div>
       </section>
+      <BastionSettings />
       {(['rpc', 'vpn', 'fastconnect'] as const).map((connection) => {
         const h = model.hybridConnectivity;
         const counts = connection === 'rpc'

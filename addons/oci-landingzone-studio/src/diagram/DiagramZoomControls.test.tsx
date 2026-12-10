@@ -1,6 +1,5 @@
 import { Children, isValidElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DiagramNode } from '../model/types';
 import { DiagramZoomControls } from './LzDiagram';
 
 const fitView = vi.hoisted(() => vi.fn());
@@ -10,12 +9,6 @@ vi.mock('@xyflow/react', async (importOriginal) => ({
   useReactFlow: () => ({ fitView, viewportInitialized: true }),
 }));
 
-const securityAlarms: DiagramNode = {
-  id: 'alarm-card', parentId: 'cmp-security', kind: 'resourcegroup', resourceKind: 'alarms',
-  x: 0, y: 0, width: 500, height: 800, label: 'Alarms',
-};
-const projectAlarms = { ...securityAlarms, id: 'project-alarms', parentId: 'project-compartment' };
-
 function button(children: ReactNode, name: string) {
   for (const child of Children.toArray(children)) {
     if (!isValidElement<{ children?: ReactNode; 'aria-label'?: string; onClick?: () => void }>(child)) continue;
@@ -23,21 +16,16 @@ function button(children: ReactNode, name: string) {
   }
 }
 
-describe('Observability alarm zoom', () => {
+describe('diagram zoom controls', () => {
   beforeEach(() => fitView.mockClear());
 
-  it('frames only the security alarm card and can fit the whole diagram again', () => {
-    const controls = DiagramZoomControls({ observabilityNodes: [projectAlarms, securityAlarms] });
-    const alarms = button(controls.props.children, 'View alarms');
-    expect(alarms).toBeDefined();
-    alarms!.onClick!();
-    expect(fitView).toHaveBeenLastCalledWith(expect.objectContaining({ nodes: [{ id: securityAlarms.id }] }));
+  it('fits all objects and keeps manual zoom and reset controls available', () => {
+    const controls = DiagramZoomControls({});
     button(controls.props.children, 'Fit all objects')!.onClick!();
+    expect(fitView).toHaveBeenCalledWith(expect.objectContaining({ maxZoom: 1 }));
     expect(fitView.mock.lastCall?.[0]).not.toHaveProperty('nodes');
-  });
-
-  it('omits the shortcut outside Observability or without a security alarm card', () => {
-    expect(button(DiagramZoomControls({}).props.children, 'View alarms')).toBeUndefined();
-    expect(button(DiagramZoomControls({ observabilityNodes: [projectAlarms] }).props.children, 'View alarms')).toBeUndefined();
+    for (const label of ['Zoom in', 'Zoom out', 'Reset view (100%)']) {
+      expect(button(controls.props.children, label)).toBeDefined();
+    }
   });
 });

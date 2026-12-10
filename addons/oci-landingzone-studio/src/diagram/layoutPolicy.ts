@@ -1,4 +1,4 @@
-import type { GeneratedResourceInventory } from '../services/generatedResources';
+import type { GeneratedResourceInventory, ResourceKind } from '../services/generatedResources';
 
 export const DIAGRAM_LAYOUT = {
   padding: 16,
@@ -6,6 +6,19 @@ export const DIAGRAM_LAYOUT = {
   resourceMinWidth: 180,
   maxResourceColumns: 3,
 } as const;
+
+export const HEADER_RESOURCE_KINDS: readonly ResourceKind[] = ['identitydomain', 'budgets', 'requiredtags', 'cloudguard'];
+
+export function resourceHeaderRows(groups: GeneratedResourceInventory['groups'], ownerKind: string, deploymentHeaders: boolean) {
+  let alignedKinds: ResourceKind[] = [];
+  if (deploymentHeaders && ownerKind === 'tenancy') alignedKinds = ['cloudguard', 'events', 'iampolicies'];
+  if (deploymentHeaders && ownerKind === 'landingzone') alignedKinds = ['iampolicies'];
+  const rows = HEADER_RESOURCE_KINDS.filter((kind) => !alignedKinds.includes(kind))
+    .flatMap((kind) => groups.filter((group) => group.kind === kind).map((group) => [group]));
+  const aligned = alignedKinds.flatMap((kind) => groups.filter((group) => group.kind === kind));
+  if (aligned.length) rows.push(aligned);
+  return rows;
+}
 
 export const OSN_ICON_SIZE = 36;
 

@@ -15,6 +15,7 @@ const artifacts = () => ({
       host_recipes: { 'host-recipe': { name: 'host scanner' } },
       container_recipes: { 'container-recipe': { name: 'container scanner', compartment_id: 'WORKLOAD' } },
       host_targets: { 'not-a-recipe': { name: 'scan target', target_compartment_id: 'WORKLOAD' } },
+      container_targets: { 'registry-target': { name: 'registry target', compartment_id: 'WORKLOAD' } },
     },
     security_zones_configuration: { recipes: { 'recipe-key': { name: 'shared policy recipe', compartment_id: 'SECURITY' } } },
   },
@@ -32,6 +33,14 @@ const artifacts = () => ({
 });
 
 describe('generated resource inventory', () => {
+  it('keeps scan targets in Deployment under their owning compartment and recipes in the regular inventory', () => {
+    const inventory = extractGeneratedResources(artifacts(), compartments);
+    expect(inventory.deploymentDetails?.filter((group) => group.kind === 'scanning')).toEqual([
+      { id: 'scanning:SECURITY', kind: 'scanning', compartmentKey: 'SECURITY', items: [{ key: 'not-a-recipe', name: 'scan target' }] },
+      { id: 'scanning:WORKLOAD', kind: 'scanning', compartmentKey: 'WORKLOAD', items: [{ key: 'registry-target', name: 'registry target' }] },
+    ]);
+    expect(inventory.groups.filter((group) => group.kind === 'scanning').flatMap((group) => group.items.map((item) => item.key))).toEqual(['host-recipe', 'container-recipe']);
+  });
   it('keeps each generated identity domain with all its own groups, including extension groups', () => {
     const result = extractGeneratedResources({
       'iam.json': {
@@ -80,6 +89,56 @@ describe('generated resource inventory', () => {
     } } }, compartments);
     expect(result.groups.find((group) => group.kind === 'flowlogs')?.items).toEqual([{ key: 'FLOW', name: 'generated-flow-log-group' }]);
   });
+  it('keeps the generated bucket and connector identities, names and owners in the Observability inventory', () => {
+    const config = {
+      default_compartment_id: 'SECURITY',
+      buckets: { BUCKET: { name: 'audit-archive', compartment_id: 'WORKLOAD', kms_key_id: 'CUSTOM-ARCHIVE-KEY' } },
+      service_connectors: { CONNECTOR: { display_name: 'audit-export', target: { bucket_name: 'audit-archive' } } },
+    };
+    const extract = () => extractGeneratedResources({ 'observability.json': { service_connectors_configuration: config } }, compartments);
+    expect(extract().groups).toEqual([]);
+    expect(extract().auditArchive).toEqual([
+      { id: 'auditbucket:WORKLOAD', kind: 'auditbucket', compartmentKey: 'WORKLOAD', items: [{ key: 'BUCKET', name: 'audit-archive', kmsKey: 'CUSTOM-ARCHIVE-KEY' }] },
+      { id: 'auditconnector:SECURITY', kind: 'auditconnector', compartmentKey: 'SECURITY', items: [{ key: 'CONNECTOR', name: 'audit-export' }] },
+    ]);
+    config.buckets.BUCKET.name = 'renamed-bucket';
+    config.service_connectors.CONNECTOR.display_name = 'renamed-connector';
+    expect(extract().auditArchive?.flatMap((group) => group.items.map((item) => item.name))).toEqual(['renamed-bucket', 'renamed-connector']);
+  });
+
+  it('groups Deployment IAM policies and encryption keys by the actual owning compartment', () => {
+    const inventory = extractGeneratedResources({
+      'iam.json': { policies_configuration: { supplied_policies: {
+        GLOBAL: { name: 'tenancy-policy' }, LOCAL: { name: 'workload-policy', compartment_id: 'WORKLOAD' },
+      } } },
+      'security.json': { vaults_configuration: {
+        default_compartment_id: 'ROOT', vaults: { VAULT: { name: 'shared-vault', compartment_id: 'SECURITY' } },
+        keys: {
+          AUDIT_KEY: { name: 'audit-key', vault_key: 'VAULT' },
+          CLUSTER_KEY: { name: 'cluster-key', vault_key: 'VAULT', compartment_id: 'WORKLOAD' },
+        },
+      } },
+    }, compartments);
+    expect(inventory.deploymentDetails?.map((group) => [group.kind, group.compartmentKey, group.items[0].name])).toEqual([
+      ['iampolicies', 'TENANCY-ROOT', 'tenancy-policy'], ['iampolicies', 'WORKLOAD', 'workload-policy'],
+      ['vaultkeys', 'SECURITY', 'audit-key'], ['vaultkeys', 'WORKLOAD', 'cluster-key'],
+    ]);
+    expect(inventory.groups.map((group) => group.kind)).toEqual(['vault']);
+  });
+
+  it('places Cloud Guard targets by their owning compartment, independently of the monitored resource', () => {
+    const { groups } = extractGeneratedResources({ 'security.json': { cloud_guard_configuration: {
+      compartment_id: 'TENANCY-ROOT', targets: {
+        TENANCY_TARGET: { name: 'tenancy target', compartment_id: 'TENANCY-ROOT', resource_id: 'ROOT' },
+        SPECIFIC_TARGET: { name: 'specific target', compartment_id: 'SECURITY', resource_id: 'WORKLOAD' },
+      },
+    } } }, compartments);
+    expect(groups).toEqual([
+      { id: 'cloudguard:SECURITY', kind: 'cloudguard', compartmentKey: 'SECURITY', items: [{ key: 'SPECIFIC_TARGET', name: 'specific target' }] },
+      { id: 'cloudguard:TENANCY-ROOT', kind: 'cloudguard', compartmentKey: 'TENANCY-ROOT', items: [{ key: 'TENANCY_TARGET', name: 'tenancy target' }] },
+    ]);
+  });
+
   it('places the Bastion from generated names and owner references in the security compartment', () => {
     const result = extractGeneratedResources({ 'security_cis2.json': {
       bastions_configuration: { default_compartment_id: 'SECURITY', default_subnet_id: 'HUB-MGMT', bastions: { 'actual-bastion-key': { name: 'actualBastionName', defined_tags: {
@@ -99,7 +158,7 @@ describe('generated resource inventory', () => {
     ]);
     expect(result.groups).toEqual([
       { id: 'alarms:SECURITY', kind: 'alarms', compartmentKey: 'SECURITY', items: [{ key: 'alarm-key', name: 'cpu utilization' }] },
-      { id: 'events:TENANCY-ROOT', kind: 'events', compartmentKey: 'TENANCY-ROOT', items: [{ key: 'tenancy-event', name: 'identity change' }] },
+      { id: 'events:TENANCY-ROOT', kind: 'events', compartmentKey: 'TENANCY-ROOT', items: [{ key: 'tenancy-event', name: 'identity change', homeRegion: true }] },
       { id: 'events:WORKLOAD', kind: 'events', compartmentKey: 'WORKLOAD', items: [{ key: 'event-key', name: 'resource change' }] },
       { id: 'flowlogs:SECURITY', kind: 'flowlogs', compartmentKey: 'SECURITY', items: [{ key: 'unrelated-key', name: 'custom flow group' }] },
       { id: 'notifications:SECURITY', kind: 'notifications', compartmentKey: 'SECURITY', items: [{ key: 'topic-key', name: 'operations' }] },

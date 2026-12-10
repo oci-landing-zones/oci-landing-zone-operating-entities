@@ -4,13 +4,14 @@ export type DiagramGestureHint = 'touch' | 'wheel' | null;
 
 /** Let one finger scroll the page; reserve two fingers for the diagram. */
 export function attachCooperativeGestures(element: HTMLElement, {
-  getViewport, setViewport, onHint, minZoom, maxZoom,
+  getViewport, setViewport, onHint, minZoom, maxZoom, manualZoom = true,
 }: {
   getViewport: () => Viewport;
   setViewport: (viewport: Viewport) => void;
   onHint: (hint: DiagramGestureHint) => void;
   minZoom: number;
   maxZoom: number;
+  manualZoom?: boolean;
 }) {
   type Pair = { ids: number[]; x: number; y: number; distance: number };
   let gesture: { pair: Pair; viewport: Viewport } | null = null;
@@ -62,7 +63,7 @@ export function attachCooperativeGestures(element: HTMLElement, {
     }
     const { pair: initial, viewport } = current;
     const ratio = initial.distance > 0 ? next.distance / initial.distance : 1;
-    const zoom = Math.min(maxZoom, Math.max(minZoom, viewport.zoom * ratio));
+    const zoom = manualZoom ? Math.min(maxZoom, Math.max(minZoom, viewport.zoom * ratio)) : viewport.zoom;
     setViewport({
       x: next.x - (initial.x - viewport.x) * zoom / viewport.zoom,
       y: next.y - (initial.y - viewport.y) * zoom / viewport.zoom,
@@ -75,7 +76,7 @@ export function attachCooperativeGestures(element: HTMLElement, {
   }
   function wheel(event: WheelEvent) {
     if (overControl(event)) return;
-    onHint(event.ctrlKey || event.metaKey ? null : 'wheel');
+    onHint(!manualZoom || event.ctrlKey || event.metaKey ? null : 'wheel');
   }
 
   element.addEventListener('touchstart', start, { capture: true, passive: false });

@@ -65,3 +65,35 @@ describe('VCN subnet validation', () => {
     expect(html).not.toContain('>Use ');
   });
 });
+
+describe('OCI Bastion', () => {
+  const renderHub = (model: ReturnType<typeof emptyLzModel>) =>
+    renderToStaticMarkup(<WizardProvider initialModel={model}><HubNetworkStep /></WizardProvider>);
+
+  it('offers Bastion in Hub Network, disabled by default', () => {
+    const html = renderHub(emptyLzModel());
+    expect(html).toContain('aria-label="Enable OCI Bastion"');
+    expect(html).not.toContain('id="lz-bastion-client-cidrs"');
+  });
+
+  it('shows enabled Bastion settings with accessible errors and the access guide', () => {
+    const model = emptyLzModel();
+    Object.assign(model, { bastion: { enabled: true, clientCidrs: '0.0.0.0/0', maxSessionTtlInSeconds: 3600 } });
+    const html = renderHub(model);
+    expect(html).toContain('id="lz-bastion-client-cidrs"');
+    expect(html).toContain('id="lz-bastion-session-duration"');
+    expect(html).toContain('lz-bastion-client-cidrs-error');
+    expect(html).toContain('hub management subnet');
+    expect(html).toContain('aria-label="About OCI Bastion"');
+    expect(html).toContain('popover="auto"');
+    expect(html).toContain('Oracle documents access within the Bastion&#x27;s VCN.');
+    expect(html).toContain('The service remains deployed until you remove it.');
+    expect(html).toContain('approved public IPv4 address OCI sees from your workstation or corporate internet gateway');
+    expect(html).toContain('Limit how long each access session can stay open.');
+    const intro = html.match(/<p id="hub-bastion-intro"[^>]*>(.*?)<\/p>/)?.[1];
+    expect(intro).toContain('Access private databases and virtual machines');
+    expect(intro).toContain('Studio includes the service in your deployment files.');
+    expect(intro).not.toContain('SOCKS5');
+    expect(html).toContain('/addons/oci-bastion/README.md');
+  });
+});

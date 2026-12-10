@@ -194,7 +194,7 @@ export function costTagScope(diagram: DiagramModel, tagName: string | null, mode
       }).map((node) => node.id),
     }));
     for (const category of [
-      { id: 'observability', label: 'Observability', kinds: ['events', 'alarms', 'notifications', 'flowlogs'], color: '#007b83' },
+      { id: 'observability', label: 'Observability', kinds: ['events', 'alarms', 'notifications', 'flowlogs', 'auditbucket', 'auditconnector'], color: '#007b83' },
       { id: 'iam', label: 'IAM', kinds: ['identitydomain'], color: '#7550a1' },
       { id: 'governance', label: 'Governance', kinds: ['budgets', 'requiredtags'], color: '#8a5a24' },
     ]) {
@@ -268,7 +268,7 @@ function filteredResourceScope(diagram: DiagramModel, model: TagScopeModel, filt
     });
   };
   const selected = { platform: selectedNames('platform'), environment: selectedNames('environment'), project: selectedNames('project') };
-  const platformFor = { bastion: 'security', identitydomain: 'iam', budgets: 'governance', requiredtags: 'governance', events: 'observability', alarms: 'observability', notifications: 'observability', flowlogs: 'observability', vault: 'security', scanning: 'security', securityrecipes: 'security' };
+  const platformFor = { iampolicies: 'iam', vaultkeys: 'security', bastion: 'security', identitydomain: 'iam', budgets: 'governance', requiredtags: 'governance', events: 'observability', alarms: 'observability', notifications: 'observability', flowlogs: 'observability', auditbucket: 'observability', auditconnector: 'observability', vault: 'security', cloudguard: 'security', scanning: 'security', securityrecipes: 'security' };
   for (const node of diagram.nodes.filter((entry) => entry.kind === 'resourcegroup' && entry.resourceKind && !inside(entry.id, new Set(ids)))) {
     const items = node.resourceItems ?? [];
     const matchingItems = items.filter((item) => {

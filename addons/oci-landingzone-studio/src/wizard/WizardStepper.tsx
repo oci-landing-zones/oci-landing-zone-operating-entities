@@ -16,12 +16,10 @@ export interface WizardStep {
 }
 
 export const WIZARD_STEPS: WizardStep[] = [
-  { id: WIZARD_STEP.foundation, label: 'Foundation' },
-  { id: WIZARD_STEP.security, label: 'Security' },
+  { id: WIZARD_STEP.foundation, label: 'Foundations' },
   { id: WIZARD_STEP.network, label: 'Hub Network' },
   { id: WIZARD_STEP.projects, label: 'Projects' },
   { id: WIZARD_STEP.platforms, label: 'Platforms' },
-  { id: WIZARD_STEP.governance, label: 'Governance' },
   { id: WIZARD_STEP.review, label: 'Review' },
 ];
 
@@ -65,7 +63,7 @@ export default function WizardStepper({
 }) {
   return (
     <nav style={css.row} className="studio-stepper" aria-label="Wizard steps">
-      {steps.map((step) => {
+      {steps.map((step, index) => {
         const isActive = step.id === active;
         return (
           <button
@@ -75,7 +73,7 @@ export default function WizardStepper({
             aria-current={isActive ? 'step' : undefined}
             onClick={() => onSelect(step.id)}
           >
-            <span style={numStyle(isActive)}>{step.id}</span>
+            <span style={numStyle(isActive)}>{index + 1}</span>
             {step.label}
           </button>
         );

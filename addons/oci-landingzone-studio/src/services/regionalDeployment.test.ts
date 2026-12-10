@@ -33,16 +33,16 @@ describe('regional designs in the standard model', () => {
   it('validates Home independently and requires a distinct Secondary only for a paired deployment', () => {
     const model = emptyLzModel();
     Object.assign(model.foundation, { tenancyHomeRegion: 'eu-madrid-1', deploymentMode: 'primary-secondary' });
-    expect(validateRegionalDeployment(model)).toEqual(['Foundation → Deployment: Select a secondary region.']);
+    expect(validateRegionalDeployment(model)).toEqual(['Foundations → Deployment: Select a secondary region.']);
     model.foundation.drRegion = model.foundation.region;
     expect(validateRegionalDeployment(model).join(' ')).toContain('different from the Primary region');
     model.foundation.drRegion = model.foundation.tenancyHomeRegion;
     expect(validateRegionalDeployment(model)).toEqual([]);
     expect(foundationDeploymentStacks(model.foundation)).toEqual(['primary', 'secondary']);
     model.foundation.tenancyHomeRegion = 'eu-madrid-2';
-    expect(validateRegionalDeployment(model)).toEqual(['Foundation → Deployment: Select a tenancy home region in this realm.']);
+    expect(validateRegionalDeployment(model)).toEqual(['Foundations → Deployment: Select a tenancy home region in this realm.']);
     model.foundation.tenancyHomeRegion = '';
-    expect(validateRegionalDeployment(model)).toEqual(['Foundation → Deployment: Select a tenancy home region.']);
+    expect(validateRegionalDeployment(model)).toEqual(['Foundations → Deployment: Select a tenancy home region.']);
     model.foundation.deploymentMode = 'primary-only';
     expect(buildConfig(model).dr_region).toBeUndefined();
     expect(foundationDeploymentStacks(model.foundation)).toEqual(['primary']);

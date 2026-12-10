@@ -7,6 +7,7 @@ import { generatedBastionTopology } from '../services/bastionTopology';
 import { newPlatform } from '../services/platforms';
 import { buildRouteTables } from '../services/routeTables';
 import { createDiagramGraph, diagramPhase } from './diagramGraph';
+import { WIZARD_STEP } from './wizardSteps';
 
 async function preparedDesign() {
   const model = emptyLzModel();
@@ -24,15 +25,15 @@ describe('wizard diagram progression', () => {
     design = await preparedDesign();
   });
 
-  it('shows the environment compartments in Foundation and introduces security services in Security', () => {
+  it('shows the environment compartments in Foundation and introduces domains in IAM and security services in Security', () => {
     const view = (wizardStep: number) => design.diagram(diagramPhase(wizardStep), { wizardStep });
-    const foundation = view(1);
+    const foundation = view(WIZARD_STEP.foundation);
     for (const [index, name] of ['prod', 'preprod'].entries()) {
       const environment = foundation.nodes.find((node) => node.label === `cmp-lz-${name}`);
       expect(environment?.id).toBe(`cmp-env-${index}`);
       const children = foundation.nodes.filter((node) => node.parentId === environment?.id);
       const expectedOrder = ['network', 'security', 'platform', 'projects'].map((role) => `cmp-lz-${name}-${role}`);
-      for (const step of [1, 2, 3, 4, 5, 6, 7]) {
+      for (const step of Object.values(WIZARD_STEP)) {
         const compartments = view(step).nodes.filter((node) => node.parentId === environment?.id && node.kind === 'compartment');
         const ordered = compartments.sort((a, b) => a.x - b.x || a.y - b.y);
         expect(ordered.map((node) => node.label)).toEqual(expectedOrder);
@@ -44,25 +45,73 @@ describe('wizard diagram progression', () => {
       }
       expect(children.every((node) => node.kind === 'compartment')).toBe(true);
     }
-    expect(foundation.nodes.filter((node) => node.resourceKind).map((node) => node.resourceKind)).toEqual(['identitydomain']);
-    expect(foundation.nodes.find((node) => node.resourceKind === 'identitydomain')?.resourceItems?.map((item) => item.name)).toEqual(['Default', 'Administrators']);
+    expect(foundation.nodes.some((node) => node.resourceKind)).toBe(false);
     expect(foundation.nodes.some((node) => node.id === 'hub-vcn')).toBe(false);
-    const security = view(2);
+    const iam = view(WIZARD_STEP.iam);
+    const compartments = (graph: typeof iam) => graph.nodes.filter((node) => node.kind === 'compartment').map((node) => node.id);
+    expect(compartments(iam)).toEqual(compartments(foundation));
+    expect(iam.nodes.filter((node) => node.resourceKind).map((node) => node.resourceKind)).toEqual(['identitydomain', 'identitydomain']);
+    expect(iam.nodes.some((node) => node.secure || node.kind === 'vcn')).toBe(false);
+    const security = view(WIZARD_STEP.security);
     expect(security.nodes.some((node) => node.id === 'cmp-env-0')).toBe(true);
-    expect(security.nodes.filter((node) => node.resourceKind === 'identitydomain')).toHaveLength(2);
-    const services = security.nodes.filter((node) => node.resourceKind === 'bastion');
-    expect(services.map((node) => [node.id, node.parentId])).toEqual([[design.bastion.serviceNode, 'cmp-security']]);
+    const securityKinds = security.nodes.map((node) => node.resourceKind);
+    expect(securityKinds).not.toContain('identitydomain');
+    expect(securityKinds).not.toContain('bastion');
+    expect(securityKinds).toEqual(expect.arrayContaining(['cloudguard', 'scanning', 'securityrecipes']));
     expect(security.nodes.some((node) => node.id === 'hub-vcn' || node.id === 'bastion-operator')).toBe(false);
-    const network = view(3);
+    for (const step of [WIZARD_STEP.network, WIZARD_STEP.projects, WIZARD_STEP.platforms]) {
+      const graph = view(step);
+      expect(graph.nodes.some((node) => node.secure)).toBe(false);
+      for (const kind of ['cloudguard', 'vault', 'scanning', 'securityrecipes']) {
+        expect(graph.nodes.some((node) => node.resourceKind === kind)).toBe(false);
+      }
+    }
+    const network = view(WIZARD_STEP.network);
     expect(network.nodes.find((node) => node.id === design.bastion.serviceNode)?.parentId).toBe(design.bastion.subnetNode);
   });
 
-  it('shows the complete topology with budgets, events and alarms in both Governance and Review', () => {
-    for (const wizardStep of [6, 7]) {
+  it('introduces budgets in Governance and monitoring resources in Observability', () => {
+    const governance = design.diagram(diagramPhase(WIZARD_STEP.governance), { wizardStep: WIZARD_STEP.governance });
+    const governanceKinds = governance.nodes.map((node) => node.resourceKind);
+    expect(governanceKinds).toContain('budgets');
+    expect(governance.nodes.some((node) => node.secure)).toBe(false);
+    for (const kind of ['cloudguard', 'vault', 'vaultkeys', 'scanning', 'securityrecipes']) {
+      expect(governanceKinds).not.toContain(kind);
+    }
+    for (const kind of ['events', 'alarms', 'notifications', 'flowlogs']) expect(governanceKinds).not.toContain(kind);
+
+    for (const wizardStep of [WIZARD_STEP.observability, WIZARD_STEP.review]) {
       expect(diagramPhase(wizardStep)).toBe(6);
       const graph = design.diagram(diagramPhase(wizardStep), { wizardStep });
       const kinds = graph.nodes.map((node) => node.resourceKind);
       expect(kinds).toEqual(expect.arrayContaining(['budgets', 'events', 'alarms']));
+    }
+  });
+
+  it.each([WIZARD_STEP.governance, WIZARD_STEP.observability])('keeps workload compartments and removes routing infrastructure at step %i', (wizardStep) => {
+    const graph = design.diagram(diagramPhase(wizardStep), { wizardStep, showFlows: true, showDots: true, showEndpoints: true });
+    const review = design.diagram(diagramPhase(WIZARD_STEP.review), { wizardStep: WIZARD_STEP.review });
+    const compartmentIds = (diagram: typeof graph) => diagram.nodes.filter((node) => node.kind === 'project' || node.kind === 'compartment').map((node) => node.id).sort();
+    expect(compartmentIds(graph)).toEqual(compartmentIds(review));
+    expect(graph.nodes.some((node) => node.id === 'cmp-env-0-platform-comp-0')).toBe(true);
+    expect(graph.nodes.every((node) => ['region', 'tenancy', 'landingzone', 'compartment', 'project', 'resourcegroup'].includes(node.kind))).toBe(true);
+    expect(graph.nodes.some((node) => node.resourceKind === 'bastion')).toBe(false);
+    expect(graph.edges).toEqual([]);
+    expect(review.nodes.some((node) => node.id === 'hub-vcn')).toBe(true);
+    expect(review.nodes.some((node) => node.id === 'cmp-env-0-vcn')).toBe(true);
+    for (const id of ['cmp-network', 'cmp-env-0-network']) {
+      expect(graph.nodes.find((node) => node.id === id)!.height).toBeLessThan(review.nodes.find((node) => node.id === id)!.height);
+    }
+    if (wizardStep === WIZARD_STEP.observability) {
+      expect(graph.nodes.map((node) => node.resourceKind)).toEqual(expect.arrayContaining(['notifications', 'flowlogs', 'events', 'alarms']));
+      const securityCards = graph.nodes.filter((node) => node.parentId === 'cmp-security');
+      const alarms = securityCards.find((node) => node.resourceKind === 'alarms')!;
+      for (const [kind, label] of [['auditbucket', 'Audit bucket'], ['auditconnector', 'Service Connector']]) {
+        const card = securityCards.find((node) => node.resourceKind === kind)!;
+        expect(card.label).toBe(label);
+        expect(card.x + card.width).toBeLessThan(alarms.x);
+        expect(card.resourceItems?.length).toBeGreaterThan(0);
+      }
     }
   });
 

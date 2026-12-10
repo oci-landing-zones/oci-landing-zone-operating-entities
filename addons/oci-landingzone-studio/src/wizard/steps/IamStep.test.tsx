@@ -5,10 +5,11 @@ import { emptyLzModel } from '../../model/defaults';
 import type { LzModel } from '../../model/types';
 import type { GeneratedResourceInventory } from '../../services/generatedResources';
 import { WizardProvider } from '../wizardContext';
-import IamStep from './IamStep';
+import IamStep, { IamSummary } from './IamStep';
 
 function render(model: LzModel, identityInventory?: GeneratedResourceInventory) {
   return renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}>
+    <IamSummary identityInventory={identityInventory} />
     <IamStep identityInventory={identityInventory} />
   </WizardProvider></MemoryRouter>);
 }
@@ -52,7 +53,12 @@ describe('generated identity domains', () => {
       { id: 'identitydomain:common', kind: 'identitydomain', compartmentKey: 'TENANCY-ROOT', items: [
         { key: 'domain', name: 'customer-domain' }, { key: 'group1', name: 'network-admins' }, { key: 'group2', name: 'security-admins' },
       ] },
-    ] });
+    ], iamPolicies: [{ key: 'audit', name: 'auditing-admin-policy' }] });
+    expect(html).toContain('<dt>Additional identity domain</dt><dd>customer-domain</dd>');
+    expect(html).toContain('<dt>IAM groups</dt><dd>2 role-based groups</dd>');
+    expect(html).toContain('<dt>IAM policies</dt><dd>1 policy defines access permissions</dd>');
+    expect(html).toContain('aria-label="Generated IAM policies"');
+    expect(html).toContain('<li>auditing-admin-policy</li>');
     expect(html).toContain('aria-label="Configured identity domain"');
     expect(html).toContain('aria-expanded="false" aria-controls="iam-identity-domains-advanced"');
     expect(html).toMatch(/id="iam-identity-domains-advanced"[^>]*hidden/);
@@ -67,7 +73,10 @@ describe('generated identity domains', () => {
     const html = render(emptyLzModel());
     expect(html).toContain('id_lz_common');
     expect(html).not.toContain('aria-label="Generated identity domains"');
-    expect(html).toContain('Complete the configuration to preview its identity domains.');
+    expect(html).toContain('Complete the configuration to preview its identity domains and IAM policies.');
+    expect(html).not.toContain('aria-label="Generated IAM policies"');
+    expect(html).toContain('<dt>IAM groups</dt><dd>Separate duties by role</dd>');
+    expect(html).toContain('<dt>IAM policies</dt><dd>Define access permissions</dd>');
   });
 });
 
@@ -79,11 +88,12 @@ describe('linked DR identity domains', () => {
     home.foundation.identityDomainName = 'home-domain';
     dr.foundation.identityDomainName = 'old-domain';
     const html = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={dr} homeSource={{ id: 'saved-home', name: 'Primary design', model: home }}>
-      <IamStep />
+      <IamSummary /><IamStep />
     </WizardProvider></MemoryRouter>);
     const domain = html.match(/<input\b[^>]*id="iam-identity-domain-name"[^>]*>/)?.[0];
     expect(domain).toMatch(/readonly/i);
     expect(domain).toContain('value="home-domain"');
+    expect(html).toContain('<dt>Additional identity domain</dt><dd>home-domain</dd>');
   });
 
   it('preserves the inherited name when Home is unavailable', () => {
@@ -91,10 +101,12 @@ describe('linked DR identity domains', () => {
     dr.foundation.stackScope = 'regional';
     dr.foundation.identityDomainName = 'saved-domain';
     const html = renderToStaticMarkup(<WizardProvider initialModel={dr} homeSource={{ id: 'missing-home' }}>
-      <IamStep />
+      <IamSummary /><IamStep />
     </WizardProvider>);
     const domain = html.match(/<input\b[^>]*id="iam-identity-domain-name"[^>]*>/)?.[0];
     expect(domain).toContain('value="saved-domain"');
+    expect(html).toContain('<dt>Additional identity domain</dt><dd>saved-domain</dd>');
+    expect(html).toContain('Open the Home Region design to review its identity domains and IAM policies.');
     expect(domain).toMatch(/readonly/i);
   });
 });

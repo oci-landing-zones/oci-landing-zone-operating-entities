@@ -21,7 +21,7 @@ Enable native **OCI Bastion service** and use **dynamic SOCKS5 sessions for priv
 
 ### Enable Bastion
 
-In [Landing Zone Studio](https://oci-landing-zones.github.io/oci-landing-zone-operating-entities/), enable **OCI Bastion** in **Foundation** and enter the approved client CIDRs and maximum session lifetime. Alternatively, add the optional top-level `bastion` block to a [Blueprint Factory source configuration](../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#10-bastion), alongside `hub`.
+In [Landing Zone Studio](https://oci-landing-zones.github.io/oci-landing-zone-operating-entities/), open **Hub Network → OCI Bastion**, enable the service and enter the approved client CIDRs and maximum session lifetime. Alternatively, add the optional top-level `bastion` block to a [Blueprint Factory source configuration](../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#10-bastion), alongside `hub`.
 
 ```jsonnet
 bastion: {

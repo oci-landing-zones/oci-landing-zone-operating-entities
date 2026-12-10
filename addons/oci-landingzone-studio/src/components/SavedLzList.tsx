@@ -1,5 +1,5 @@
 /**
- * SavedLzList — the grid of saved Landing Zones, with open, Create DR and
+ * SavedLzList — the grid of saved Landing Zones, with open, Add Secondary and
  * delete. Saved names are intentionally read-only here; Foundation owns naming.
  *
  * When `currentId` is set the matching card is marked as the one being edited and
@@ -8,7 +8,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { oracle } from '../theme';
 import { configureSecondaryLZ, createDrLZ, deleteLZ, getLZ, linkedHomeRecord, getOutputs, listLZs, saveOutputs, restoreCombinedDesign, type LzMeta, type LzRecord } from '../services/lzStore';
 import { buildConfig, serializeConfig } from '../services/lzConfig';
@@ -23,14 +23,11 @@ import { generateDeploymentFiles } from '../services/deploymentGeneration';
 import { containsInlineSecrets } from '../services/hybridConnectivity';
 import { ErrorNotice } from './FieldError';
 
-const FONT = '"Oracle Sans", "Helvetica Neue", system-ui, -apple-system, sans-serif';
-
 const s: Record<string, React.CSSProperties> = {
   sectionHead: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, margin: '0 0 16px', paddingBottom: 12, borderBottom: `1px solid ${oracle.border}` },
   sectionTitle:{ fontSize: 18, fontWeight: 800, color: oracle.ink },
   count:  { fontSize: 13, fontWeight: 700, color: oracle.textMuted, background: oracle.surfaceAlt, border: `1px solid ${oracle.border}`, borderRadius: 999, padding: '2px 10px' },
 
-  grid:   { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 },
   card:   { display: 'flex', flexDirection: 'column', background: oracle.surface, border: `1px solid ${oracle.border}`, borderRadius: 10, overflow: 'hidden', boxShadow: '0 1px 2px rgba(32,31,28,0.04)' },
   cardCurrent: { border: `1px solid ${oracle.red}`, boxShadow: '0 1px 6px rgba(199,70,52,0.16)' },
   accent: { height: 3, background: oracle.red },
@@ -48,12 +45,8 @@ const s: Record<string, React.CSSProperties> = {
   outMeta: { fontSize: 11.5, color: oracle.textMuted },
   staleTag:{ fontSize: 10.5, fontWeight: 800, color: '#8a5a00', background: '#fdf3e0', border: '1px solid #e2bd77', borderRadius: 999, padding: '2px 8px', letterSpacing: 0.2, textTransform: 'uppercase' },
   outRow:  { display: 'flex', gap: 6, flexWrap: 'wrap' },
-  zipBtn:  { padding: '5px 11px', fontSize: 11.5, fontWeight: 800, background: oracle.surfaceAlt, color: oracle.ink, border: `1px solid ${oracle.borderStrong}`, borderRadius: 4, cursor: 'pointer', fontFamily: FONT },
 
   actions:{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '0 18px 16px' },
-  open:   { padding: '7px 14px', fontSize: 13, background: oracle.red, color: '#fff', border: `1px solid ${oracle.redDark}`, borderRadius: 4, cursor: 'pointer', fontWeight: 700, fontFamily: FONT },
-  btn:    { padding: '7px 12px', fontSize: 13, background: oracle.surface, color: oracle.text, border: `1px solid ${oracle.borderStrong}`, borderRadius: 4, cursor: 'pointer', fontWeight: 600, fontFamily: FONT },
-  danger: { padding: '7px 12px', fontSize: 13, background: '#fffafa', color: '#9f1d1d', border: '1px solid #d0a2a2', borderRadius: 4, cursor: 'pointer', fontWeight: 600, marginLeft: 'auto', fontFamily: FONT },
 };
 
 function formatTime(iso: string): string {
@@ -115,6 +108,7 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
   onCountChange?: (count: number) => void;
 }) {
   const navigate = useNavigate();
+  const listId = React.useId();
   const [records, setRecords] = useState<LzMeta[]>(() => listLZs());
   const [storageError, setStorageError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<{ id: string; scope?: 'Home' | 'DR' } | null>(null);
@@ -145,8 +139,23 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
     return map;
   }, [records]);
   const savedRecords = useMemo(() => new Map(records.map(({ id }) => [id, getLZ(id)])), [records]);
-  const secondaries = useMemo(() => Array.from(savedRecords.values()).filter((record) =>
-    record?.homeLzId && record.model.foundation.stackScope === 'regional'), [savedRecords]);
+  const families = useMemo(() => {
+    const metadata = new Map(records.map((record) => [record.id, record]));
+    const grouped = new Map<string, { primary: LzMeta; secondaries: LzMeta[] }>();
+    // listLZs is activity-ordered: the first member determines a family's position.
+    for (const meta of records) {
+      const record = savedRecords.get(meta.id);
+      const homeId = record?.model.foundation.stackScope === 'regional' && !record.disasterRecovery
+        ? record.homeLzId : undefined;
+      const home = homeId && savedRecords.get(homeId);
+      const primary = home && !home.homeLzId && !home.disasterRecovery && home.model.foundation.stackScope !== 'regional'
+        ? metadata.get(home.id) ?? meta : meta;
+      const family = grouped.get(primary.id) ?? { primary, secondaries: [] };
+      if (primary.id !== meta.id) family.secondaries.push(meta);
+      grouped.set(primary.id, family);
+    }
+    return Array.from(grouped.values());
+  }, [records, savedRecords]);
 
   async function downloadConfig(id: string, scope?: 'Home' | 'DR') {
     if (generationRequest.current) return;
@@ -212,6 +221,90 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
     reload();
   }
 
+  function renderCard(r: LzMeta, linked = false, secondaries: LzMeta[] = []) {
+    const isCurrent = r.id === currentId;
+    const chips = summaries[r.id] ?? [];
+    const out = outputs[r.id];
+    const record = savedRecords.get(r.id);
+    const combined = !!record?.disasterRecovery;
+    const description = record?.model.foundation.description?.trim();
+    const secondaryRegion = record?.model.foundation.drRegion ?? '';
+    const hasSelectedSecondary = secondaryRegion
+      ? secondaries.some((item) => savedRecords.get(item.id)?.model.foundation.region === secondaryRegion)
+      : secondaries.length > 0;
+    const hasSecondaryDraft = secondaries.some((item) => !savedRecords.get(item.id)?.model.foundation.region);
+    const errors = record && (combined || out) ? downloadErrors(record) : [];
+    const downloadDisabled = !!downloading || errors.length > 0;
+    const regional = record?.model.foundation.stackScope === 'regional';
+    const isSecondary = combined || regional;
+    return (
+      <div key={r.id} className={isSecondary ? 'saved-lz-secondary' : 'saved-lz-primary'} style={isCurrent ? { ...s.card, ...s.cardCurrent } : s.card}>
+        <div style={s.accent} />
+        <div style={s.body}>
+          <div style={s.nameRow}>
+            <span style={s.name}>{r.name}</span>
+            {record && <span style={s.chip}>{isSecondary ? 'Secondary deployment' : 'Primary deployment'}</span>}
+            {isCurrent && <span style={s.badge}>This one</span>}
+          </div>
+          {regional && record?.homeLzId && !linked && <p style={s.meta}>Linked Primary unavailable</p>}
+          {description && <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: 1.5, color: oracle.textMuted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{description}</p>}
+          {chips.length > 0 && (
+            <div style={s.summaryRow}>
+              {chips.map((c) => <span key={c} style={s.chip}>{c}</span>)}
+            </div>
+          )}
+          <div style={s.meta}>Edited {formatTime(r.updatedAt)}</div>
+
+          {(combined || out) && <div style={s.outBox}>
+            {out && (
+              <div style={s.outHead}>
+                <span style={s.outTitle}>LZ config</span>
+                {out.stale
+                  ? <span style={s.staleTag} title="The design or deployment format changed. Open Review to regenerate these files.">Stale</span>
+                  : <span style={s.outMeta}>Last generated {formatTime(out.generatedAt)}</span>}
+              </div>
+            )}
+            {errors.length > 0 && <ErrorNotice>{errors.join('\n')}</ErrorNotice>}
+            <div style={s.outRow}>
+              {combined && <>
+                <button type="button" className="saved-lz-action saved-lz-action--download" disabled={downloadDisabled}
+                  title="Download the Home stack configuration" onClick={() => downloadConfig(r.id, 'Home')}>Download LZ config</button>
+                <button type="button" className="saved-lz-action saved-lz-action--download" disabled={downloadDisabled}
+                  title="Download the DR stack configuration" onClick={() => downloadConfig(r.id, 'DR')}>Download LZ DR config</button>
+              </>}
+              {!combined && out && !out.stale && (
+                <button
+                  type="button"
+                  className="saved-lz-action saved-lz-action--download"
+                  disabled={downloadDisabled}
+                  title="Generate and download the current configuration"
+                  onClick={() => downloadConfig(r.id)}
+                >
+                  Download LZ config
+                </button>
+              )}
+            </div>
+          </div>}
+        </div>
+        <div style={s.actions}>
+          {record?.previousCombinedDesign && <button type="button" className="saved-lz-action" onClick={() => {
+            if (!window.confirm('Restore the original Home + DR design? This replaces the current regional edits.')) return;
+            const restored = restoreCombinedDesign(r.id);
+            setStorageError(restored.ok ? null : restored.message ?? 'Could not restore the original design.');
+            reload();
+          }}>Restore original Home + DR</button>}
+          {!isCurrent && (
+            <button type="button" className="saved-lz-action saved-lz-action--open" onClick={() => navigate(`/lz/${r.id}`)}>Open</button>
+          )}
+          {record && !combined && !regional && !hasSelectedSecondary && (
+            <button type="button" className="saved-lz-action" onClick={() => handleCreateDr(r.id, secondaryRegion)}>{hasSecondaryDraft ? 'Open Secondary' : 'Add Secondary'}</button>
+          )}
+          <button type="button" className="saved-lz-action saved-lz-action--delete" onClick={() => handleDelete(r.id, r.name)}>Delete</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <div style={s.sectionHead}>
@@ -220,85 +313,20 @@ export default function SavedLzList({ title = 'Your Landing Zones', currentId, o
       </div>
       {storageError && <ErrorNotice>{storageError}</ErrorNotice>}
 
-      <div style={s.grid}>
-        {records.map((r) => {
-          const isCurrent = r.id === currentId;
-          const chips = summaries[r.id] ?? [];
-          const out = outputs[r.id];
-          const record = savedRecords.get(r.id);
-          const combined = !!record?.disasterRecovery;
-          const description = record?.model.foundation.description?.trim();
-          const secondaryRegion = record?.model.foundation.drRegion ?? '';
-          const secondary = secondaries.find((item) => item?.homeLzId === r.id && item.model.foundation.region === secondaryRegion);
-          const errors = record && (combined || out) ? downloadErrors(record) : [];
-          const downloadDisabled = !!downloading || errors.length > 0;
-          const regional = record?.model.foundation.stackScope === 'regional';
-          return (
-            <div key={r.id} style={isCurrent ? { ...s.card, ...s.cardCurrent } : s.card}>
-              <div style={s.accent} />
-              <div style={s.body}>
-                <div style={s.nameRow}>
-                  <span style={s.name}>{r.name}</span>
-                  {(combined || regional) && <span style={s.badge}>DR</span>}
-                  {isCurrent && <span style={s.badge}>This one</span>}
-                </div>
-                {description && <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: 1.5, color: oracle.textMuted, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{description}</p>}
-                {chips.length > 0 && (
-                  <div style={s.summaryRow}>
-                    {chips.map((c) => <span key={c} style={s.chip}>{c}</span>)}
-                  </div>
-                )}
-                <div style={s.meta}>Edited {formatTime(r.updatedAt)}</div>
-
-                {(combined || out) && <div style={s.outBox}>
-                  {out && (
-                    <div style={s.outHead}>
-                      <span style={s.outTitle}>LZ config</span>
-                      {out.stale
-                        ? <span style={s.staleTag} title="The design or deployment format changed. Open Review to regenerate these files.">Stale</span>
-                        : <span style={s.outMeta}>Last generated {formatTime(out.generatedAt)}</span>}
-                    </div>
-                  )}
-                  {errors.length > 0 && <ErrorNotice>{errors.join('\n')}</ErrorNotice>}
-                  <div style={s.outRow}>
-                    {combined && <>
-                      <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'Home' ? 0.5 : 1 }} disabled={downloadDisabled}
-                        title="Download the Home stack configuration" onClick={() => downloadConfig(r.id, 'Home')}>Download LZ config</button>
-                      <button type="button" style={{ ...s.zipBtn, opacity: downloading?.id === r.id && downloading.scope === 'DR' ? 0.5 : 1 }} disabled={downloadDisabled}
-                        title="Download the DR stack configuration" onClick={() => downloadConfig(r.id, 'DR')}>Download LZ DR config</button>
-                    </>}
-                    {!combined && out && !out.stale && (
-                      <button
-                        type="button"
-                        style={{ ...s.zipBtn, opacity: downloading?.id === r.id ? 0.5 : 1 }}
-                        disabled={downloadDisabled}
-                        title="Generate and download the current configuration"
-                        onClick={() => downloadConfig(r.id)}
-                      >
-                        Download LZ config
-                      </button>
-                    )}
-                  </div>
-                </div>}
-              </div>
-              <div style={s.actions}>
-                {record?.previousCombinedDesign && <button type="button" style={s.btn} onClick={() => {
-                  if (!window.confirm('Restore the original Home + DR design? This replaces the current regional edits.')) return;
-                  const restored = restoreCombinedDesign(r.id);
-                  setStorageError(restored.ok ? null : restored.message ?? 'Could not restore the original design.');
-                  reload();
-                }}>Restore original Home + DR</button>}
-                {!isCurrent && (
-                  <button type="button" style={s.open} onClick={() => navigate(`/lz/${r.id}`)}>Open</button>
-                )}
-                {record && !combined && !regional && (secondary
-                  ? <Link to={`/lz/${secondary.id}`} style={{ ...s.btn, minHeight: 44 }}>Edit DR</Link>
-                  : <button type="button" style={{ ...s.btn, minHeight: 44 }} onClick={() => handleCreateDr(r.id, secondaryRegion)}>Create DR</button>)}
-                <button type="button" style={s.danger} onClick={() => handleDelete(r.id, r.name)}>Delete</button>
-              </div>
+      <div className="saved-lz-grid">
+        {families.map(({ primary, secondaries }) => secondaries.length ? (
+          <section key={primary.id} className="saved-lz-family" aria-labelledby={`${listId}-${primary.id}-heading`}>
+            <h3 id={`${listId}-${primary.id}-heading`} className="saved-lz-family-heading">{primary.name} deployments</h3>
+            <div className="saved-lz-cards">
+              {renderCard(primary, true, secondaries)}
+              {secondaries.map((secondary) => renderCard(secondary, true))}
             </div>
-          );
-        })}
+          </section>
+        ) : (
+          <div key={primary.id} className="saved-lz-cards">
+            {renderCard(primary)}
+          </div>
+        ))}
       </div>
     </>
   );

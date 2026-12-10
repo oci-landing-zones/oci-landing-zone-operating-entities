@@ -11,11 +11,11 @@ import { oracle } from '../theme';
 const styles: Record<string, React.CSSProperties> = {
   hero:        { maxWidth: 920, margin: '0 auto', padding: '64px 24px 8px' },
   heroCompact: { maxWidth: 1100, margin: '0 auto', padding: '36px 24px 4px' },
-  eyebrow:{ display: 'inline-block', fontSize: 12, fontWeight: 800, letterSpacing: 1, textTransform: 'uppercase', color: oracle.red, marginBottom: 14 },
   title:        { fontSize: 40, fontWeight: 800, lineHeight: 1.1, marginBottom: 14, color: oracle.ink },
   titleCompact: { fontSize: 28, fontWeight: 800, lineHeight: 1.15, marginBottom: 8, color: oracle.ink },
   sub:    { color: oracle.textMuted, fontSize: 16, lineHeight: 1.55, maxWidth: 640, marginBottom: 28 },
   cta:    { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '13px 26px', fontSize: 15, background: oracle.red, color: '#fff', border: `1px solid ${oracle.redDark}`, borderRadius: 6, cursor: 'pointer', fontWeight: 700 },
+  importAction: { background: oracle.surface, color: oracle.ink, borderColor: oracle.borderStrong },
   actions: { display: 'flex', flexWrap: 'wrap', gap: 12 },
 
   features: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, margin: '48px 0 8px' },
@@ -36,7 +36,6 @@ export default function Hero({ onNew, onImport, compact = false }: {
 }) {
   return (
     <div style={compact ? styles.heroCompact : styles.hero}>
-      <span style={styles.eyebrow}>OCI Landing Zone</span>
       <div style={compact ? styles.titleCompact : styles.title}>OCI Landing Zone Studio</div>
       {!compact && (
         <div style={styles.sub}>
@@ -52,12 +51,12 @@ export default function Hero({ onNew, onImport, compact = false }: {
           </svg>
           New Landing Zone
         </button>
-        <button type="button" style={styles.cta} onClick={onImport}>
+        <button type="button" style={{ ...styles.cta, ...styles.importAction }} onClick={onImport}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ flexShrink: 0 }}>
             <path d="M14 2h4l4 4v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-3M14 2H8a2 2 0 0 0-2 2v3M18 2v4h4" />
             <path d="M2 12h12M10 8l4 4-4 4" />
           </svg>
-          Import
+          Import configuration
         </button>
       </div>
 

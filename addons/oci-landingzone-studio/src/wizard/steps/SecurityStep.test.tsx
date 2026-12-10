@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Children, isValidElement, type ReactNode, type ChangeEvent } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
 import * as wizardContext from '../wizardContext';
 import Switch from '../../components/Switch';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { emptyLzModel } from '../../model/defaults';
 import type { LzModel } from '../../model/types';
 import { WizardProvider, type HomeRegionSource } from '../wizardContext';
-import SecurityStep from './SecurityStep';
+import SecurityStep, { SecuritySummary } from './SecurityStep';
 
 function render(model: LzModel, homeSource?: HomeRegionSource) {
   return renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model} homeSource={homeSource}>
@@ -37,6 +37,69 @@ function findControl(node: ReactNode, predicate: (props: Record<string, unknown>
   return found;
 }
 
+function securitySummary(model: LzModel, homeSource?: HomeRegionSource) {
+  return renderToStaticMarkup(<WizardProvider initialModel={model} homeSource={homeSource}>
+    <SecuritySummary />
+  </WizardProvider>);
+}
+
+describe('Security summary', () => {
+  it.each([1, 2] as const)('reflects CIS %i and the configured Home security services', (level) => {
+    const model = emptyLzModel();
+    model.foundation.cisLevel = level;
+    const summary = securitySummary(model);
+    expect(summary).toContain('aria-label="Security summary"');
+    expect(summary).toContain('<dl class="foundation-facts">');
+    expect(summary).not.toContain('<dt>CIS benchmark</dt>');
+    expect([...summary.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1])).toEqual([
+      'Cloud Guard', 'Vulnerability Scanning (VSS)', 'Security Zones', ...(level === 2 ? ['OCI Vault'] : []),
+    ]);
+    expect(summary.includes('<dt>OCI Vault</dt><dd>Creates a vault and an encryption key for the audit bucket.</dd>')).toBe(level === 2);
+    expect(summary).toContain('<dt>Cloud Guard</dt><dd>Enabled</dd>');
+    expect(summary).toContain(`Recipe 01: CIS Level ${level} · Recipe 02: off`);
+    expect(summary).toContain('<dt>Vulnerability Scanning (VSS)</dt><dd>Enabled</dd>');
+    expect(summary).not.toContain('Additional identity domain');
+    expect(summary).not.toContain('IAM groups');
+  });
+
+  it.each([
+    [false, 'External management selected. Enablement unconfirmed'],
+    [true, 'Enabled and managed externally'],
+  ] as const)('distinguishes external Cloud Guard confirmation (%s) and selected environment zones', (confirmed, status) => {
+    const model = emptyLzModel();
+    Object.assign(model.foundation, { cloudGuardEnabled: false, cloudGuardExistingConfirmed: confirmed,
+      landingZoneSecurityZone: false, vulnerabilityScanningEnabled: false });
+    model.environments[1].securityZone = true;
+    const summary = securitySummary(model);
+    expect(summary).toContain(`<dt>Cloud Guard</dt><dd>${status}</dd>`);
+    expect(summary).toContain('Recipe 01: off · Recipe 02: preprod');
+    expect(summary).toContain('<dt>Vulnerability Scanning (VSS)</dt><dd>Disabled</dd>');
+  });
+
+  it('distinguishes the Secondary CIS level from security controls owned by Home', () => {
+    const dr = emptyLzModel();
+    dr.foundation.stackScope = 'regional';
+    dr.foundation.cisLevel = 2;
+    const home = emptyLzModel();
+    Object.assign(home.foundation, { cisLevel: 1, cloudGuardEnabled: false,
+      cloudGuardExistingConfirmed: true, vulnerabilityScanningEnabled: false });
+    home.environments[0].securityZone = true;
+    const summary = securitySummary(dr, { id: 'primary', model: home });
+    expect(summary).toContain('<dt>OCI Vault</dt>');
+    expect(summary).toContain('Recipe 01: CIS Level 1 · Recipe 02: prod');
+    expect(summary).toContain('Enabled and managed externally');
+    expect(summary).toContain('<dt>Vulnerability Scanning (VSS)</dt><dd>Disabled</dd>');
+  });
+
+  it('directs a standalone Secondary to Home for Cloud Guard and Security Zones', () => {
+    const dr = emptyLzModel();
+    dr.foundation.stackScope = 'regional';
+    const summary = securitySummary(dr);
+    expect(summary).toContain('<dt>Cloud Guard</dt><dd>See the Home Region design</dd>');
+    expect(summary).toContain('<dt>Security Zones</dt><dd>See the Home Region design</dd>');
+  });
+});
+
 describe('Security settings', () => {
   it('starts with Recipe 01 only and additional zones under collapsed Advanced controls', () => {
     const model = emptyLzModel();
@@ -53,14 +116,13 @@ describe('Security settings', () => {
     expect(html).not.toContain('aria-label="Security zone for shared network"');
   });
 
-  it.each([1, 2] as const)('defaults Recipe 01 to baseline CIS %s and places Cloud Guard after zones', (level) => {
+  it.each([1, 2] as const)('defaults Recipe 01 to baseline CIS %s', (level) => {
     const model = emptyLzModel();
     model.foundation.cisLevel = level;
     const html = render(model);
     expect(html).toContain(`Recipe 01 — CIS Level ${level}`);
     expect(html).toMatch(/role="switch" aria-checked="true" aria-label="Enable Recipe 01 Security Zone"/);
     expect(html).not.toContain('id="lz-recipe1-cis-level"');
-    expect(html.indexOf('id="security-zones-title"')).toBeLessThan(html.indexOf('id="security-cloud-guard-title"'));
   });
 
   it('toggles Recipe 01 without changing the baseline or additional zones', () => {
@@ -73,39 +135,28 @@ describe('Security settings', () => {
     expect(model.environments.every((env) => !env.securityZone)).toBe(true);
   });
 
-  it('enables Cloud Guard by default and requests external confirmation when excluded', () => {
+  it('shows Cloud Guard status in the summary and reserves external confirmation for designs that need it', () => {
     const model = emptyLzModel();
-    expect(render(model)).toMatch(/role="switch" aria-checked="true" aria-label="Enable Cloud Guard"/);
+    expect(securitySummary(model)).toContain('<dt>Cloud Guard</dt><dd>Enabled</dd>');
+    const form = render(model);
+    expect(form).not.toContain('security-cloud-guard-title');
+    expect(form).not.toContain('Enable Cloud Guard');
+    expect(form).not.toContain('existing-cloud-guard');
     model.foundation.cloudGuardEnabled = false;
     const html = render(model);
-    expect(html).toContain('id="existing-cloud-guard"');
-    expect(html).toContain('Cloud Guard is already enabled');
+    const zones = html.match(/<section[^>]*aria-labelledby="security-zones-title"[\s\S]*?<\/section>/)?.[0];
+    expect(zones).toContain('id="existing-cloud-guard"');
+    expect(zones).toContain('Cloud Guard is already enabled');
     model.foundation.stackScope = 'regional';
-    expect(render(model)).not.toContain('aria-label="Enable Cloud Guard"');
-    expect(render(model)).toContain('Cloud Guard is managed by the Home Region stack');
+    expect(render(model)).not.toContain('existing-cloud-guard');
   });
 
-  it('resets the external Cloud Guard confirmation when switching ownership', () => {
-    const model = emptyLzModel();
-    model.foundation.cloudGuardExistingConfirmed = true;
-    const setField = vi.fn();
-    vi.spyOn(wizardContext, 'useWizard').mockReturnValue({ model, setField, reset: vi.fn(), vcnErrors: {} });
-    const guard = findControl(renderControls(), (props, type) => type === Switch && props.ariaLabel === 'Enable Cloud Guard');
-    (guard!.onChange as (enabled: boolean) => void)(false);
-    expect(setField).toHaveBeenCalledWith('foundation', {
-      ...model.foundation, cloudGuardEnabled: false, cloudGuardExistingConfirmed: false,
-    });
-  });
-
-  it('updates the saved CIS field and only the selected environment zone', () => {
+  it('updates only the selected environment zone', () => {
     const model = emptyLzModel();
     const original = structuredClone(model);
     const setField = vi.fn();
     vi.spyOn(wizardContext, 'useWizard').mockReturnValue({ model, setField, reset: vi.fn(), vcnErrors: {} });
     const tree = renderControls();
-    const cis = findControl(tree, (props) => props.id === 'lz-cis-level');
-    (cis?.onChange as (event: ChangeEvent<HTMLSelectElement>) => void)({ target: { value: '1' } } as ChangeEvent<HTMLSelectElement>);
-    expect(setField).toHaveBeenCalledWith('foundation', { ...model.foundation, cisLevel: 1 });
     const zone = findControl(tree, (props, type) => type === Switch && props.ariaLabel === 'Security zone for prod');
     (zone?.onChange as (enabled: boolean) => void)(true);
     expect(setField).toHaveBeenLastCalledWith('environments', [
@@ -114,34 +165,6 @@ describe('Security settings', () => {
     expect(model).toEqual(original);
   });
 
-  it('offers Bastion in Security, disabled by default', () => {
-    const html = render(emptyLzModel());
-    expect(html).toContain('aria-label="Enable OCI Bastion"');
-    expect(html).not.toContain('id="lz-bastion-client-cidrs"');
-  });
-
-  it('shows enabled Bastion settings with accessible errors and the access guide', () => {
-    const model = emptyLzModel();
-    Object.assign(model, { bastion: { enabled: true, clientCidrs: '0.0.0.0/0', maxSessionTtlInSeconds: 3600 } });
-    const html = render(model);
-    expect(html).toContain('id="lz-bastion-client-cidrs"');
-    expect(html).toContain('id="lz-bastion-session-duration"');
-    expect(html).toContain('lz-bastion-client-cidrs-error');
-    expect(html).toContain('hub management subnet');
-    expect(html).toContain('aria-label="About OCI Bastion"');
-    expect(html).toContain('popover="auto"');
-    expect(html).toContain('Oracle documents access within the Bastion&#x27;s VCN.');
-    expect(html).toContain('The service remains deployed until you remove it.');
-    expect(html).toContain('approved public IPv4 address OCI sees from your workstation or corporate internet gateway');
-    expect(html).toContain('Limit how long each access session can stay open.');
-    const intro = html.match(/<p id="foundation-bastion-intro"[^>]*>(.*?)<\/p>/)?.[1];
-    expect(intro).toContain('Access private databases and virtual machines');
-    expect(intro).toContain('Studio includes the service in your deployment files.');
-    expect(intro).not.toContain('SOCKS5');
-    expect(html).toContain('/addons/oci-bastion/README.md');
-  });
-
-
   it.each([1, 2] as const)('preserves the saved CIS level %s and environment zone choices', (cisLevel) => {
     const model = emptyLzModel();
     model.foundation.cisLevel = cisLevel;
@@ -149,7 +172,9 @@ describe('Security settings', () => {
     model.environments[1].securityZone = false;
     const original = structuredClone(model);
     const html = render(model);
-    expect(html).toContain(`<option value="${cisLevel}" selected="">`);
+    expect(html).toContain(`Recipe 01 — CIS Level ${cisLevel}`);
+    expect(html).not.toContain('id="lz-cis-level"');
+    expect(html).not.toContain('aria-label="About CIS benchmark level"');
     expect(html).toMatch(/role="switch" aria-checked="true" aria-label="Security zone for prod"/);
     expect(html).toMatch(/role="switch" aria-checked="false" aria-label="Security zone for preprod"/);
     expect(html).not.toContain('Environment 1 name');
@@ -159,7 +184,7 @@ describe('Security settings', () => {
   it('explains how to add environments for an empty design', () => {
     const model = emptyLzModel();
     model.environments = [];
-    expect(render(model)).toContain('Add environments in Foundation to configure Security Zones.');
+    expect(render(model)).toContain('Add environments in Foundations → Foundation → Environments to configure Security Zones.');
   });
 
   it('shows Home zone choices as read-only in linked DR', () => {
@@ -197,32 +222,11 @@ describe('Security settings', () => {
   });
 });
 
-it('places VSS below Cloud Guard, enabled by default, and lets it be excluded independently', () => {
+it('shows VSS only in the summary for both enabled and disabled designs', () => {
   const model = emptyLzModel();
-  const html = render(model);
-  expect(html).toContain('Vulnerability Scanning (VSS)');
-  expect(html.indexOf('id="security-vss-title"')).toBeGreaterThan(html.indexOf('id="security-cloud-guard-title"'));
-  expect(html.indexOf('id="security-vss-title"')).toBeLessThan(html.indexOf('id="foundation-bastion-title"'));
-  expect(html).toMatch(/role="switch" aria-checked="true" aria-label="Enable Vulnerability Scanning"/);
-  const setField = vi.fn();
-  vi.spyOn(wizardContext, 'useWizard').mockReturnValue({ model, setField, reset: vi.fn(), vcnErrors: {} });
-  const control = findControl(renderControls(), (props, type) => type === Switch && props.ariaLabel === 'Enable Vulnerability Scanning');
-  (control!.onChange as (enabled: boolean) => void)(false);
-  expect(setField).toHaveBeenCalledWith('foundation', { ...model.foundation, vulnerabilityScanningEnabled: false });
-});
-
-it('allows the regional deployment to configure its own VSS selection', () => {
-  const model = emptyLzModel(); model.foundation.stackScope = 'regional';
-  const html = render(model);
-  expect(html).toContain('aria-label="Enable Vulnerability Scanning"');
-});
-
-it('shows linked DR VSS as inherited from Home without an independent switch', () => {
-  const primary = emptyLzModel(); primary.foundation.vulnerabilityScanningEnabled = false;
-  const dr = emptyLzModel(); dr.foundation.stackScope = 'regional';
-  const html = render(dr, { id: 'primary', model: primary });
-  expect(html).toContain('VSS is inherited from the Home Region configuration');
-  expect(html).not.toContain('aria-label="Enable Vulnerability Scanning"');
-  const section = html.match(/<section[^>]*aria-labelledby="security-vss-title"[\s\S]*?<\/section>/)?.[0];
-  expect(section).toContain('Off');
+  for (const enabled of [true, false]) {
+    model.foundation.vulnerabilityScanningEnabled = enabled;
+    expect(render(model)).not.toContain('Vulnerability Scanning');
+    expect(securitySummary(model)).toContain(`<dt>Vulnerability Scanning (VSS)</dt><dd>${enabled ? 'Enabled' : 'Disabled'}</dd>`);
+  }
 });

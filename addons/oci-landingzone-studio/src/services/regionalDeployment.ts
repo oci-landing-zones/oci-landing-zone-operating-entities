@@ -20,10 +20,10 @@ export function validateRegionalDeployment(model: LzModel, primary?: LzModel | n
   const foundation = model.foundation;
   const errors = Object.values(foundationRegionErrors(foundation))
     .filter((error): error is string => error !== null)
-    .map((error) => `Foundation → Deployment: ${error}`);
+    .map((error) => `Foundations → Deployment: ${error}`);
   if (primary && foundation.stackScope === 'regional' && foundation.cisLevel === 2 && foundation.region
     && (primary.foundation.deploymentMode === 'primary-only' || primary.foundation.drRegion !== foundation.region)) {
-    errors.push('Foundation → Deployment: Select this Secondary region in the linked Primary configuration. Review and apply the updated Primary deployment before deploying CIS Level 2 in Secondary.');
+    errors.push('Foundations → Deployment: Select this Secondary region in the linked Primary configuration. Review and apply the updated Primary deployment before deploying CIS Level 2 in Secondary.');
   }
   return errors;
 }

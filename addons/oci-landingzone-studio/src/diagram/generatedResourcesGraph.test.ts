@@ -56,6 +56,16 @@ describe('generated diagram resource groups', () => {
     expect(security.nodes.some((node) => node.resourceKind === 'securityrecipes')).toBe(true);
   });
 
+  it('places the generated Cloud Guard target above the landing zone, separate from the regional scanning recipe', () => {
+    const source = inventory();
+    source.groups.push({ id: 'cloudguard:root', kind: 'cloudguard', compartmentKey: 'root', items: [{ key: 'CG-TGT-ROOT-KEY', name: 'cg-tgt-root' }] });
+    const graph = buildGraph(emptyLzModel(), 1, {}, undefined, [], source);
+    const cloudGuard = graph.nodes.find((node) => node.resourceKind === 'cloudguard')!;
+    expect(cloudGuard).toMatchObject({ label: 'Cloud Guard', parentId: 'tenancy', resourceItems: [{ key: 'CG-TGT-ROOT-KEY', name: 'cg-tgt-root' }] });
+    expect(cloudGuard.y + cloudGuard.height).toBeLessThan(graph.nodes.find((node) => node.id === 'landingzone')!.y);
+    expect(graph.nodes.find((node) => node.resourceKind === 'scanning')).toMatchObject({ label: 'Vulnerability Scanning', parentId: 'cmp-security' });
+  });
+
   it.each([1, 5])('places a full-width identity-domain panel inside its owner at step %s', (step) => {
     const source = inventory();
     source.groups.push({ id: 'identitydomain:COMMON', kind: 'identitydomain', compartmentKey: 'root',
@@ -106,7 +116,11 @@ describe('generated diagram resource groups', () => {
     const items = Array.from({ length: 52 }, (_, i) => ({
       key: `alarm-${i}`, name: `al-lz-security-audit-connector-internal-errors-${i}`,
     }));
-    source.groups.push({ id: 'security-alarms', kind: 'alarms', compartmentKey: 'security', items });
+    source.groups.push(
+      { id: 'security-alarms', kind: 'alarms', compartmentKey: 'security', items },
+      { id: 'audit-archive', kind: 'auditbucket', compartmentKey: 'security', items: [{ key: 'bucket', name: 'audit-archive' }] },
+      { id: 'audit-delivery', kind: 'auditconnector', compartmentKey: 'security', items: [{ key: 'connector', name: 'audit-delivery' }] },
+    );
     const diagram = buildGraph(emptyLzModel(), 6, {}, undefined, [], source);
     const cards = diagram.nodes.filter((node) => node.kind === 'resourcegroup' && node.parentId === 'cmp-security');
     const alarms = cards.find((card) => card.resourceKind === 'alarms')!;

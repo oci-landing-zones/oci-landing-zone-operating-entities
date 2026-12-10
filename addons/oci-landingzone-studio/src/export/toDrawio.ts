@@ -1,6 +1,6 @@
 import type { DiagramModel, DiagramNode } from '../model/types';
 import { oracle } from '../theme';
-import { SHIELD_SVG } from '../diagram/shieldSvg';
+import { securityZoneRecipe, SHIELD_SVG } from '../diagram/shieldSvg';
 import { ROUTE_TABLE_SVG } from '../diagram/routeTableSvg';
 import { IGW_SVG, NATGW_SVG, SGW_SVG, FIREWALL_SVG, LB_SVG, NLB_SVG, OSN_SVG, DRG_SVG, VM_SVG } from '../diagram/icons';
 import { absoluteNodeRects, diagramBounds } from '../diagram/flowGeometry';
@@ -32,13 +32,15 @@ const ICON_URIS: Record<string, string> = {
 const CAPTION_COLORS = { green: '#1E7B2F', orange: '#C25425' } as const;
 
 /** A Security Zone shield, anchored to the top-right of its compartment cell. */
-function shieldCell(node: DiagramNode): string {
+function shieldCells(node: DiagramNode): string[] {
+  if (!node.secure || (node.kind !== 'compartment' && node.kind !== 'landingzone')) return [];
   const style = `shape=image;imageAspect=0;aspect=fixed;noLabel=1;image=${SHIELD_URI};`;
-  return (
-    `        <mxCell id="${node.id}-shield" value="" style="${style}" vertex="1" parent="${node.id}">\n` +
-    `          <mxGeometry x="${node.width - 22}" y="5" width="15" height="15" as="geometry" />\n` +
-    `        </mxCell>`
-  );
+  return [
+    vertexCell(`${node.id}-shield`, '', style, node.width - 78, 5, 15, 15, node.id),
+    vertexCell(`${node.id}-shield-label`, securityZoneRecipe(node.kind),
+      `text;html=1;align=left;verticalAlign=middle;fontStyle=1;fontSize=11;fontColor=${oracle.greenDark};`,
+      node.width - 60, 5, 55, 15, node.id),
+  ];
 }
 
 /** An Oracle Services Network glyph straddling the bottom-right corner of a VCN. */
@@ -298,9 +300,7 @@ function drawioPageXml(diagram: DiagramModel, diagramName: string, pageId: strin
   const nodeCells = diagram.nodes.map((n) =>
     n.parentId ? nodeCell(n) : nodeCell(n, offsetX, offsetY),
   );
-  const shieldCells = diagram.nodes
-    .filter((n) => n.kind === 'compartment' && n.secure)
-    .map(shieldCell);
+  const zoneCells = diagram.nodes.flatMap(shieldCells);
   const routeTableCells = diagram.nodes
     .filter((n) => n.kind === 'subnet')
     .map(routeTableCell);
@@ -408,7 +408,7 @@ function drawioPageXml(diagram: DiagramModel, diagramName: string, pageId: strin
     `      <root>\n` +
     `        <mxCell id="0" />\n` +
     `        <mxCell id="1" parent="0" />\n` +
-    [...nodeCells, ...shieldCells, ...routeTableCells, ...osnCells, ...backendCells, ...iconCells, ...endpointCells, ...gatewayChildCells, ...publicBadgeCells, ...structuralCells, ...flowCases, ...edgeCells, ...flowAnnotations].join('\n') + '\n' +
+    [...nodeCells, ...zoneCells, ...routeTableCells, ...osnCells, ...backendCells, ...iconCells, ...endpointCells, ...gatewayChildCells, ...publicBadgeCells, ...structuralCells, ...flowCases, ...edgeCells, ...flowAnnotations].join('\n') + '\n' +
     `      </root>\n` +
     `    </mxGraphModel>\n` +
     `  </diagram>\n`

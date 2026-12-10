@@ -12,7 +12,7 @@ describe('Bastion configuration', () => {
     expect(validateBastion(restored)).toEqual([]);
   });
 
-  it('emits the root capability from Foundations and retains disabled inputs after reopening', () => {
+  it('exports the top-level Bastion configuration and retains disabled inputs after reopening', () => {
     const model = emptyLzModel();
     model.bastion = { ...defaultBastion(), enabled: true, clientCidrs: '203.0.113.10/32\n198.51.100.0/24' };
     expect(buildConfig(model).bastion).toEqual({
@@ -31,7 +31,7 @@ describe('Bastion configuration', () => {
   it.each(['', '0.0.0.0/0', '::1/128', '203.0.113.10/24', '203.0.113.010/32', '203.0.113.10/032', 'not-a-cidr'])('rejects an invalid enabled client allowlist: %j', (clientCidrs) => {
     const model = emptyLzModel();
     model.bastion = { ...defaultBastion(), enabled: true, clientCidrs };
-    expect(validateBastion(model).length).toBeGreaterThan(0);
+    expect(validateBastion(model)).toEqual([expect.stringMatching(/^Hub Network → OCI Bastion:/)]);
   });
 
   it('accepts 20 canonical client CIDRs and rejects 21', () => {

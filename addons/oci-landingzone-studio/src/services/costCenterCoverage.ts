@@ -75,7 +75,9 @@ function recommendations(resources: readonly UncoveredCostResource[], model: LzM
 
 export function costCenterCoverageError(resources: readonly UncoveredCostResource[], model?: LzModel): string | null {
   if (!resources.length) return null;
-  const advice = model ? recommendations(resources, model).join(' ') : 'Update the Platform, Environment and Project filters in Governance → tag-lz-cost-center before downloading.';
+  const advice = model?.foundation.stackScope === 'regional'
+    ? 'Adjust cost center coverage in the Primary configuration. For a standalone Secondary, correct the filters in its configuration file and import it again.'
+    : model ? recommendations(resources, model).join(' ') : 'Update the Platform, Environment and Project filters in Foundations → Governance → tag-lz-cost-center before downloading.';
   return `${resources.length} ${resources.length === 1 ? 'resource has' : 'resources have'} no cost center. ${advice} Files with unassigned cost centers cannot be downloaded.`;
 }
 import type { BusinessUnitScope, LzModel } from '../model/types';

@@ -1,26 +1,38 @@
 import { WIZARD_STEP } from './wizardSteps';
 import type { LzModel } from '../model/types';
 import type { GeneratedResourceInventory, ResourceKind } from '../services/generatedResources';
-import { DEFAULT_DOMAIN_GROUP_ID } from '../diagram/identityDomains';
 import { generatorNames } from '../services/generatorNaming';
 
 const firstStep: Record<ResourceKind, number> = {
-  identitydomain: WIZARD_STEP.security,
-  bastion: WIZARD_STEP.security,
+  identitydomain: WIZARD_STEP.iam,
+  iampolicies: WIZARD_STEP.iam,
+  bastion: WIZARD_STEP.network,
+  cloudguard: WIZARD_STEP.security,
   vault: WIZARD_STEP.security,
+  vaultkeys: WIZARD_STEP.security,
   scanning: WIZARD_STEP.security,
   securityrecipes: WIZARD_STEP.security,
   budgets: WIZARD_STEP.governance,
   requiredtags: WIZARD_STEP.governance,
-  notifications: WIZARD_STEP.governance,
-  flowlogs: WIZARD_STEP.governance,
-  events: WIZARD_STEP.governance,
-  alarms: WIZARD_STEP.governance,
+  notifications: WIZARD_STEP.observability,
+  flowlogs: WIZARD_STEP.observability,
+  events: WIZARD_STEP.observability,
+  alarms: WIZARD_STEP.observability,
+  auditbucket: WIZARD_STEP.observability,
+  auditconnector: WIZARD_STEP.observability,
 };
+
+export function showsIdentityDomainLayer(step: number) {
+  return step === WIZARD_STEP.iam || step === WIZARD_STEP.review;
+}
+
+export function showsSecurityLayer(step: number) {
+  return step === WIZARD_STEP.security || step === WIZARD_STEP.observability || step === WIZARD_STEP.review;
+}
 
 /** Project a Factory snapshot onto the actual wizard tab, independently of routing layers. */
 export function resourceInventoryForStep(model: LzModel, inventory: GeneratedResourceInventory, step: number): GeneratedResourceInventory {
-  if (step >= WIZARD_STEP.governance) return inventory;
+  if (step >= WIZARD_STEP.review) return inventory;
   const compartments = new Map(inventory.compartments.map((entry) => [entry.key, entry]));
   const environments = new Map(model.environments.map((env, index) => {
     const name = env.name.trim() || `env${index + 1}`;
@@ -45,5 +57,13 @@ export function resourceInventoryForStep(model: LzModel, inventory: GeneratedRes
     return step >= WIZARD_STEP.security;
   }
 
-  return { ...inventory, groups: inventory.groups.filter((group) => (group.id === DEFAULT_DOMAIN_GROUP_ID || step >= firstStep[group.kind]) && ownerIsVisible(group.compartmentKey)) };
+  const includeDomains = showsIdentityDomainLayer(step);
+  const groups = inventory.groups.filter((group) => {
+    if (group.kind === 'identitydomain' && !includeDomains) return false;
+    if (firstStep[group.kind] === WIZARD_STEP.security && !showsSecurityLayer(step)) return false;
+    if (group.kind === 'bastion' && (step === WIZARD_STEP.governance || step === WIZARD_STEP.observability)) return false;
+    return step >= firstStep[group.kind] && ownerIsVisible(group.compartmentKey);
+  });
+  if (step === WIZARD_STEP.observability && inventory.auditArchive) groups.push(...inventory.auditArchive);
+  return { ...inventory, groups };
 }

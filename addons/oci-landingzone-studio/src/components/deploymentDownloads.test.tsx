@@ -145,7 +145,7 @@ describe('deployment downloads use the current factory', () => {
     expect(serializeConfig(model)).toBe(config);
     const review = renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Home" /></WizardProvider></MemoryRouter>);
     const card = () => renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
-    const message = 'Governance → Notifications (all topics): Enter valid email addresses separated by commas.';
+    const message = 'Foundations → Observability → Notifications (all topics): Enter valid email addresses separated by commas.';
     expect(review).toContain(message);
     expect(card()).toContain(message);
     expect(card()).toMatch(/<button[^>]*disabled=""[^>]*>Download LZ config/);

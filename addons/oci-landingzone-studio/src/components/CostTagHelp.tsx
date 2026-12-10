@@ -10,7 +10,7 @@ const tagHelp: Partial<Record<string, ReactElement>> = {
   'tag-lz-environment': <>
     <p>Identifies the environment to which a resource belongs.</p>
     <p><b>Default values</b><br />shared is always available. New designs also start with prod and preprod.</p>
-    <p><b>Configuration</b><br />Edit environment names in Foundation. Governance uses those names as tag values.</p>
+    <p><b>Configuration</b><br />Edit environment names in Foundations → Foundation → Environments. Governance uses those names as tag values.</p>
   </>,
   'tag-lz-project': <>
     <p>Identifies the project associated with a resource.</p>

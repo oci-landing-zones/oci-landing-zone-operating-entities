@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { gzipSync, strFromU8, strToU8 } from 'fflate';
 import {
-  createLZ, createDrLZ, configureSecondaryLZ, linkedHomeRecord, defaultLzName, deleteLZ, duplicateLZ, getLZ, listLZs, renameLZ, saveLZ, saveOutputs, saveDisasterRecoveryLZ, getOutputs, restoreCombinedDesign,
+  createLZ, createDrLZ, configureSecondaryLZ, findLinkedSecondary, linkedHomeRecord, defaultLzName, deleteLZ, duplicateLZ, getLZ, listLZs, renameLZ, saveLZ, saveOutputs, saveDisasterRecoveryLZ, getOutputs, restoreCombinedDesign,
 } from './lzStore';
 import { emptyLzModel, envNetworkDefaults } from '../model/defaults';
 import { createDrDraft } from './disasterRecoveryDesign';
@@ -221,6 +221,35 @@ describe('lzStore', () => {
     expect(listLZs()[0].name).toBe('New');
   });
 
+  it('renames all linked Secondaries by ID, including previously customized names', () => {
+    const primary = createSaved('Customer LZ');
+    const other = createSaved('Customer LZ');
+    const first = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    const second = configureSecondaryLZ(primary.id, 'ca-toronto-1').record!;
+    const unrelated = createDrLZ(other.id).record!;
+    renameLZ(first.id, 'Amsterdam recovery');
+    expect(renameLZ(primary.id, 'Finance').ok).toBe(true);
+    for (const child of [first, second]) {
+      expect(getLZ(child.id)).toMatchObject({ name: 'Finance DR', homeLzId: primary.id });
+      expect(listLZs().find(({ id }) => id === child.id)?.name).toBe('Finance DR');
+    }
+    expect(getLZ(unrelated.id)?.name).toBe('Customer LZ DR');
+  });
+
+  it('restores earlier names when a linked rename fails', () => {
+    const primary = createSaved('Original');
+    const child = createDrLZ(primary.id).record!;
+    const write = window.localStorage.setItem.bind(window.localStorage);
+    window.localStorage.setItem = (key, value) => {
+      if (key === 'lzng.lz.index') throw new Error('quota');
+      write(key, value);
+    };
+    expect(renameLZ(primary.id, 'Changed').ok).toBe(false);
+    expect(getLZ(primary.id)?.name).toBe('Original');
+    expect(getLZ(child.id)?.name).toBe('Original DR');
+    expect(listLZs().map((entry) => entry.name).sort()).toEqual(['Original', 'Original DR']);
+  });
+
   it('does not commit an empty name', () => {
     const rec = createSaved('Keep me');
     expect(renameLZ(rec.id, '   ')).toMatchObject({ ok: false, message: expect.stringMatching(/cannot be empty/) });
@@ -301,6 +330,36 @@ describe('linked DR records', () => {
     expect(reopened.model.network.hubVcnCidr).toBe('172.26.0.0/21');
     expect(getLZ(primary.id)!.model.foundation).toMatchObject({ drRegion: 'eu-amsterdam-1', deploymentMode: 'primary-secondary' });
     expect(listLZs()).toHaveLength(3);
+  });
+
+  it('reuses a draft when assigning its first region and reopens it after switching to Only Primary', () => {
+    const home = createLZ('Home', emptyLzModel()).record!;
+    const draft = createDrLZ(home.id).record!;
+    draft.model.network.hubVcnCidr = '172.26.0.0/21';
+    saveLZ(draft.id, draft.model);
+    expect(createDrLZ(home.id).record?.id).toBe(draft.id);
+    const assigned = configureSecondaryLZ(home.id, 'ca-toronto-1').record!;
+    expect(assigned.id).toBe(draft.id);
+    expect(assigned.model.foundation).toMatchObject({ region: 'ca-toronto-1', regionShortName: 'yyz' });
+    expect(assigned.model.network.hubVcnCidr).toBe('172.26.0.0/21');
+    saveLZ(home.id, home.model);
+    expect(createDrLZ(home.id).record?.id).toBe(draft.id);
+    expect(listLZs()).toHaveLength(2);
+  });
+
+  it('finds only a saved Secondary matching both Primary and region and reflects removal', () => {
+    const model = emptyLzModel();
+    model.foundation.tenancyHomeRegion = 'eu-frankfurt-1';
+    const primary = createLZ('First', model).record!;
+    const other = createLZ('Second', model).record!;
+    const target = 'eu-amsterdam-1';
+    const linked = configureSecondaryLZ(primary.id, target).record!;
+    expect(createLZ('Standalone', linked.model).ok).toBe(true);
+    expect(findLinkedSecondary(primary.id, target)?.id).toBe(linked.id);
+    expect(findLinkedSecondary(other.id, target)).toBeNull();
+    expect(findLinkedSecondary(primary.id, 'eu-paris-1')).toBeNull();
+    expect(deleteLZ(linked.id).ok).toBe(true);
+    expect(findLinkedSecondary(primary.id, target)).toBeNull();
   });
 
   it.each([
@@ -506,8 +565,9 @@ describe('linked DR records', () => {
 
   it('rolls back linked creation and save failures without writing the Home record', () => {
     const home = createSaved('Home');
-    const dr = createDrLZ(home.id).record!;
+    const dr = configureSecondaryLZ(home.id, 'eu-amsterdam-1').record!;
     const drBefore = window.localStorage.getItem(`lzng.lz.${dr.id}`);
+    home.model.foundation.drRegion = 'eu-madrid-1';
     home.model.environments[0].name = 'new-name';
     saveLZ(home.id, home.model);
     const homeBefore = window.localStorage.getItem(`lzng.lz.${home.id}`);

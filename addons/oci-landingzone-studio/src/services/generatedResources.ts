@@ -1,7 +1,10 @@
-export type ResourceKind = 'bastion' | 'alarms' | 'events' | 'vault' | 'scanning' | 'notifications' | 'flowlogs' | 'securityrecipes' | 'identitydomain' | 'budgets' | 'requiredtags';
+export type ResourceKind = 'iampolicies' | 'vaultkeys' | 'auditbucket' | 'auditconnector' | 'bastion' | 'cloudguard' | 'alarms' | 'events' | 'vault' | 'scanning' | 'notifications' | 'flowlogs' | 'securityrecipes' | 'identitydomain' | 'budgets' | 'requiredtags';
 
 export const GENERATED_RESOURCE_COLLECTIONS = [
+  { kind: 'auditbucket', configuration: 'service_connectors_configuration', collection: 'buckets' },
+  { kind: 'auditconnector', configuration: 'service_connectors_configuration', collection: 'service_connectors' },
   { kind: 'bastion', configuration: 'bastions_configuration', collection: 'bastions' },
+  { kind: 'cloudguard', configuration: 'cloud_guard_configuration', collection: 'targets' },
   { kind: 'budgets', configuration: 'budgets_configuration', collection: 'budgets' },
   { kind: 'requiredtags', configuration: 'tags_configuration', collection: 'namespaces' },
   { kind: 'identitydomain', configuration: 'identity_domains_configuration', collection: 'identity_domains' },
@@ -9,17 +12,24 @@ export const GENERATED_RESOURCE_COLLECTIONS = [
   { kind: 'events', configuration: 'events_configuration', collection: 'event_rules' },
   { kind: 'events', configuration: 'home_region_events_configuration', collection: 'event_rules' },
   { kind: 'alarms', configuration: 'alarms_configuration', collection: 'alarms' },
+  { kind: 'iampolicies', configuration: 'policies_configuration', collection: 'supplied_policies' },
+  { kind: 'vaultkeys', configuration: 'vaults_configuration', collection: 'keys' },
   { kind: 'vault', configuration: 'vaults_configuration', collection: 'vaults' },
   { kind: 'scanning', configuration: 'scanning_configuration', collection: 'host_recipes' },
   { kind: 'scanning', configuration: 'scanning_configuration', collection: 'container_recipes' },
+  { kind: 'scanning', configuration: 'scanning_configuration', collection: 'host_targets' },
+  { kind: 'scanning', configuration: 'scanning_configuration', collection: 'container_targets' },
   { kind: 'notifications', configuration: 'notifications_configuration', collection: 'topics' },
   { kind: 'securityrecipes', configuration: 'security_zones_configuration', collection: 'recipes' },
   { kind: 'flowlogs', configuration: 'logging_configuration', collection: 'log_groups' },
 ] as const satisfies readonly { kind: ResourceKind; configuration: string; collection: string }[];
 
 export interface GeneratedResourceInventory {
+  deploymentDetails?: GeneratedResourceInventory['groups'];
+  auditArchive?: GeneratedResourceInventory['groups'];
+  iamPolicies?: { key: string; name: string }[];
   compartments: { key: string; name: string; parentKey?: string }[];
-  groups: { id: string; kind: ResourceKind; compartmentKey: string; items: { key: string; name: string; subnetKey?: string; scope?: { platform: string; environment: string; project: string } }[] }[];
+  groups: { id: string; kind: ResourceKind; compartmentKey: string; items: { key: string; name: string; subnetKey?: string; kmsKey?: string; homeRegion?: boolean; scope?: { platform: string; environment: string; project: string } }[] }[];
 }
 
 type Obj = Record<string, unknown>;
@@ -53,8 +63,15 @@ export function extractGeneratedResources(artifacts: Record<string, unknown>, co
 
   const groups = new Map<string, GeneratedResourceInventory['groups'][number]>();
   const outputs = Object.entries(artifacts).filter(([filename]) => !filename.endsWith('_pre.json')).map(([, artifact]) => object(artifact));
+  const iamPolicies = new Map<string, string>();
   // Resolve domain definitions first: extension artifacts can contribute groups separately.
   for (const output of outputs) {
+    for (const [key, policy] of Object.entries(object(object(output.policies_configuration).supplied_policies))) {
+      const name = text(object(policy).name);
+      if (!name) throw new Error(`Generated IAM policy ${key} has no name.`);
+      if (iamPolicies.has(key) && iamPolicies.get(key) !== name) throw new Error(`Generated IAM policy ${key} has conflicting names.`);
+      iamPolicies.set(key, name);
+    }
     const config = object(output.identity_domains_configuration);
     for (const [key, value] of Object.entries(object(config.identity_domains))) {
       const domain = object(value);
@@ -98,21 +115,27 @@ export function extractGeneratedResources(artifacts: Record<string, unknown>, co
       }
     }
   }
-  const collect = (kind: ResourceKind, configuration: unknown, collection: string, keep?: Set<string>) => {
+  const collect = (kind: ResourceKind, configuration: unknown, collection: string, keep?: Set<string>, homeRegion = false) => {
     const config = object(configuration);
     for (const [key, value] of Object.entries(object(config[collection]))) {
       if (keep && !keep.has(key)) continue;
       const resource = object(value);
       const name = text(resource.event_display_name) || text(resource.display_name) || text(resource.name);
       if (!name) continue;
-      const compartmentKey = text(resource.compartment_id) || text(config.default_compartment_id) || (kind === 'budgets' ? 'TENANCY-ROOT' : '');
+      const vault = kind === 'vaultkeys' ? object(object(config.vaults)[text(resource.vault_key)]) : {};
+      const compartmentKey = text(resource.compartment_id) || text(vault.compartment_id) || text(config.default_compartment_id)
+        || (kind === 'budgets' || kind === 'iampolicies' ? 'TENANCY-ROOT' : '');
       if (!compartmentKey) throw new Error(`Generated resource ${key} has no owning compartment reference.`);
       const id = `${kind}:${compartmentKey}`;
-      let group = groups.get(id);
-      if (!group) { group = { id, kind, compartmentKey, items: [] }; groups.set(id, group); }
+      const deploymentOnly = kind === 'iampolicies' || kind === 'vaultkeys'
+        || (kind === 'scanning' && (collection === 'host_targets' || collection === 'container_targets'));
+      const groupKey = deploymentOnly ? `deployment:${id}` : id;
+      let group = groups.get(groupKey);
+      if (!group) { group = { id, kind, compartmentKey, items: [] }; groups.set(groupKey, group); }
       const existing = group.items.find((item) => item.key === key);
       if (existing && existing.name !== name) throw new Error(`Generated resource ${key} has conflicting names.`);
-      if (!existing) group.items.push({ key, name, ...scopeOf(resource),
+      if (!existing) group.items.push({ key, name, ...scopeOf(resource), ...(homeRegion ? { homeRegion: true } : {}),
+        ...(kind === 'auditbucket' && text(resource.kms_key_id) ? { kmsKey: text(resource.kms_key_id) } : {}),
         ...(kind === 'bastion' && text(resource.subnet_id ?? config.default_subnet_id)
           ? { subnetKey: text(resource.subnet_id ?? config.default_subnet_id) } : {}),
       });
@@ -128,7 +151,7 @@ export function extractGeneratedResources(artifacts: Record<string, unknown>, co
         ...Object.values(object(config.service_logs)).map(object)
           .filter((log) => log.service === 'flowlogs' && ['vcn', 'subnet'].includes(text(log.category))),
       ].map((flow) => text(flow.log_group_id)).filter(Boolean)) : undefined;
-      collect(kind, config, collection, flowGroups);
+      collect(kind, config, collection, flowGroups, configuration === 'home_region_events_configuration');
     }
   }
   const byKey = new Map<string, GeneratedResourceInventory['compartments'][number]>();
@@ -147,9 +170,19 @@ export function extractGeneratedResources(artifacts: Record<string, unknown>, co
       key = compartment.parentKey;
     }
   }
-  return { compartments, groups: [...groups.values()].sort((a, b) => a.id.localeCompare(b.id)).map((group) => ({
-    ...group, items: group.kind === 'identitydomain'
-      ? [group.items[0], ...group.items.slice(1).sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))]
-      : group.items.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key)),
-  })) };
+  const policies = Array.from(iamPolicies, ([key, name]) => ({ key, name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  const sortedEntries = [...groups.entries()].sort((a, b) => a[1].id.localeCompare(b[1].id));
+  const auditArchive: GeneratedResourceInventory['groups'] = [];
+  const deploymentDetails: GeneratedResourceInventory['groups'] = [];
+  const generalGroups: GeneratedResourceInventory['groups'] = [];
+  for (const [groupKey, group] of sortedEntries) {
+    const byName = (a: typeof group.items[number], b: typeof group.items[number]) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
+    const sorted = { ...group, items: group.kind === 'identitydomain'
+      ? [group.items[0], ...group.items.slice(1).sort(byName)] : group.items.sort(byName) };
+    if (group.kind === 'auditbucket' || group.kind === 'auditconnector') auditArchive.push(sorted);
+    else if (groupKey.startsWith('deployment:')) deploymentDetails.push(sorted);
+    else generalGroups.push(sorted);
+  }
+  return { compartments, iamPolicies: policies, groups: generalGroups, auditArchive, deploymentDetails };
 }

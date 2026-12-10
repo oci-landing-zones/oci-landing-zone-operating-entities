@@ -7,13 +7,13 @@ class Canvas extends EventTarget {
   getBoundingClientRect() { return { left: 20, top: 30 }; }
 }
 const touch = (identifier: number, clientX: number, clientY: number) => ({ identifier, clientX, clientY });
-function setup() {
+function setup(manualZoom = true) {
   const canvas = new Canvas();
   let viewport: Viewport = { x: 0, y: 0, zoom: 1 };
   const onHint = vi.fn();
   const setViewport = vi.fn((next: Viewport) => { viewport = next; });
   const cleanup = attachCooperativeGestures(canvas as unknown as HTMLElement, {
-    getViewport: () => viewport, setViewport, onHint, minZoom: 0.2, maxZoom: 4,
+    getViewport: () => viewport, setViewport, onHint, minZoom: 0.2, maxZoom: 4, manualZoom,
   });
   const send = (type: string, touches: ReturnType<typeof touch>[]) => {
     const event = Object.assign(new Event(type, { cancelable: true }), { touches });
@@ -49,6 +49,15 @@ describe('cooperative diagram gestures', () => {
     state.canvas.dispatchEvent(wheel);
     expect(state.onHint).toHaveBeenLastCalledWith(null);
     expect(state.setViewport).not.toHaveBeenCalled();
+    state.cleanup();
+  });
+  it('keeps the current scale when two fingers pan and pinch a diagram with manual zoom disabled', () => {
+    const state = setup(false);
+    state.send('touchstart', [touch(1, 100, 100), touch(2, 200, 100)]);
+    state.send('touchmove', [touch(1, 80, 120), touch(2, 280, 120)]);
+    expect(state.viewport()).toEqual({ x: 30, y: 20, zoom: 1 });
+    state.canvas.dispatchEvent(new Event('wheel'));
+    expect(state.onHint).toHaveBeenLastCalledWith(null);
     state.cleanup();
   });
   it('pinches around the finger midpoint and respects zoom limits', () => {

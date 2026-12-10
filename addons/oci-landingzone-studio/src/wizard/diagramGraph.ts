@@ -1,7 +1,7 @@
 import { WIZARD_STEP } from './wizardSteps';
 import type { GeneratedResourceInventory } from '../services/generatedResources';
 import { withTenancyDomains } from '../diagram/identityDomains';
-import { resourceInventoryForStep } from './stepResourceInventory';
+import { resourceInventoryForStep, showsSecurityLayer } from './stepResourceInventory';
 import { buildGraph } from '../diagram/buildGraph';
 import { withFlowFocus } from '../diagram/flowFocus';
 import type { DiagramModel, DiagramOptions, LzModel } from '../model/types';
@@ -34,7 +34,11 @@ export function createDiagramGraph(model: LzModel, preview: DiagramPreview, home
     let diagram = graphs.get(key);
     if (!diagram) {
       const visibleInventory = layers.wizardStep === undefined ? inventory : resourceInventoryForStep(model, inventory, layers.wizardStep);
-      diagram = buildGraph(model, step, layers, undefined, preview.tables, visibleInventory);
+      // Zone badges are drawn on compartments independently of the recipe inventory.
+      const visibleLayers = layers.wizardStep === undefined ? layers : {
+        ...layers, showSecurityZones: showsSecurityLayer(layers.wizardStep) && layers.showSecurityZones !== false,
+      };
+      diagram = buildGraph(model, step, visibleLayers, undefined, preview.tables, visibleInventory);
       if (graphs.size === 2) graphs.delete(graphs.keys().next().value!);
       graphs.set(key, diagram);
     }

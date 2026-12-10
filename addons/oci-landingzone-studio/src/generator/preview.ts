@@ -33,7 +33,7 @@ export async function generatePreview(model: LzModel): Promise<GeneratedPreview>
           [filename]: {
             [configuration]: outputs[filename][configuration]
             for configuration in std.objectFields(outputs[filename])
-            if std.member(inventory, configuration) || (coverage && std.endsWith(configuration, '_configuration'))
+            if configuration == 'policies_configuration' || std.member(inventory, configuration) || (coverage && std.endsWith(configuration, '_configuration'))
           }
           for filename in std.objectFields(outputs)
           if !std.endsWith(filename, '_pre.json') && filename != 'network.json'

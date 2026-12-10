@@ -6,19 +6,36 @@ export function tenancyHomeRegionFor(foundation: FoundationConfig): string {
   return foundation.tenancyHomeRegion ?? (foundation.stackScope === 'regional' ? foundation.homeRegion : foundation.region) ?? '';
 }
 
-function deploymentRegions(foundation: FoundationConfig) {
+/** Resolve region roles for complete, linked Secondary and standalone Secondary designs. */
+export function deploymentRegions(foundation: FoundationConfig, linkedHome?: FoundationConfig) {
   const regional = foundation.stackScope === 'regional';
+  const primarySource = regional ? linkedHome : undefined;
+  const hasSecondary = regional || (foundation.deploymentMode
+    ? foundation.deploymentMode === 'primary-secondary' : Boolean(foundation.drRegion));
   return {
-    primary: regional ? foundation.homeRegion : foundation.region,
-    secondary: regional ? foundation.region : foundation.drRegion,
-    hasSecondary: regional || (foundation.deploymentMode
-      ? foundation.deploymentMode === 'primary-secondary' : Boolean(foundation.drRegion)),
+    home: tenancyHomeRegionFor(primarySource ?? foundation),
+    primary: regional ? primarySource?.region ?? foundation.homeRegion : foundation.region,
+    secondary: regional ? foundation.region : hasSecondary ? foundation.drRegion : undefined,
+    hasSecondary,
   };
 }
 
-export function foundationRegionErrors(foundation: FoundationConfig) {
-  const home = tenancyHomeRegionFor(foundation);
-  const { primary, secondary, hasSecondary } = deploymentRegions(foundation);
+export function deploymentRegionShortNames(foundation: FoundationConfig, linkedHome?: FoundationConfig) {
+  const { home, primary, secondary } = deploymentRegions(foundation, linkedHome);
+  const regional = foundation.stackScope === 'regional';
+  const catalog = (region?: string) => findRegion(foundation.realm, region ?? '')?.shortName ?? '';
+  const primaryCode = regional
+    ? linkedHome?.regionShortName ?? foundation.homeRegionShortName ?? catalog(primary)
+    : foundation.regionShortName;
+  return {
+    home: catalog(home),
+    primary: primary ? primaryCode : '',
+    secondary: secondary ? regional ? foundation.regionShortName : catalog(secondary) : '',
+  };
+}
+
+export function foundationRegionErrors(foundation: FoundationConfig, linkedHome?: FoundationConfig) {
+  const { home, primary, secondary, hasSecondary } = deploymentRegions(foundation, linkedHome);
   return {
     tenancyHomeRegion: !home ? 'Select a tenancy home region.'
       : !findRegion(foundation.realm, home) ? 'Select a tenancy home region in this realm.' : null,
@@ -30,8 +47,8 @@ export function foundationRegionErrors(foundation: FoundationConfig) {
   };
 }
 
-export function foundationDeploymentStacks(foundation: FoundationConfig): ('primary' | 'secondary')[] {
-  const { primary, secondary, hasSecondary } = deploymentRegions(foundation);
+export function foundationDeploymentStacks(foundation: FoundationConfig, linkedHome?: FoundationConfig): ('primary' | 'secondary')[] {
+  const { primary, secondary, hasSecondary } = deploymentRegions(foundation, linkedHome);
   if (!primary || !findRegion(foundation.realm, primary)) return [];
   return hasSecondary && secondary && primary !== secondary && findRegion(foundation.realm, secondary)
     ? ['primary', 'secondary'] : ['primary'];

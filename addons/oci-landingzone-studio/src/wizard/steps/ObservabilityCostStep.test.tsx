@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyLzModel } from '../../model/defaults';
 import { WizardProvider } from '../wizardContext';
-import ObservabilityCostStep from './ObservabilityCostStep';
-import { addCostCenters, defaultCostGovernance } from '../../services/costGovernance';
+import ObservabilityCostStep, { GovernanceSummary } from './ObservabilityCostStep';
+import { buildConfig } from '../../services/lzConfig';
+import { importConfig, resolveImportedFinOps } from '../../services/importConfig';
+import { addCostCenters, defaultCostGovernance, importCostGovernance } from '../../services/costGovernance';
+import type { GeneratedResourceInventory } from '../../services/generatedResources';
 import type { LzModel } from '../../model/types';
 
 function taggedModel() {
@@ -32,6 +35,82 @@ function businessUnitRows(html: string) {
 function render(model: LzModel) {
   return renderToStaticMarkup(<WizardProvider initialModel={model}><ObservabilityCostStep /></WizardProvider>);
 }
+
+describe('Governance summary', () => {
+  function summary(model: LzModel, home?: LzModel, inventory?: GeneratedResourceInventory) {
+    return renderToStaticMarkup(<WizardProvider initialModel={model} homeSource={home && { id: 'home', model: home }}>
+      <GovernanceSummary inventory={inventory} />
+    </WizardProvider>);
+  }
+
+  it('counts only the budgets selected for deployment, including imported designs with none', () => {
+    const model = emptyLzModel();
+    expect(summary(model)).toContain('<dt>Budgets</dt><dd>1</dd>');
+    const source = buildConfig(model);
+    delete source.cost_governance;
+    const imported = resolveImportedFinOps(importConfig(source), null);
+    expect(summary(imported)).toContain('<dt>Budgets</dt><dd>0</dd>');
+    expect(summary(imported)).toContain('<dt>Notifications</dt><dd>No budgets</dd>');
+  });
+
+  it('shows the validity of shared budget recipients independently of operational notifications', () => {
+    const model = emptyLzModel();
+    const cfg = model.foundation.costGovernance!;
+    model.foundation.notifications!.default = 'operations@example.com';
+    const warning = '<dt>Notifications</dt><dd class="foundation-summary-error">Review recipients</dd>';
+    for (const recipients of ['', 'email.address@example.com', 'invalid', 'one@example.com,two@example.com']) {
+      cfg.recipients = recipients;
+      expect(summary(model)).toContain(warning);
+    }
+    model.foundation.notifications!.default = '';
+    cfg.recipients = 'finops@example.com';
+    const html = summary(model);
+    expect([...html.matchAll(/<dt>([^<]+)<\/dt>/g)].map((match) => match[1])).toEqual(['FinOps tags', 'Budgets', 'Notifications', 'Dedicated bucket for audit logs']);
+    expect(html).toContain('<dt>Notifications</dt><dd>Configured</dd>');
+  });
+
+  it('checks active budgets with imported default recipients and per-budget overrides', () => {
+    const model = emptyLzModel();
+    const cfg = model.foundation.costGovernance = importCostGovernance({
+      default_budget_recipent_emails: ['ops@example.com', 'finops@example.com'],
+      budgets: { 'BUDGET-LANDINGZONE-KEY': {}, 'BUDGET-COST-CENTER-CC12345-KEY': { recipients: 'cost-team@example.com' } },
+    });
+    expect(summary(model)).toContain('<dt>Notifications</dt><dd>Configured</dd>');
+    cfg.budgets['BUDGET-COST-CENTER-CC12345-KEY'].recipients = 'invalid';
+    expect(summary(model)).toContain('Review recipients');
+    cfg.removedBudgets = [...cfg.removedBudgets ?? [], 'BUDGET-COST-CENTER-CC12345-KEY'];
+    expect(summary(model)).toContain('<dt>Notifications</dt><dd>Configured</dd>');
+  });
+
+  it('lists only audit bucket names in the current region and distinguishes pending and empty previews', () => {
+    const home = emptyLzModel();
+    const regional = emptyLzModel();
+    regional.foundation.stackScope = 'regional';
+    const inventory: GeneratedResourceInventory = { compartments: [], groups: [], auditArchive: [
+      { id: 'auditconnector:a', kind: 'auditconnector', compartmentKey: 'security', items: [{ key: 'connector', name: 'audit-connector' }] },
+    ] };
+    const label = '<dt>Dedicated bucket for audit logs</dt><dd>';
+    expect(summary(regional, home)).toContain(label + 'Pending preview</dd>');
+    expect(summary(regional, home, inventory)).toContain(label + 'None</dd>');
+    inventory.auditArchive!.push({ id: 'auditbucket:b', kind: 'auditbucket', compartmentKey: 'security', items: [
+      { key: 'first', name: 'audit-region-one' }, { key: 'second', name: 'audit-region-two' },
+    ] });
+    expect(summary(regional, home, inventory)).toContain(label + 'audit-region-one, audit-region-two</dd>');
+  });
+
+  it('uses Home budget recipients in Secondary and identifies an unavailable Home design', () => {
+    const home = emptyLzModel();
+    const regional = emptyLzModel();
+    regional.foundation.stackScope = 'regional';
+    const html = summary(regional, home);
+    expect(html).toContain('<dt>Budgets</dt><dd>1 in Home</dd>');
+    expect(html).toContain('Review recipients');
+    home.foundation.costGovernance!.recipients = 'home-finops@example.com';
+    expect(summary(regional, home)).toContain('<dt>Notifications</dt><dd>Configured</dd>');
+    expect(summary(regional)).toContain('<dt>Notifications</dt><dd>Managed in Home</dd>');
+    expect(summary(regional)).toContain('<dt>Budgets</dt><dd>Managed in Home</dd>');
+  });
+});
 
 function inheritedValues(html: string, tag: string) {
   const list = html.match(new RegExp(`<ul[^>]*aria-label="Values for tag-lz-${tag}"[^>]*>([\\s\\S]*?)</ul>`));
@@ -172,7 +251,7 @@ describe('observability and cost settings', () => {
     const budgets = html.match(/<section[^>]*aria-labelledby="cost-budgets-title"[\s\S]*?<\/section>/)?.[0];
     expect(tags).toBeDefined();
     expect(budgets).toBeDefined();
-    expect(html).not.toContain('Observability Notifications (Events &amp; alarms)');
+    expect(html).not.toContain('observability-notifications-title');
     expect(html.indexOf('id="cost-budgets-title"')).toBeGreaterThan(html.indexOf('FinOps/Governance tags'));
     for (const name of ['cost-center', 'business-unit', 'owner', 'platform', 'environment', 'project']) {
       expect(tags).toContain(`tag-lz-${name}`);

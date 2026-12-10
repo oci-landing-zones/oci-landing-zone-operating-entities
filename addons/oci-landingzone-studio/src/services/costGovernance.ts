@@ -300,12 +300,15 @@ function costCenterReference(value: string, dimension: ReferenceDimension, model
 export function costCenterReferenceErrors(model: LzModel, center?: string): string[] {
   const cfg = model.foundation.costGovernance;
   if (!cfg || cfg.tagsEnabled === false) return [];
+  const filterHelp = model.foundation.stackScope === 'regional'
+    ? 'Review its filters in the Primary configuration or correct and reimport the standalone Secondary configuration.'
+    : 'Review its filters in Foundations → Governance.';
   const centers = center ? [center] : parseTagValues(cfg.tagValueLists?.['tag-lz-cost-center'] ?? 'CC12345').filter((value) => value !== 'tobedefined');
   return centers.flatMap((value) => {
     const filter = costCenterFilter(cfg, value);
     return (['environment', 'project'] as const).flatMap((dimension) =>
       filter[dimension]?.some((reference) => !costCenterReference(reference, dimension, model))
-        ? [`Cost center ${value}: A selected ${dimension} is no longer available. Review its filters in Governance.`] : []);
+        ? [`Cost center ${value}: A selected ${dimension} is no longer available. ${filterHelp}`] : []);
   });
 }
 

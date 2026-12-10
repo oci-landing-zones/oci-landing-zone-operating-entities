@@ -123,6 +123,8 @@ describe('toDrawioXml', () => {
     const model = emptyLzModel();
     model.environments[0].securityZone = true;
     const xml = toDrawioXml(buildGraph(model));
+    expect(xml).toMatch(/id="landingzone-shield-label" value="Recipe 01"[^>]*parent="landingzone"/);
+    expect(xml).toMatch(/id="cmp-env-0-shield-label" value="Recipe 02"[^>]*parent="cmp-env-0"/);
     expect(xml).toContain('id="cmp-env-0-shield"');   // prod
     expect(xml).toContain('shape=image;');
     expect(xml).not.toContain('id="cmp-env-1-shield"'); // preprod

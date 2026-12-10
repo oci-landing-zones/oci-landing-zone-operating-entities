@@ -40,7 +40,7 @@ describe('deployment generation worker', () => {
     const model = validModel();
     model.foundation.notifications!.default += ',';
     await expect(generateDeploymentFiles({ model }, new AbortController().signal))
-      .rejects.toThrow('Governance → Notifications (all topics): Enter valid email addresses separated by commas.');
+      .rejects.toThrow('Foundations → Observability → Notifications (all topics): Enter valid email addresses separated by commas.');
     expect(Worker).not.toHaveBeenCalled();
   });
 

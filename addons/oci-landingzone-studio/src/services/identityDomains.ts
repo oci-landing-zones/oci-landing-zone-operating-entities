@@ -11,5 +11,9 @@ export function identityDomainNameError(name: string): string | null {
 export function validateIdentityDomain(model: LzModel): string[] {
   const name = model.foundation.identityDomainName ?? DEFAULT_IDENTITY_DOMAIN_NAME;
   const error = identityDomainNameError(name);
-  return error ? [`Security → Identity domains: ${error}`] : [];
+  if (!error) return [];
+  if (model.foundation.stackScope === 'regional') {
+    return [`Existing identity domain: ${error} In a standalone Secondary, go to Foundations → Foundation → Secondary settings. For a linked Secondary, edit the domain in the Primary configuration under Foundations → IAM.`];
+  }
+  return [`Foundations → IAM → Identity domains: ${error}`];
 }

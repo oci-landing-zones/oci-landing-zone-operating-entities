@@ -121,6 +121,15 @@ export function listLZs(): LzMeta[] {
   return readIndex().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+export function subscribeToDesigns(notify: () => void) {
+  window.addEventListener('storage', notify);
+  window.addEventListener('focus', notify);
+  return () => {
+    window.removeEventListener('storage', notify);
+    window.removeEventListener('focus', notify);
+  };
+}
+
 function readRecord(id: string): LzRecord | null {
   try {
     const raw = window.localStorage.getItem(recordKey(id));
@@ -199,11 +208,35 @@ export function createDrLZ(homeId: string): CreateLzResult {
   if (!home) return { ok: false, message: 'Choose an available Home Region design with valid environments as the Home source.' };
   const model = structuredClone(home.model);
   const region = findRegion(model.foundation.realm, model.foundation.drRegion ?? '');
+  const target = region && region.id !== home.model.foundation.region ? region : undefined;
+  const existing = findLinkedSecondary(homeId, target?.id);
+  if (existing) return { ok: true, record: existing };
+  if (target) {
+    const draft = findLinkedSecondary(homeId, '');
+    if (draft) {
+      const updated = { ...draft.model, foundation: { ...draft.model.foundation, region: target.id, regionShortName: target.shortName } };
+      const saved = saveLZ(draft.id, updated);
+      return saved.ok ? { ok: true, record: getLZ(draft.id)! } : saved;
+    }
+  }
   model.foundation = { ...model.foundation, stackScope: 'regional', ...linkedPrimaryRegions(home.model.foundation),
-    region: region && region.id !== home.model.foundation.region ? region.id : '',
-    regionShortName: region && region.id !== home.model.foundation.region ? region.shortName : '', drRegion: undefined };
+    region: target?.id ?? '', regionShortName: target?.shortName ?? '', drRegion: undefined };
   delete model.foundation.deploymentMode;
   return createRecord(`${home.name} DR`, model, new Date(), home.id);
+}
+
+/** Omit the region to find any linked design. An empty region matches an unassigned draft. */
+export function findLinkedSecondary(primaryId: string, secondaryRegion?: string): LzRecord | null {
+  if (!primaryId) return null;
+  for (const { id } of listLZs()) {
+    const raw = readRecord(id);
+    if (id === primaryId || raw?.id !== id || raw.homeLzId !== primaryId || raw.disasterRecovery
+      || !raw.model?.foundation || raw.model.foundation.stackScope === 'complete'
+      || (secondaryRegion !== undefined && (raw.model.foundation.region ?? '') !== secondaryRegion)) continue;
+    const record = getLZ(id);
+    if (record) return record;
+  }
+  return null;
 }
 
 /** Set the Primary's recovery target and reopen or create its matching regional configuration. */
@@ -215,11 +248,7 @@ export function configureSecondaryLZ(primaryId: string, secondaryRegion: string)
   const errors = foundationRegionErrors(model.foundation);
   const message = errors.tenancyHomeRegion ?? errors.primaryRegion ?? errors.secondaryRegion;
   if (message) return { ok: false, message };
-  const linked = listLZs().find(({ id }) => {
-    const record = readRecord(id);
-    return record?.homeLzId === primaryId && record.model?.foundation?.region === secondaryRegion;
-  });
-  const existing = linked && getLZ(linked.id);
+  const existing = findLinkedSecondary(primaryId, secondaryRegion);
   if (foundation.drRegion === secondaryRegion && foundation.deploymentMode === 'primary-secondary') {
     return existing ? { ok: true, record: existing } : createDrLZ(primaryId);
   }
@@ -294,16 +323,33 @@ export function renameLZ(id: string, name: string): StoreResult {
   if (!trimmed) return { ok: false, message: 'Landing Zone name cannot be empty.' };
   const existing = getLZ(id);
   if (!existing) return { ok: false, message: 'This Landing Zone is no longer available in browser storage.' };
-  const updated: LzRecord = { ...existing, name: trimmed, updatedAt: now() };
-  try {
-    window.localStorage.setItem(recordKey(id), JSON.stringify(updated));
-  } catch {
-    return { ok: false, message: STORAGE_FAILURE };
+  if (existing.name === trimmed) return { ok: true };
+  const index = readIndex();
+  const updatedAt = now();
+  const originals: LzRecord[] = [];
+  const records = [existing];
+  if (!existing.homeLzId && !existing.disasterRecovery && existing.model.foundation.stackScope !== 'regional') {
+    for (const entry of index) {
+      const child = readRecord(entry.id);
+      if (child?.homeLzId === id && child.id === entry.id && !child.disasterRecovery) records.push(child);
+    }
   }
-  const indexed = upsertMeta({ id, name: trimmed, createdAt: updated.createdAt, updatedAt: updated.updatedAt });
-  if (indexed.ok) return indexed;
-  try { window.localStorage.setItem(recordKey(id), JSON.stringify(existing)); } catch { /* original error remains authoritative */ }
-  return indexed;
+
+  const metadata = new Map(index.map((entry) => [entry.id, entry]));
+  try {
+    for (const record of records) {
+      const newName = record.id === id ? trimmed : `${trimmed} DR`;
+      window.localStorage.setItem(recordKey(record.id), JSON.stringify({ ...record, name: newName, updatedAt }));
+      originals.push(record);
+      metadata.set(record.id, { id: record.id, name: newName, createdAt: record.createdAt, updatedAt });
+    }
+    const result = writeIndex([...metadata.values()]);
+    if (result.ok) return result;
+  } catch { /* Roll back completed writes if a record or index could not be saved. */ }
+  for (const record of originals) {
+    try { window.localStorage.setItem(recordKey(record.id), JSON.stringify(record)); } catch { /* best-effort rollback */ }
+  }
+  return { ok: false, message: STORAGE_FAILURE };
 }
 
 export function duplicateLZ(id: string): CreateLzResult {

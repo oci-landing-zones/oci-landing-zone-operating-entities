@@ -263,10 +263,10 @@ export default function ReviewStep({ designName, getDiagram, diagramStatus = 're
           <dl className="review-summary-grid" style={local.sumGrid}>
             {[
               ['Deployment', regional ? 'Secondary (DR)' : hasSecondary ? 'Primary + Secondary' : 'Only Primary'],
-              ['Tenancy home region', tenancyHomeRegionFor(model.foundation) || 'Select in Foundation'],
-              ['Primary region', (regional ? model.foundation.homeRegion : model.foundation.region) || 'Select in Foundation'],
+              ['Tenancy home region', tenancyHomeRegionFor(model.foundation) || 'Select in Foundations'],
+              ['Primary region', (regional ? model.foundation.homeRegion : model.foundation.region) || 'Select in Foundations'],
               ...(hasSecondary
-                ? [['Secondary region', (regional ? model.foundation.region : model.foundation.drRegion) || 'Select in Foundation']] : []),
+                ? [['Secondary region', (regional ? model.foundation.region : model.foundation.drRegion) || 'Select in Foundations']] : []),
               ['Identity domain', model.foundation.identityDomainName ?? DEFAULT_IDENTITY_DOMAIN_NAME],
               ['CIS benchmark', `Level ${model.foundation.cisLevel}`],
               ['Hub', hub?.label ?? model.network.hubKind],

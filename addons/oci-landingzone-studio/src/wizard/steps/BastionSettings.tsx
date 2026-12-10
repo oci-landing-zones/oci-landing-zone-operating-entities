@@ -16,12 +16,11 @@ export default function BastionSettings() {
   const update = (patch: Partial<BastionConfig>) => setField('bastion', { ...bastion, ...patch });
 
   return (
-    <section style={s.panel} aria-labelledby="foundation-bastion-title">
-      <div style={s.accent} />
-      <div style={s.body}>
+    <section className="studio-settings-panel" aria-labelledby="hub-bastion-title">
+      <div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div className="studio-info-heading">
-            <h2 id="foundation-bastion-title" style={s.title}>OCI Bastion</h2>
+            <h2 id="hub-bastion-title" style={s.title}>OCI Bastion</h2>
             <InfoButton title="OCI Bastion">
               <p>Studio places one Bastion in the shared security compartment and hub management subnet. The service remains deployed until you remove it.</p>
               <p>After deployment, create a dynamic port forwarding (SOCKS5) session. DNS and SOCKS5 support are enabled so supported clients can connect using private hostnames.</p>
@@ -32,7 +31,7 @@ export default function BastionSettings() {
           <Switch checked={bastion.enabled} onChange={(enabled) => update({ enabled })} label={bastion.enabled ? 'On' : 'Off'} ariaLabel="Enable OCI Bastion"
             disabled={!hasMgmt && !bastion.enabled} describedBy={!hasMgmt ? 'lz-bastion-mgmt-help' : undefined} />
         </div>
-        <p id="foundation-bastion-intro" style={s.intro}>Access private databases and virtual machines through OCI Bastion. Studio includes the service in your deployment files. You create temporary access sessions after deployment.</p>
+        <p id="hub-bastion-intro" style={s.intro}>Access private databases and virtual machines through OCI Bastion. Studio includes the service in your deployment files. You create temporary access sessions after deployment.</p>
         {!hasMgmt && <p id="lz-bastion-mgmt-help" style={s.help}>Restore the mgmt subnet in Hub Network before enabling OCI Bastion.</p>}
         {bastion.enabled && <div style={{ display: 'grid', gap: 16 }}>
           <div>

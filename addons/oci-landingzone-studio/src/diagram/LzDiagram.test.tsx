@@ -22,6 +22,25 @@ it('renders the same workstation glyph and readable caption in Studio and Draw.i
   expect(decodeURIComponent(encoded!)).toBe(operatorWorkstationSvg(node));
 });
 
+it('labels the Security Zone recipe on its target compartment', () => {
+  const nodes: DiagramModel['nodes'] = [
+    { id: 'lz', kind: 'landingzone', label: 'cmp-landingzone', secure: true, x: 0, y: 0, width: 700, height: 260 },
+    { id: 'prod', kind: 'compartment', label: 'cmp-lz-prod', secure: true, parentId: 'lz', x: 20, y: 60, width: 250, height: 100 },
+    { id: 'preprod', kind: 'compartment', label: 'cmp-lz-preprod', parentId: 'lz', x: 290, y: 60, width: 250, height: 100 },
+  ];
+  const initialNodes = nodes.map((node) => ({
+    id: node.id, type: node.kind, data: { ...node }, position: { x: node.x, y: node.y }, width: node.width, height: node.height,
+  }));
+  const html = renderToStaticMarkup(<ReactFlowProvider initialNodes={initialNodes} initialWidth={800} initialHeight={600}>
+    <LzDiagram diagram={{ nodes, edges: [] }} />
+  </ReactFlowProvider>);
+  expect(html).toContain('title="Security Zone · Recipe 01 · cmp-landingzone"');
+  expect(html).toContain('title="Security Zone · Recipe 02 · cmp-lz-prod"');
+  expect(html).not.toContain('Recipe 02 · cmp-lz-preprod');
+  expect(html).toContain('Recipe 01</span>');
+  expect(html).toContain('Recipe 02</span>');
+});
+
 it('escapes workstation text in the shared SVG', () => {
   const svg = operatorWorkstationSvg({ width: 240, height: 80, label: 'Operator <team>\nSOCKS5 & SSH' });
   expect(svg).toContain('Operator &lt;team&gt;');

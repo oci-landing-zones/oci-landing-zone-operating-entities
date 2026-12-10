@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { emptyLzModel } from '../model/defaults';
-import { configureSecondaryLZ, createLZ, saveDisasterRecoveryLZ, saveOutputs } from '../services/lzStore';
+import { configureSecondaryLZ, createLZ, deleteLZ, renameLZ, saveLZ, saveDisasterRecoveryLZ, saveOutputs } from '../services/lzStore';
 import { createDrDraft } from '../services/disasterRecoveryDesign';
 import { drDesignFingerprint } from '../services/disasterRecoverySavedDesign';
 import SavedLzList from './SavedLzList';
@@ -18,6 +18,8 @@ beforeEach(() => {
   } } });
 });
 
+afterEach(() => vi.useRealTimers());
+
 describe('saved combined Landing Zone cards', () => {
   it('renders a saved design with cached outputs and a deleted cost-center reference', () => {
     const model = emptyLzModel();
@@ -32,7 +34,7 @@ describe('saved combined Landing Zone cards', () => {
     expect(html).toContain('Needs filter review');
     expect(html).toContain('>Open</button>');
   });
-  it('offers Create DR only for complete designs and removes Duplicate from all cards', () => {
+  it('offers Add Secondary only for complete designs and removes Duplicate from all cards', () => {
     createLZ('Home', emptyLzModel());
     const regional = emptyLzModel();
     regional.foundation.stackScope = 'regional';
@@ -40,26 +42,76 @@ describe('saved combined Landing Zone cards', () => {
     const home = emptyLzModel();
     saveDisasterRecoveryLZ({ name: 'Legacy combined', model: home, draft: createDrDraft(home), sourceLabel: 'Saved Landing Zone' });
     const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
-    expect(html.match(/>Create DR<\/button>/g)).toHaveLength(1);
-    expect(html).toMatch(/<button[^>]*min-height:44px[^>]*>Create DR<\/button>/);
+    expect(html.match(/>Add Secondary<\/button>/g)).toHaveLength(1);
+    expect(html).toMatch(/<button[^>]*class="saved-lz-action"[^>]*>Add Secondary<\/button>/);
     expect(html).not.toContain('Duplicate');
     expect(html.match(/>Open<\/button>/g)).toHaveLength(3);
     expect(html.match(/>Delete<\/button>/g)).toHaveLength(3);
   });
 
-  it('links Edit DR to the Secondary selected in the Primary configuration', () => {
+  it('opens linked Secondaries from their own cards without duplicate actions', () => {
     const primary = createLZ('Primary', emptyLzModel()).record!;
-    const first = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
-    const second = configureSecondaryLZ(primary.id, 'eu-madrid-1').record!;
+    configureSecondaryLZ(primary.id, 'eu-amsterdam-1');
+    configureSecondaryLZ(primary.id, 'eu-madrid-1');
     const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
-    expect(html).toMatch(new RegExp(`<a[^>]*href="/lz/${second.id}"[^>]*>Edit DR</a>`));
-    expect(html).not.toContain(`href="/lz/${first.id}"`);
+    expect(html.match(/>Open<\/button>/g)).toHaveLength(3);
+    expect(html).not.toContain('Edit DR');
+    expect(html).not.toContain('Add Secondary');
   });
 
-  it('keeps Create DR available on the current complete design without reopening it', () => {
+  it('keeps a saved Secondary available without offering to add another in Only Primary', () => {
+    const primary = createLZ('Primary', emptyLzModel()).record!;
+    configureSecondaryLZ(primary.id, 'ca-toronto-1');
+    saveLZ(primary.id, primary.model);
+    const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+    expect(html).toContain('>Secondary deployment<');
+    expect(html.match(/>Open<\/button>/g)).toHaveLength(2);
+    expect(html).not.toContain('Add Secondary');
+  });
+
+  it('groups renamed linked records under their Primary and orders families by their most recent edit', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2020-02-01'));
+    const primary = createLZ('Operations', emptyLzModel()).record!;
+    const linked = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    configureSecondaryLZ(primary.id, 'eu-madrid-1');
+    renameLZ(primary.id, 'Production estate');
+    vi.setSystemTime(new Date('2020-03-01'));
+    createLZ('Independent', emptyLzModel());
+    vi.setSystemTime(new Date('2020-04-01'));
+    renameLZ(linked.id, 'Renamed recovery');
+    const html = renderToStaticMarkup(<MemoryRouter><SavedLzList currentId={linked.id} /></MemoryRouter>);
+    const family = html.match(/<section[^>]*aria-labelledby="([^"]+)"[^>]*><h3[^>]*id="\1"[^>]*>Production estate deployments<\/h3>[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(family).toContain('>Production estate<');
+    expect(family).toContain('>Renamed recovery<');
+    expect(family.indexOf('>Production estate<')).toBeLessThan(family.indexOf('>Renamed recovery<'));
+    expect(family.match(/>Secondary deployment</g)).toHaveLength(2);
+    expect(family.match(/>Primary deployment</g)).toHaveLength(1);
+    expect(family).toContain('>This one<');
+    expect(html.indexOf(family)).toBeLessThan(html.indexOf('>Independent<'));
+    expect(html.match(/>Delete<\/button>/g)).toHaveLength(4);
+    expect(html.match(/>Open<\/button>/g)).toHaveLength(3);
+  });
+
+  it('keeps an orphaned Secondary and an independent regional design visible as separate cards', () => {
+    const primary = createLZ('Deleted primary', emptyLzModel()).record!;
+    const child = configureSecondaryLZ(primary.id, 'eu-amsterdam-1').record!;
+    renameLZ(child.id, 'Orphan');
+    deleteLZ(primary.id);
+    const regional = emptyLzModel();
+    regional.foundation.stackScope = 'regional';
+    createLZ('Independent region', regional);
+    const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
+    expect(html).not.toContain('class="saved-lz-family-heading"');
+    expect(html.match(/>Secondary deployment</g)).toHaveLength(2);
+    expect(html.match(/>Linked Primary unavailable</g)).toHaveLength(1);
+    expect(html.match(/>Open<\/button>/g)).toHaveLength(2);
+  });
+
+  it('keeps Add Secondary available on the current complete design without reopening it', () => {
     const saved = createLZ('Current Home', emptyLzModel()).record!;
     const html = renderToStaticMarkup(<MemoryRouter><SavedLzList currentId={saved.id} /></MemoryRouter>);
-    expect(html).toContain('>Create DR</button>');
+    expect(html).toContain('>Add Secondary</button>');
     expect(html).not.toContain('>Open</button>');
     expect(html).toContain('>Delete</button>');
   });
@@ -69,7 +121,8 @@ describe('saved combined Landing Zone cards', () => {
     model.foundation.stackScope = 'regional';
     createLZ('Regional', model);
     const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
-    expect(html).toContain('>DR<');
+    expect(html).toContain('>Secondary deployment<');
+    expect(html).not.toContain('>DR<');
     expect(html).not.toContain('DR LZ');
     expect(html).not.toContain('Download draw.io');
   });
@@ -82,10 +135,12 @@ describe('saved combined Landing Zone cards', () => {
     } });
     const html = renderToStaticMarkup(<MemoryRouter><SavedLzList /></MemoryRouter>);
     expect(html).not.toContain('>Home + DR + RPC<');
+    expect(html).toContain('>Secondary deployment<');
     expect(html).toContain('Home: fra');
     expect(html).toContain('DR: ams');
     expect(html).toContain('Download LZ config');
     expect(html).toContain('Download LZ DR config');
+    expect(html).toMatch(/<button[^>]*class="saved-lz-action saved-lz-action--download"[^>]*>Download LZ DR config<\/button>/);
     expect(html).not.toContain('Download Home + DR config');
     expect(html).not.toContain('>Stale<');
   });

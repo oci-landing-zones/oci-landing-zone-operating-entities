@@ -25,12 +25,17 @@ export function syncDrEnvironments(dr: LzModel, home: LzModel): LzModel {
       ? { ...existing, name: homeEnv.name, securityZone: homeEnv.securityZone }
       : structuredClone(homeEnv);
   });
+  // Each saved Secondary keeps its assigned region when the Primary selects a different recovery design.
+  const draftRegion = !dr.foundation.region && home.foundation.deploymentMode !== 'primary-only'
+    && home.foundation.drRegion !== home.foundation.region
+    ? findRegion(home.foundation.realm, home.foundation.drRegion ?? '') : undefined;
   const source = reconcileExadata(dr);
   const next: LzModel = {
     ...source,
     foundation: { ...source.foundation, stackScope: 'regional', realm: home.foundation.realm,
       identityDomainName: home.foundation.identityDomainName,
       ...linkedPrimaryRegions(home.foundation),
+      ...(draftRegion && { region: draftRegion.id, regionShortName: dr.foundation.regionShortName || draftRegion.shortName }),
       deploymentMode: undefined, drRegion: undefined, landingZoneSecurityZone: home.foundation.landingZoneSecurityZone !== false,
       vulnerabilityScanningEnabled: home.foundation.vulnerabilityScanningEnabled !== false },
     environments,

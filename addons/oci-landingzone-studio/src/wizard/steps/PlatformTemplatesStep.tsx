@@ -495,7 +495,7 @@ export default function PlatformTemplatesStep() {
               <fieldset style={{ border: 0, padding: 0, margin: '16px 0', minWidth: 0 }}>
                 <legend style={s.addLabel}>Environments</legend>
                 <PlacementChips id="new-oke" label="OKE environments" value={okePlacements} environments={environments} onChange={setNewPlacements} />
-                {environments.length === 0 && <p style={{ ...s.help, marginTop: 8 }}>Add an environment in Foundation before adding OKE.</p>}
+                {environments.length === 0 && <p style={{ ...s.help, marginTop: 8 }}>Add an environment in Foundations before adding OKE.</p>}
               </fieldset>
               <button type="button" style={environmentTypeAdded ? { ...s.addBtn, ...s.addBtnDisabled } : s.addBtn} disabled={environmentTypeAdded} onClick={addPlatform}>Add OKE clusters</button>
             </>}

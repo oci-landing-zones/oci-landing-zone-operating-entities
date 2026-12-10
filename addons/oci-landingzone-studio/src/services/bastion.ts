@@ -31,8 +31,8 @@ export function validateBastion(model: LzModel): string[] {
   const bastion = model.bastion;
   return bastion?.enabled
     ? [
-      model.network.subnets.some((subnet) => subnet.name === 'mgmt') ? null : 'OCI Bastion requires the mgmt subnet. Restore it in Hub Network.',
+      model.network.subnets.some((subnet) => subnet.name === 'mgmt') ? null : 'Restore the mgmt subnet to enable Bastion.',
       bastionAllowlistError(bastion), bastionDurationError(bastion),
-    ].filter((error): error is string => error !== null)
+    ].filter((error): error is string => error !== null).map((error) => `Hub Network → OCI Bastion: ${error}`)
     : [];
 }

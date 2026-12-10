@@ -5,7 +5,7 @@ import type { RouteTable } from '../services/routeTables';
 import { absoluteNodeRects } from './flowGeometry';
 import { associationDisplaySegments, routeStructuralEdges, tableSourceAnchors } from './displayGeometry';
 import { createFlowPlayback, flowHopMarkers, pointAtDistance } from './flowPlayback';
-import { ATTACHMENT_LABEL, attachmentLabelLayout, DIAGRAM_LAYOUT, drgCaptionBounds, minimumOwnerWidths } from './layoutPolicy';
+import { ATTACHMENT_LABEL, attachmentLabelLayout, DIAGRAM_LAYOUT, HEADER_RESOURCE_KINDS, drgCaptionBounds, minimumOwnerWidths } from './layoutPolicy';
 import { DEFAULT_DOMAIN_NODE_ID } from './identityDomains';
 import { resourceGroupLayout } from './resourceGroups';
 import { compartmentStyle } from './compartmentStyle';
@@ -239,7 +239,7 @@ export function validateDiagramLayout(diagram: DiagramModel, context: LayoutCont
     });
     const resourceColumns = new Map<string, DiagramNode[]>();
     for (const node of siblings.filter((entry) => entry.kind === 'resourcegroup')) {
-      const family = ['identitydomain', 'budgets', 'requiredtags'].includes(node.resourceKind ?? '') ? 'management' : 'resources';
+      const family = node.resourceKind && HEADER_RESOURCE_KINDS.includes(node.resourceKind) ? 'header' : 'resources';
       const column = `${Math.round(node.x / EPS)}:${Math.round(node.width / EPS)}:${family}`;
       resourceColumns.set(column, [...(resourceColumns.get(column) ?? []), node]);
     }

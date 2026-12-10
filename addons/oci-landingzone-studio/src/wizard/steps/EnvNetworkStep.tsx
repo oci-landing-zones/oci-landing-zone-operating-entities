@@ -252,7 +252,7 @@ export default function EnvNetworkStep() {
           </details>}
           {model.environments.length === 0 ? (
             <div style={{ ...s.empty, borderTop: `1px dashed ${oracle.border}`, borderRadius: 6 }}>
-              Hub and shared services only. Continue to Platforms to add shared services, or add environments in Foundation.
+              Hub and shared services only. Continue to Platforms to add shared services, or add environments in Foundations.
             </div>
           ) : (
             <div className="environment-network-list">

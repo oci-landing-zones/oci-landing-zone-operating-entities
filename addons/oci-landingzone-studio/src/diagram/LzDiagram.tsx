@@ -30,7 +30,7 @@ import {
   type EdgeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { SHIELD_SVG } from './shieldSvg';
+import { securityZoneRecipe, SHIELD_SVG } from './shieldSvg';
 import FlowOverlay, { type FlowFocus } from './FlowOverlay';
 import type { ActiveRouteRule } from './flowPlayback';
 import { ROUTE_TABLE_SVG } from './routeTableSvg';
@@ -111,16 +111,16 @@ function nodeStyle(node: DiagramNode): React.CSSProperties {
 
 /** Compartment node: left-aligned label + a Security Zone shield (top-right) when secure. */
 function CompartmentNode({ data }: NodeProps) {
-  const d = data as { label?: string; secure?: boolean; container?: boolean; tone?: DiagramNode['tone']; compartmentScope?: DiagramNode['compartmentScope'] };
+  const d = data as { kind: 'landingzone' | 'compartment'; label?: string; secure?: boolean; container?: boolean; tone?: DiagramNode['tone']; compartmentScope?: DiagramNode['compartmentScope'] };
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: d.container ? 'flex-start' : 'center', paddingTop: d.container ? 7 : 0, paddingLeft: 10, paddingRight: 22, boxSizing: 'border-box', fontSize: 12, fontWeight: 600, color: compartmentStyle(d).text, whiteSpace: 'pre-line' }}>
+    <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: d.container ? 'flex-start' : 'center', paddingTop: d.container ? 7 : 0, paddingLeft: 10, paddingRight: d.secure ? 88 : 22, boxSizing: 'border-box', fontSize: 12, fontWeight: 600, color: compartmentStyle(d).text, whiteSpace: 'pre-line' }}>
       {d.label}
       {d.secure && (
-        <span
-          title="Security Zone enabled"
-          style={{ position: 'absolute', top: 5, right: 6, width: 15, height: 15, lineHeight: 0 }}
-          dangerouslySetInnerHTML={{ __html: SHIELD_SVG }}
-        />
+        <span title={`Security Zone · ${securityZoneRecipe(d.kind)} · ${d.label}`}
+          style={{ position: 'absolute', top: 5, right: 6, display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, color: oracle.greenDark }}>
+          <span aria-hidden="true" style={{ width: 15, height: 15, lineHeight: 0 }} dangerouslySetInnerHTML={{ __html: SHIELD_SVG }} />
+          {securityZoneRecipe(d.kind)}
+        </span>
       )}
     </div>
   );
@@ -357,6 +357,9 @@ function toReactFlow(diagram: DiagramModel, rtLocked: boolean, attachmentMarker:
   const nodes: Node[] = diagram.nodes.map((n) => {
     // Kinds with a custom node component draw their own label; the style is box-only.
     const tagGroup = tagScope?.groups?.find((group) => group.nodeIds.includes(n.id));
+    const label = n.kind === 'region' && n.parentId === 'deployment-tenancy'
+      ? <span className="deployment-region-label">{n.label}</span>
+      : n.label;
     const customType = n.kind === 'landingzone' || n.kind === 'compartment' || n.kind === 'subnet' || n.kind === 'gateway' || n.kind === 'vcn' || n.kind === 'drg' || n.kind === 'attachment' || n.kind === 'vpn' || n.kind === 'premises' || n.kind === 'vpntunnel' || n.kind === 'fastconnect' || n.kind === 'customerrouter' || n.kind === 'operator' || n.kind === 'project' || n.kind === 'routetable' || n.kind === 'rtdot' || n.kind === 'resourcegroup';
     return {
     id: n.id,
@@ -367,7 +370,7 @@ function toReactFlow(diagram: DiagramModel, rtLocked: boolean, attachmentMarker:
     width: n.width,
     height: n.height,
     ...(n.parentId ? { parentId: n.parentId, ...(n.kind === 'gateway' ? {} : { extent: 'parent' as const }) } : {}),
-    data: { firewallBackendBridgeY: n.firewallBackendBridgeY, firewallBackendUpperArm: n.firewallBackendUpperArm, firewallBackendLowerArm: n.firewallBackendLowerArm, label: n.label, attachmentVertical: n.attachmentVertical, kind: n.kind, tone: n.tone, compartmentScope: n.compartmentScope, secure: n.secure, container: n.container, icon: n.icon, caption: n.caption, captionTone: n.captionTone, ipNote: n.ipNote, endpointName: n.endpointName, endpointIp: n.endpointIp, publicSubnet: n.publicSubnet, rtRows: n.rtRows, rtColumns: n.rtColumns, rtNote: n.rtNote, rtTone: n.rtTone, rtHighlight: n.rtHighlight, rtLocked, rtDotTableId: n.rtDotTableId, rtDotOpen: n.rtDotOpen, rtDotConfigured: n.rtDotConfigured, rtDotTone: n.rtDotTone, width: n.width, height: n.height, resourceKind: n.resourceKind, resourceItems: n.resourceItems, premises: n.premises, vpnTunnel: n.vpnTunnel, fastConnect: n.fastConnect },
+    data: { firewallBackendBridgeY: n.firewallBackendBridgeY, firewallBackendUpperArm: n.firewallBackendUpperArm, firewallBackendLowerArm: n.firewallBackendLowerArm, label, attachmentVertical: n.attachmentVertical, kind: n.kind, tone: n.tone, compartmentScope: n.compartmentScope, secure: n.secure, container: n.container, icon: n.icon, caption: n.caption, captionTone: n.captionTone, ipNote: n.ipNote, endpointName: n.endpointName, endpointIp: n.endpointIp, publicSubnet: n.publicSubnet, rtRows: n.rtRows, rtColumns: n.rtColumns, rtNote: n.rtNote, rtTone: n.rtTone, rtHighlight: n.rtHighlight, rtLocked, rtDotTableId: n.rtDotTableId, rtDotOpen: n.rtDotOpen, rtDotConfigured: n.rtDotConfigured, rtDotTone: n.rtDotTone, width: n.width, height: n.height, resourceKind: n.resourceKind, resourceItems: n.resourceItems, premises: n.premises, vpnTunnel: n.vpnTunnel, fastConnect: n.fastConnect },
     // Tables sit above the routing edges; dots above edges too so they stay clickable.
     ...(n.kind === 'routetable' ? { zIndex: 2000 } : n.kind === 'rtdot' ? { zIndex: 1500 } : {}),
     style: customType
@@ -444,17 +447,12 @@ const layerBtn: React.CSSProperties = {
 };
 const layerBtnActive: React.CSSProperties = { background: oracle.red, border: `1px solid ${oracle.redDark}`, color: '#fff' };
 
-export function DiagramZoomControls({ disabled = false, observabilityNodes }: { disabled?: boolean; observabilityNodes?: DiagramNode[] }) {
+export function DiagramZoomControls({ disabled = false }: { disabled?: boolean }) {
   const { zoomIn, zoomOut, zoomTo, fitView, setViewport, viewportInitialized } = useReactFlow();
   const percent = useStore((s) => Math.round(s.transform[2] * 100));
-  const alarms = observabilityNodes?.find((node) => node.parentId === 'cmp-security' && node.resourceKind === 'alarms');
 
   return (
     <fieldset className="diagram-zoom-controls" aria-label="Diagram zoom" disabled={disabled || !viewportInitialized}>
-      {alarms && <button type="button" className="diagram-zoom-target"
-        onClick={() => fitView({ nodes: [{ id: alarms.id }], padding: FIT_PADDING, duration: 250 })}>
-        View alarms
-      </button>}
       <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomOut({ duration: 150 })}>−</button>
       <select aria-label="Diagram zoom percentage" value={percent} onChange={(event) => zoomTo(Number(event.target.value) / 100, { duration: 200 })}>
         {!ZOOM_PRESETS.includes(percent) && <option value={percent}>{percent}%</option>}
@@ -467,10 +465,11 @@ export function DiagramZoomControls({ disabled = false, observabilityNodes }: { 
   );
 }
 
-export default function LzDiagram({ diagram, tagScope, options, onOptionsChange, flowSteps, showFlowControl = true, showEndpointControl = showFlowControl, flowFocus, onFlowSelect, onFlowHover, minZoom = 0.05 }: {
+export default function LzDiagram({ diagram, tagScope, options, onOptionsChange, flowSteps, showFlowControl = true, showEndpointControl = showFlowControl, flowFocus, onFlowSelect, onFlowHover, minZoom = 0.05, manualZoom = true }: {
   diagram: DiagramModel;
   tagScope?: CostTagScope | null;
   minZoom?: number;
+  manualZoom?: boolean;
   options?: DiagramOptions;
   onOptionsChange?: (next: DiagramOptions) => void;
   /** Per-flow packet step: null/absent = auto-play, a number = that 0-based hop. */
@@ -505,8 +504,8 @@ export default function LzDiagram({ diagram, tagScope, options, onOptionsChange,
   }, []);
   useEffect(() => {
     if (!cooperative || !container.current) return;
-    return attachCooperativeGestures(container.current, { getViewport, setViewport, onHint: showGestureHint, minZoom, maxZoom: 4 });
-  }, [cooperative, getViewport, setViewport, showGestureHint, minZoom]);
+    return attachCooperativeGestures(container.current, { getViewport, setViewport, onHint: showGestureHint, minZoom, maxZoom: 4, manualZoom });
+  }, [cooperative, getViewport, setViewport, showGestureHint, minZoom, manualZoom]);
   useEffect(() => () => clearTimeout(hintTimer.current), []);
   // Flow overlay inputs: the waypoint edges + the diagram's outer bounds.
   const flowEdges = useMemo(() => diagram.edges.filter((e) => !!e.waypoints), [diagram]);
@@ -631,10 +630,11 @@ export default function LzDiagram({ diagram, tagScope, options, onOptionsChange,
       onPaneClick={() => { if (options?.focusFlow) onFlowSelect?.(null); }}
       nodesDraggable={false}
       nodesConnectable={false}
-      zoomOnScroll={!cooperative}
-      preventScrolling={!cooperative || modifierPressed}
-      zoomActivationKeyCode={cooperative ? ZOOM_KEYS : undefined}
-      zoomOnDoubleClick={!cooperative}
+      zoomOnScroll={manualZoom && !cooperative}
+      zoomOnPinch={manualZoom}
+      preventScrolling={manualZoom && (!cooperative || modifierPressed)}
+      zoomActivationKeyCode={manualZoom ? (cooperative ? ZOOM_KEYS : undefined) : null}
+      zoomOnDoubleClick={manualZoom && !cooperative}
       minZoom={minZoom}
       maxZoom={4}
       proOptions={{ hideAttribution: true }}
@@ -665,14 +665,14 @@ export default function LzDiagram({ diagram, tagScope, options, onOptionsChange,
             onSelect={onFlowSelect} onHover={onFlowHover} onRulesChange={setActiveRules} />
         </ViewportPortal>
       )}
-      <MiniMap
+      {manualZoom && <MiniMap
         nodeColor={miniMapNodeColor}
         nodeStrokeColor={oracle.ink}
         nodeStrokeWidth={2}
         pannable={!cooperative}
         zoomable={!cooperative}
         style={{ width: 140, height: 96, border: `1px solid ${oracle.border}`, borderRadius: 6, pointerEvents: cooperative ? 'none' : undefined }}
-      />
+      />}
       {onOptionsChange && (
         <Panel position="top-right" className="diagram-layer-controls">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 'calc(100vw - 64px)' }}>
@@ -703,9 +703,9 @@ export default function LzDiagram({ diagram, tagScope, options, onOptionsChange,
         </Panel>
       )}
     </ReactFlow>
-    {cooperative && gestureHint && <div className="diagram-gesture-hint" role="status">
+    {cooperative && gestureHint && (manualZoom || gestureHint === 'touch') && <div className="diagram-gesture-hint" role="status">
       {gestureHint === 'touch'
-        ? 'Use two fingers to move the diagram. Pinch to zoom.'
+        ? (manualZoom ? 'Use two fingers to move the diagram. Pinch to zoom.' : 'Use two fingers to move the diagram.')
         : `Hold ${navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'} and scroll to zoom the diagram.`}
     </div>}
     </div>

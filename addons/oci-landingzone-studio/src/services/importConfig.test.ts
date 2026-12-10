@@ -72,11 +72,11 @@ describe('Studio config import', () => {
     }
   }, 60_000);
 
-  it('directs imports without notification recipients to Governance', () => {
+  it('directs imports without notification recipients to Observability', () => {
     const config = buildConfig(emptyLzModel());
     delete config.notification_emails;
     expect(importConfig(config).warnings).toContain(
-      'This export has no notification recipients. Enter them in Governance before generating a new package.',
+      'This export has no notification recipients. Enter them in Foundations → Observability → Notifications before generating a new package.',
     );
   });
 

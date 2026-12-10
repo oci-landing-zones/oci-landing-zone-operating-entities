@@ -317,8 +317,8 @@ export function importConfig(value: unknown): ImportedConfig {
     model.sharedPlatforms.push({ ...restored, type: restored.type });
   }
   const warnings: string[] = [];
-  if (config.notification_emails === undefined) warnings.push('This export has no notification recipients. Enter them in Governance before generating a new package.');
-  if (model.foundation.stackScope === 'regional' && !model.foundation.homeRegion) warnings.push('Choose the Primary region in Foundation and review its dependencies in Review before deploying this Secondary stack.');
+  if (config.notification_emails === undefined) warnings.push('This export has no notification recipients. Enter them in Foundations → Observability → Notifications before generating a new package.');
+  if (model.foundation.stackScope === 'regional' && !model.foundation.homeRegion) warnings.push('Choose the Primary region in Foundations and review its dependencies in Review before deploying this Secondary stack.');
   restoreExadata(model, 'exacc', shared, envs, warnings);
   restoreExadata(model, 'exacs', shared, envs, warnings);
   const costSettings = config.cost_governance === undefined ? { tags_enabled: false, budgets: {} } : object(config.cost_governance, 'cost_governance');

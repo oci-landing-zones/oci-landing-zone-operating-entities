@@ -6,7 +6,8 @@ import { setAssetLoader } from '../generator/jsonnetVm';
 import { buildRouteTables } from '../services/routeTables';
 import { toDrawioXml } from '../export/toDrawio';
 import * as graphBuilder from '../diagram/buildGraph';
-import { createDiagramGraph, REVIEW_DIAGRAM_OPTIONS } from './diagramGraph';
+import { createDiagramGraph, diagramPhase, REVIEW_DIAGRAM_OPTIONS } from './diagramGraph';
+import { WIZARD_STEP } from './wizardSteps';
 import { managementGroupLayout } from '../diagram/resourceGroups';
 import { absoluteNodeRects } from '../diagram/flowGeometry';
 import { complexHybridModel } from '../diagram/complexHybrid.testSupport';
@@ -67,7 +68,7 @@ describe('generated diagram geometry and export layers', () => {
     });
   }, 30_000);
 
-  it('shows the tenancy Default domain in Foundation and keeps each domain with its own groups from Security onward', () => {
+  it('shows domains and their groups only in IAM and Review among the wizard steps', () => {
     const { model, preview } = editedSnapshot;
     const generatedDomains = preview.inventory.groups.filter((group) => group.kind === 'identitydomain');
     expect(generatedDomains).toHaveLength(1);
@@ -81,13 +82,11 @@ describe('generated diagram geometry and export layers', () => {
     const domainCards = (graph: DiagramModel) => graph.nodes.filter((node) => node.resourceKind === 'identitydomain');
     const names = (card: DiagramModel['nodes'][number]) => card.resourceItems!.map((item) => item.name);
 
-    const foundation = diagram(1, { showIdentityDomains: false });
-    const [defaultCard] = domainCards(foundation);
-    expect(domainCards(foundation)).toHaveLength(1);
-    expect(names(defaultCard)).toEqual(defaultNames);
-    expect(defaultCard.parentId).toBe('tenancy');
-
-    for (const graph of [diagram(1, { showIdentityDomains: true }), diagram(6, REVIEW_DIAGRAM_OPTIONS)]) {
+    for (const wizardStep of [WIZARD_STEP.foundation, WIZARD_STEP.security, WIZARD_STEP.network, WIZARD_STEP.projects, WIZARD_STEP.platforms, WIZARD_STEP.governance, WIZARD_STEP.observability]) {
+      expect(domainCards(diagram(diagramPhase(wizardStep), { wizardStep }))).toHaveLength(0);
+    }
+    for (const wizardStep of [WIZARD_STEP.iam, WIZARD_STEP.review]) {
+      const graph = diagram(diagramPhase(wizardStep), { wizardStep });
       const cards = domainCards(graph);
       expect(cards.map(names)).toEqual(expect.arrayContaining([defaultNames, commonNames]));
       expect(cards).toHaveLength(2);
@@ -103,17 +102,17 @@ describe('generated diagram geometry and export layers', () => {
     expect(preview.inventory.groups.filter((group) => group.kind === 'identitydomain')).toEqual(generatedDomains);
   });
 
-  it('uses the same Administrators card size in Foundation and Security', () => {
+  it('uses the same Administrators card size in Review and IAM', () => {
     const { model, preview } = initialSnapshot;
     const diagram = createDiagramGraph(model, preview);
     const card = (wizardStep: number) => {
       const domain = diagram(1, { wizardStep }).nodes.find((node) => node.id === 'resource-tenancy-default-domain')!;
       return managementGroupLayout('identitydomain', domain.resourceItems!, domain.width).rows[0];
     };
-    expect(card(1)).toMatchObject({ name: 'Administrators', width: card(2).width, height: card(2).height });
+    expect(card(WIZARD_STEP.review)).toMatchObject({ name: 'Administrators', width: card(WIZARD_STEP.iam).width, height: card(WIZARD_STEP.iam).height });
   });
 
-  it('shows separate event and alarm cards in Governance and the complete Review export', () => {
+  it('shows separate event and alarm cards in Observability and the complete Review export', () => {
     const { model, preview } = initialSnapshot;
     const diagram = createDiagramGraph(model, preview);
     const groups = (graph: DiagramModel) => graph.nodes.filter((node) => node.resourceKind === 'events' || node.resourceKind === 'alarms');
@@ -223,7 +222,7 @@ describe('generated diagram geometry and export layers', () => {
     expect(xml).not.toContain('-ep-icon');
   }, 30_000);
 
-  it('shows only inherited Home identity groups in the regional Security diagram', async () => {
+  it('shows inherited Home identity groups in the regional IAM diagram', async () => {
     const home = editedSnapshot;
     const regionalModel = emptyLzModel();
     Object.assign(regionalModel.foundation, {
@@ -238,9 +237,9 @@ describe('generated diagram geometry and export layers', () => {
     const linked = createDiagramGraph(regional.model, regional.preview, home.preview.inventory);
     const defaultDomain = ['Default', 'Administrators'];
     const homeDomain = home.preview.inventory.groups.find((group) => group.kind === 'identitydomain')!;
-    expect(domains(standalone(1, { showIdentityDomains: true }))).toEqual([defaultDomain]);
-    expect(domains(linked(1, { showIdentityDomains: false }))).toEqual([defaultDomain]);
-    const iamDomains = domains(linked(1, { showIdentityDomains: true }));
+    expect(domains(standalone(1, { wizardStep: WIZARD_STEP.iam }))).toEqual([defaultDomain]);
+    expect(domains(linked(1, { wizardStep: WIZARD_STEP.foundation }))).toEqual([]);
+    const iamDomains = domains(linked(1, { wizardStep: WIZARD_STEP.iam }));
     expect(iamDomains).toHaveLength(2);
     expect(iamDomains).toEqual(expect.arrayContaining([defaultDomain, homeDomain.items.map((item) => item.name)]));
   });

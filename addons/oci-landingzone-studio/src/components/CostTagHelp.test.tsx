@@ -4,7 +4,7 @@ import CostTagHelp from './CostTagHelp';
 
 it.each([
   ['tag-lz-platform', ['network, security, observability, iam and governance', 'workload extensions']],
-  ['tag-lz-environment', ['shared', 'prod and preprod', 'Edit environment names in Foundation.']],
+  ['tag-lz-environment', ['shared', 'prod and preprod', 'Edit environment names in Foundations → Foundation → Environments.']],
   ['tag-lz-project', ['notapplicable', 'projects configured in Studio', 'read-only']],
   ['tag-lz-owner', ['email.address@example.com', 'all tagged resources']],
   ['tag-lz-cost-center', ['CC12345', 'exactly one cost center', 'Not apply']],

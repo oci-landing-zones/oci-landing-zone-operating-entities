@@ -11,7 +11,6 @@ import { CURRENT_VERSION } from '../changelog';
 const css = {
   bar: { position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', gap: 14, height: 52, padding: '0 24px', background: oracle.nav, color: '#fff', boxShadow: '0 1px 4px rgba(32,31,28,0.18)' } as React.CSSProperties,
   link: { display: 'inline-flex', alignItems: 'center', gap: 14, color: '#fff', textDecoration: 'none', cursor: 'pointer' } as React.CSSProperties,
-  mark: { width: 22, height: 22, borderRadius: 3, background: oracle.red, display: 'inline-block', flexShrink: 0 } as React.CSSProperties,
   word: { fontSize: 15, fontWeight: 700, letterSpacing: 0.2 } as React.CSSProperties,
   divider: { width: 1, height: 22, background: 'rgba(255,255,255,0.25)' } as React.CSSProperties,
   sub: { fontSize: 13, color: 'rgba(255,255,255,0.78)' } as React.CSSProperties,
@@ -43,7 +42,7 @@ export default function TopBar({ center, right, onEmptySpaceClick }: {
       }}
     >
       <Link to="/" style={css.link} className="studio-topbar-brand" aria-label="Go to home" title="Home">
-        <span style={css.mark} />
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} width="22" height="22" alt="" />
         <span style={css.word}>OCI</span>
       </Link>
       <span style={css.divider} />

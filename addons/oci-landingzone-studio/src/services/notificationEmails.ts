@@ -18,7 +18,7 @@ export function validateNotificationEmails(notifications: OneOeNotifications | u
   const topics = single ? ['default'] as const : ['cloudguard', 'iam', 'network', 'security'] as const;
   return topics.filter((topic) => (cloudGuardEnabled || topic !== 'cloudguard') && (!regional || topic === 'default' || topic === 'network' || topic === 'security')).flatMap((topic) => {
     const error = notificationEmailError(notifications?.[topic]);
-    return error ? [`Governance → Notifications (${topic === 'default' ? 'all topics' : topic}): ${error}`] : [];
+    return error ? [`Foundations → Observability → Notifications (${topic === 'default' ? 'all topics' : topic}): ${error}`] : [];
   });
 }
 

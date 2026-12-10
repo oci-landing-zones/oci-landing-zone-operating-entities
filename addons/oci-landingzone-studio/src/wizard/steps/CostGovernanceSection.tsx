@@ -26,9 +26,8 @@ const fields = [
 ] as const;
 
 function GovernancePanel({ id, title, help, children }: { id: string; title: string; help?: ReactNode; children: ReactNode }) {
-  return <section style={form.panel} aria-labelledby={id}>
-    <div style={form.accent} />
-    <div style={form.body}>
+  return <section className="studio-settings-panel" aria-labelledby={id}>
+    <div>
       {help ? <div className="studio-info-heading"><h2 id={id} style={form.title}>{title}</h2><InfoButton title={title}>{help}</InfoButton></div>
         : <h2 id={id} style={form.title}>{title}</h2>}
       {children}
@@ -170,7 +169,7 @@ export default function CostGovernanceSection({ model, regional = model.foundati
     </fieldset>;
   }
 
-  return <div className="cost-governance" style={{ ...form.col, ...governanceTheme }}>
+  return <div className="cost-governance studio-settings-stack" style={governanceTheme}>
     <GovernancePanel id="cost-governance-tags-title" title="FinOps/Governance tags" help={!tagsOnly ? <>
       <p>The blueprint includes IAM role tags for tag-based access control (TBAC) in IAM policies and compartment-based budgets by default. Both remain available with or without FinOps tags.</p>
       <p id="cost-tags-enabled-help">Select <strong>Enable FinOps tags</strong> to include six additional tags—Cost Center, Business Unit, Owner, Platform, Environment and Project—with required values and their associated tag-based budgets in generated JSON.</p>
@@ -266,7 +265,7 @@ export default function CostGovernanceSection({ model, regional = model.foundati
               <ul className="cost-tag-values" aria-label={`Values for ${tag.name}`}>
                 {lov[tag.name].map((value) => <li key={value}>{value}</li>)}
               </ul>
-              <p style={{ ...form.help, marginTop: 8 }}>{tag.name === 'tag-lz-environment' ? 'Inherited from Foundation.'
+              <p style={{ ...form.help, marginTop: 8 }}>{tag.name === 'tag-lz-environment' ? 'Inherited from Foundations → Foundation → Environments.'
                 : tag.name === 'tag-lz-project' ? 'Inherited from Projects. The value notapplicable is always included.'
                 : 'Base classifications and platforms selected in your design.'}</p>
             </>}</td>
