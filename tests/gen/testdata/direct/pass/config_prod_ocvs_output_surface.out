@@ -44,10 +44,8 @@
     "iam.json",
     "network.json",
     "observability_cis2.json",
-    "observability_cis2_pre.json",
     "ocvs.json",
-    "security_cis2.json",
-    "security_cis2_pre.json"
+    "security_cis2.json"
   ],
   "platform_compartment_present": true,
   "provisioning_subnet_cidr": "10.0.80.0/25",
@@ -64,13 +62,9 @@
     "ocvs_identity",
     "ocvs_network",
     "ocvs_observability_cis1",
-    "ocvs_observability_cis1_pre",
     "ocvs_observability_cis2",
-    "ocvs_observability_cis2_pre",
     "ocvs_security_cis1",
-    "ocvs_security_cis1_pre",
-    "ocvs_security_cis2",
-    "ocvs_security_cis2_pre"
+    "ocvs_security_cis2"
   ],
   "route_table_keys_present": [
     "RT-FRA-LZ-PROD-PLATFORM-OCVS-HCX-KEY",

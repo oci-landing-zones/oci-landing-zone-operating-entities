@@ -15,6 +15,7 @@ The Blueprint Factory accepts JSON and Jsonnet input. Jsonnet is available for a
 [7. Shared Platforms](#7-shared-platforms)<br>
 [8. Workload Extensions](#8-workload-extensions)<br>
 [9. VPN and FastConnect](#9-vpn-and-fastconnect)<br>
+[10. Bastion](#10-bastion)<br>
 
 ## Blueprint Factory Hierarchy
 
@@ -59,6 +60,11 @@ The corresponding configuration nesting is:
     network: {
       vcn: '<hub-vcn-cidr>',
     },
+  },
+
+  bastion: {
+    client_cidr_block_allow_list: ['<approved-public-client-cidr>'],
+    max_session_ttl_in_seconds: 3600,
   },
 
   environments: {
@@ -131,14 +137,20 @@ This small shape creates the shared landing-zone domains plus the `dev` environm
 | `realm` | string | No | `oc1` | OCI realm. Supported values are `oc1` and `oc19`. |
 | `cis_level` | number or string | No | `2` | CIS level to emit: `1` or `2`. |
 | `stack_scope` | `complete` or `regional` | No | `complete` | Declares which resource domains this source config owns. |
-| `security_targets` | array of strings | No | All environments | Environment names that receive Security Zone targeting. |
+| `security_targets` | array of strings | No | Empty | Environment names selected for the separate Recipe 02 Security Zones add-on. |
+| `cost_governance` | object | No | Omitted | Configures cost-tag definitions, Tag Defaults, budgets and resource labels. |
+| `identity_domains.common.display_name` | string | No | `id_lz_common` | Display name of the managed common identity domain used in generated group and policy references. |
 | `notification_emails` | object of email arrays | No | Published example address | One-OE Cloud Guard, IAM, Network, and Security topic recipients. |
 
 *`region` and `region_short_name` must be supplied together or omitted together. Explicit `null` values are treated as omitted.
 
-`security_targets` can contain only names defined under `environments`. Omit it to apply the default targeting to every configured environment.
+The complete stack applies Security Zone Recipe 01 to `cmp-landingzone`. To add stricter Recipe 02 zones, set `security_targets` to an array of names defined under `environments`, such as `['prod']`. An omitted, `null`, or empty selection keeps the Recipe 01 baseline. A non-empty selection emits one combined `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` file for a separate stack.
 
-`stack_scope: 'regional'` emits regional network, security, observability, and workload-extension files, including CIS2 Vaults and keys. Shared IAM and governance remain in the complete stack. See the [One-OE DR guide](../oci-lz-dr/one-oe/README.md) for deployment requirements.
+Deploy the environment zones after the complete stack. Give the add-on stack the complete stack's `compartments_output.json` dependency so that it can resolve the recipe and target compartment keys. Confirm Cloud Guard is enabled before deploying the add-on. Review existing zone ownership and protection before updating older stacks that contain nested zones. See the [Security Zones add-on deployment and upgrade guidance](../oci-security-zones/README.md#3-prerequisites).
+
+`stack_scope: 'regional'` emits regional network, security, observability, and workload-extension files, including CIS2 Vaults and keys. Shared IAM, governance, and environment Security Zone selection belong to the complete configuration. See the [One-OE DR guide](../oci-lz-dr/one-oe/README.md) for deployment requirements.
+
+To name the common domain, set `identity_domains: { common: { display_name: 'workforce' } }`. The name accepts 1–100 ASCII letters, digits, hyphens, periods or underscores. The Factory keeps the resource key `COMMON-DOMAIN` when you change the display name. Use the same name for dependent workload and regional configurations. Policies managed outside the Factory that refer to the old name need to be updated separately. When you choose a custom display name, the Factory creates the OKE administrator and RBAC groups and OCVS administrator groups in the common domain. The corresponding classic IAM groups have separate memberships. For an existing stack, review group memberships and state before applying. Import any matching common-domain groups that already exist outside the stack. Returning to `id_lz_common` can remove the managed workload groups from the common domain.
 
 `notification_emails` accepts `default`, `cloudguard`, `iam`, `network`, and `security`. Each supplied value is a non-empty array of email addresses. A topic-specific list replaces `default` for that topic. If neither is supplied, that topic retains the published `email.address@example.com` example subscriber. The `network` topic also receives network events and alarms in ExaCS designs; ExaDB-C@C does not create a network topic.
 
@@ -149,6 +161,86 @@ notification_emails: {
 },
 ```
 
+### Cost tags and budgets
+
+Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions and their compartment Tag Defaults. List the monthly budgets you want in `cost_governance.budgets`. Omitting `cost_governance` preserves the existing role-tag configuration. The published One-OE blueprint sets `tags_enabled: true` and selects only the compartment budget (`BUDGET-LANDINGZONE-KEY`).
+
+```jsonnet
+cost_governance: {
+  tags_enabled: true,
+  default_owner_email: 'owner@example.com',
+  cost_center_assignments: { CC12345: {} },
+  cost_center_business_units: { CC12345: 'IT' },
+  default_budget_recipent_emails: ['finops@example.com', 'cloud-ops@example.com'],
+  budgets: {
+    'BUDGET-LANDINGZONE-KEY': {
+      amount: 12000,
+      threshold_value: 90,
+    },
+  },
+},
+```
+
+| Setting | Behavior |
+|---|---|
+| `tags_enabled` | Defaults to `true` when `cost_governance` is supplied. Generates the cost-tag namespace, Tag Defaults and any selected tag budgets, and applies cost tags to supported resources. All six Tag Defaults require callers to supply a value when creating taggable resources in scope. Set to `false` for compartment budgets only. IAM role tags continue to control access. |
+| `default_owner_email`, `cost_center_assignments`, `cost_center_business_units` | Supply the default owner email, a rule per cost center and the business unit for each center. A rule can restrict `platform`, `environment` and `project` to arrays of names. An empty rule matches all scopes. Each resource may match at most one center. |
+| `tag_value_lists` | Maps a tag name such as `tag-lz-business-unit` to its allowed values. The generator includes values needed for defaults and active budget targets. |
+| `budgets` | Select preset budgets by key or define new ones. Each entry can set `name`, `amount`, `threshold_value`, `recipients` and `tag`. An omitted or empty map generates no budgets. |
+| `default_budget_recipent_emails` | A non-empty array with one email address per entry. Budgets use these addresses unless the budget sets `recipients`. If both settings are omitted, the generated alert uses `email.address@example.com`. |
+
+Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) describes the monthly budget included in the published blueprint.
+
+#### Define a budget for a tag value
+
+A tag budget tracks actual spend across the tenancy for resources carrying one defined tag key and value. For example, separate budgets can track `tag-lz-environment=prod` and `tag-lz-environment=shared`. A resource with both an environment tag and a cost-center tag can contribute to budgets for both. Creating a budget does not assign its tag to resources.
+
+1. Choose the value as it appears on the resources you want to track. In the budget's `tag` object, set `name` to one of `tag-lz-cost-center`, `tag-lz-business-unit`, `tag-lz-owner`, `tag-lz-platform`, `tag-lz-environment` or `tag-lz-project`. Set `value` to a single string. Factory supplies the `tagns-lz-cost-governance` namespace.
+2. Select a preset key, such as `BUDGET-ENV-PROD-KEY`, under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
+3. Set `amount` to a positive whole number in the tenancy's rate-card currency. The budget resets on the first of each month. The alert defaults to 80% of actual spending. Set `default_budget_recipent_emails` once for the teams that handle most alerts. A budget can set its own percentage with `threshold_value` and replace the default recipients with a comma-separated string in `recipients`.
+
+#### Allocate costs across shared services and production projects
+
+This example extends the [production and preproduction blueprint](examples/02-prod-preprod-projects.json). The infrastructure team pays for production networking and security across all projects. The analytics team pays for IAM resources belonging to its production `data` project. Shared resources such as the hub VCN have a separate cost center.
+
+```jsonnet
+cost_governance: {
+  tags_enabled: true,
+  default_owner_email: 'cloud-ops@example.com',
+  cost_center_assignments: {
+    CC12345: { platform: ['network', 'security'], environment: ['prod'], project: null },
+    CC_DATA: { platform: ['iam'], environment: ['prod'], project: ['data'] },
+    CC_SHARED: { environment: ['shared'] },
+  },
+  cost_center_business_units: { CC12345: 'IT', CC_DATA: 'Analytics', CC_SHARED: 'IT' },
+  budgets: {
+    'BUDGET-COST-CENTER-CC12345-KEY': {
+      amount: 12000,
+      threshold_value: 90,
+      recipients: 'infrastructure@example.com',
+    },
+    'BUDGET-CUSTOM-DATA-KEY': {
+      name: 'budget-analytics-iam',
+      amount: 2000,
+      tag: { name: 'tag-lz-cost-center', value: 'CC_DATA' },
+      threshold_value: 75,
+      recipients: 'analytics@example.com',
+    },
+  },
+},
+```
+
+| Generated resource | Cost center | Business unit |
+|---|---|---|
+| Production project network's DRG attachment | `CC12345` | `IT` |
+| Production `data` project administrators group | `CC_DATA` | `Analytics` |
+| Shared hub VCN | `CC_SHARED` | `IT` |
+| Preproduction project network's DRG attachment | `tobedefined` | `tobedefined` |
+
+A resource must match every dimension in a rule. Within a dimension, any listed value matches. For `CC12345`, `project: null` allows every project. Omitting a dimension or supplying `[]` has the same effect. The preproduction attachment matches none of the three rules, so its cost center and business unit keep their defaults. Adding an empty catch-all rule would cause overlapping matches and generation would fail.
+
+The `CC12345` preset budget alerts the infrastructure team at 90% of 12,000 in monthly actual spend. The custom `CC_DATA` budget alerts analytics at 75% of 2,000. These are the two budgets generated, and each targets the corresponding cost-center tag value.
+
 ## 2. Hub
 
 The hub is the landing zone's central network. Its `kind` selects the supported routing and firewall pattern.
@@ -158,6 +250,7 @@ The hub is the landing zone's central network. Its `kind` selects the supported 
 | `hub_a` | Dual-firewall hub. | `fw-dmz`, `lb`, `fw-int`, `mgmt`, `mon`, `dns` |
 | `hub_b` | Single OCI Network Firewall hub. | `lb`, `fw`, `mgmt`, `mon`, `dns` |
 | `hub_c` | Third-party firewall hub. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns` |
+| `hub_d` | Active/Passive third-party firewall hub with floating private-IP route targets. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns`, `ha` |
 | `hub_e` | No-firewall, DRG-based hub. | `lb`, `mgmt`, `mon`, `dns` |
 
 ```jsonnet
@@ -170,7 +263,9 @@ hub: {
 },
 ```
 
-`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout, except for Hub D’s `/28` HA subnet. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+
+Hub D allocates six `/24` subnets and a dedicated `/28` HA subnet by default. Omit `hub.floating_ip_targets` for the initial network. To enable inspection routes, provide both `trust` and `untrust` as non-empty private-IP OCIDs or dependency references in `hub.floating_ip_targets`. This option is supported only with Hub D. Deploy and configure the firewall pair and HA IAM separately; test failover and replace the network input in the existing stack.
 
 ## 3. Environments
 
@@ -208,7 +303,7 @@ environments: {
 
 A non-empty shared-subnet map is authoritative: the factory emits exactly those entries and does not add standard subnets around them. Every subnet CIDR must be canonical, contained by the project VCN, and non-overlapping.
 
-`subnet_routing: 'vcn'` retains OCI local routing. `hub` routes traffic between different subnets through the generated firewall path and is supported with Hub A, Hub B, and Hub C. Hub E rejects `hub` because it has no firewall. Hub C requires real firewall targets in place of the generated non-working backend placeholders. NLB backends support VM primary and qualified secondary-interface keys in NLB backend `target_id`; see the [Hub C backend contract](/addons/oci-hub-models/hub_c/readme.md#backend-targets).
+`subnet_routing: 'vcn'` retains OCI local routing. `hub` routes traffic between different subnets through the generated firewall path and is supported with Hub A, Hub B, Hub C, and Hub D. Hub E rejects `hub` because it has no firewall. Hub C requires real firewall targets in place of the generated non-working backend placeholders. NLB backends support VM primary and qualified secondary-interface keys in NLB backend `target_id`; see the [Hub C backend contract](/addons/oci-hub-models/hub_c/readme.md#backend-targets).
 
 ## 5. Projects
 
@@ -288,7 +383,7 @@ Extensions are nested below a platform. The platform name is a configuration key
 ```jsonnet
 platforms: {
   oke: {
-    network: { vcn: '10.0.96.0/21' },
+    network: { vcn: '10.0.96.0/20' },
     extension: {
       type: 'oke_simple',
       params: {
@@ -310,13 +405,7 @@ platforms: {
 
 `params` is required whenever `extension` is present. Extension-specific validation applies after the general configuration is normalized. Do not add unregistered extension types or use a network where the extension contract forbids one.
 
-Generate into a separate directory and review every emitted file before deployment:
-
-```bash
-bash gen/generate.sh --config path/to/config.jsonnet generated
-```
-
-The factory always emits `network.json`, `iam.json`, `governance.json`, and the security and observability pair for the selected CIS level. `network_backends.json` and extension-specific files are emitted only when the selected configuration needs them.
+The Factory emits `network.json`, the security files and one complete observability file for the selected CIS level. Complete stacks also include `iam.json` and `governance.json`. The configuration determines whether the Factory emits `network_backends.json` and workload-extension files.
 
 ## 9. VPN and FastConnect
 
@@ -472,6 +561,28 @@ Create the physical group/ports first, complete cabling and activation, then add
 **Manual post-deployment configuration required:** configure peer equipment and advertisements, complete carrier work, and permit approved traffic in firewall policy, NSGs and security lists. The customer owns those resources' lifecycle, drift management and compliance review.
 
 Configure connections in [Landing Zone Studio](../oci-landingzone-studio/README.md) or add the fields above to your private Blueprint Factory source configuration. Review the generated file set and complete the peer and provider work before testing connectivity.
+
+## 10. Bastion
+
+The optional top-level `bastion` block provisions one standard OCI Bastion in shared security, attached to the selected Hub A/B/C/E management subnet. FQDN/SOCKS5 support is enabled for **dynamic port forwarding sessions**. Omit `bastion` or set it to `null` to disable it. Unknown fields are rejected.
+
+```jsonnet
+bastion: {
+  client_cidr_block_allow_list: ['203.0.113.10/32'],
+  max_session_ttl_in_seconds: 3600,
+},
+```
+
+| Field | Type | Required | Default | Description |
+|---|---|---:|---|---|
+| `client_cidr_block_allow_list` | array of strings | Yes | None | 1 to 20 canonical IPv4 CIDRs for approved public workstation or corporate/VPN egress addresses. `/0` is rejected. |
+| `max_session_ttl_in_seconds` | integer | No | `3600` | Maximum session lifetime, inclusive range `1800` to `10800`. Omitted or `null` uses the default. |
+
+Replace the TEST-NET example with reviewed client CIDRs. Network prefixes must have zero host bits, for example `203.0.113.0/24`. The allowlist controls access to the Bastion; target ports still need separate network rules.
+
+The resource appears under `bastions_configuration` in the selected CIS security output. The Factory uses existing administrator groups for conditional Bastion/session grants and creates no new group. The normal Landing Zone deployment principal creates/deletes the Bastion using its existing IAM and network permissions; the service grants do not supply all network provisioning permissions. Operators create short-lived sessions after deployment; keys, sessions and target credentials are not source-configuration fields. Regional scope emits the regional resource but relies on complete Home IAM with Bastion enabled and matching compartments/groups.
+
+Review the [Bastion setup](../oci-bastion/README.md#setup), [Bastion example](./examples/07-bastion.json), and [macOS](../oci-bastion/macos.md) or [Windows](../oci-bastion/windows.md) operator guide. **Manual post-deployment configuration required:** use the actual Bastion private endpoint address for target rules, then validate routing, inspection and private DNS. Oracle documents a single-VCN boundary; the observed hub-to-spoke dynamic pattern requires topology validation beyond that documented boundary. Follow the [access validation steps](../oci-bastion/README.md#validate-access) before use.
 
 ## References
 

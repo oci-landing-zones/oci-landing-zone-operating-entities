@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { evaluate, setAssetLoader } from '../generator/jsonnetVm';
+import { generateFromConfigCode } from '../generator/generate';
+import { environmentSecurityZonesFile } from '../generator/outputNames';
 import { emptyLzModel } from '../model/defaults';
 import type { HubKind, LzModel } from '../model/types';
 import { buildConfig, serializeConfig } from './lzConfig';
@@ -20,6 +22,40 @@ async function roundTrip(model: LzModel) {
 }
 
 describe('Studio config import', () => {
+  it.each([
+    { source: 'omitted', value: undefined, selected: [] },
+    { source: 'null', value: null, selected: [] },
+    { source: 'empty', value: [], selected: [] },
+    { source: 'selected', value: ['preprod'], selected: ['preprod'] },
+  ])('preserves $source environment Security Zone targets through generation', async ({ value, selected }) => {
+    const config: Record<string, unknown> = { ...buildConfig(emptyLzModel()) };
+    if (value === undefined) delete config.security_targets;
+    else config.security_targets = value;
+
+    const { model } = importConfig(config);
+    expect(model.environments.filter((env) => env.securityZone).map((env) => env.name)).toEqual(selected);
+    expect(buildConfig(model).security_targets).toEqual(selected);
+    const files = await generateFromConfigCode(serializeConfig(model));
+    const addOn = files[environmentSecurityZonesFile(model.foundation.cisLevel)];
+    if (selected.length) expect(addOn).toContain('CMP-LZ-PREPROD-KEY');
+    else expect(addOn).toBeUndefined();
+  }, 60_000);
+
+  it('restores root Bastion settings without changing the exported configuration', async () => {
+    const model = emptyLzModel();
+    model.bastion = { enabled: true, clientCidrs: '203.0.113.10/32\n198.51.100.0/24', maxSessionTtlInSeconds: 3600 };
+    expect((await roundTrip(model)).model.bastion).toEqual(model.bastion);
+  });
+
+  it('accepts the default Bastion duration and null disabled form, and rejects invalid settings', () => {
+    const base = buildConfig(emptyLzModel());
+    const restored = importConfig({ ...base, bastion: { client_cidr_block_allow_list: ['203.0.113.10/32'] } }).model;
+    expect(restored.bastion?.maxSessionTtlInSeconds).toBe(3600);
+    expect(importConfig({ ...base, bastion: null }).model.bastion).toBeUndefined();
+    expect(() => importConfig({ ...base, bastion: { client_cidr_block_allow_list: ['0.0.0.0/0'] } })).toThrow('bastion');
+    expect(() => importConfig({ ...base, bastion: { client_cidr_block_allow_list: ['203.0.113.10/32'], unsupported: true } })).toThrow('bastion.unsupported');
+  });
+
   it.each<HubKind>(['hub_a', 'hub_b', 'hub_c', 'hub_e'])('restores %s foundation and project membership', async (hubKind) => {
     const model = emptyLzModel();
     model.foundation.cisLevel = 1;
@@ -165,4 +201,63 @@ describe('Studio config import', () => {
     expect(() => importConfig({ ...config, security_targets: [4] })).toThrow(/security_targets/);
     expect(() => importConfig({ ...config, hub: { ...config.hub, network: { ...config.hub.network, subnets: [] } } })).toThrow(/subnets/);
   });
+});
+
+it('round-trips a cluster-only OKE design', async () => {
+  const model = emptyLzModel();
+  const platform = newPlatform('oke_simple', []);
+  platform.okeParams!.createNodePools = false;
+  model.platforms = [platform];
+  const restored = await roundTrip(model);
+  expect(restored.model.platforms[0].okeParams?.createNodePools).toBe(false);
+});
+
+it('round-trips separate disabled worker and pod internet settings', async () => {
+  const model = emptyLzModel();
+  const platform = newPlatform('oke_simple', []);
+  platform.okeParams = { ...platform.okeParams!, workerInternetAccess: false, podInternetAccess: false };
+  model.platforms = [platform];
+  const restored = await roundTrip(model);
+  expect(restored.model.platforms[0].okeParams?.workerInternetAccess).toBe(false);
+  expect(restored.model.platforms[0].okeParams?.podInternetAccess).toBe(false);
+});
+
+it('round-trips independent worker and pod spoke connectivity selections', async () => {
+  const model = emptyLzModel();
+  const platform = newPlatform('oke_simple', []);
+  platform.okeParams = { ...platform.okeParams!, workerSpokeAccess: true, podSpokeAccess: true, peerVcnCidrs: ['10.50.0.0/16'] };
+  model.platforms = [platform];
+  const restored = await roundTrip(model);
+  expect(restored.model.platforms[0].okeParams?.workerSpokeAccess).toBe(true);
+  expect(restored.model.platforms[0].okeParams?.podSpokeAccess).toBe(true);
+  expect(restored.model.platforms[0].okeParams?.peerVcnCidrs).toEqual(['10.50.0.0/16']);
+});
+
+
+it.each(['8', '9'])('round-trips released OKE worker OS version %s', (version) => {
+  const model = emptyLzModel();
+  const platform = newPlatform('oke_simple', [], model.environments);
+  platform.okeParams!.createNodePools = true;
+  platform.okeParams!.workerImage = version;
+  model.platforms = [platform];
+  const config = buildConfig(model);
+  const params = config.environments.prod.platforms.oke.extension!.params!;
+  expect(params.worker_image).toBe(version);
+  expect(params).not.toHaveProperty('module_version');
+  expect(buildConfig(importConfig(config).model)).toEqual(config);
+});
+
+it('normalizes earlier Studio OKE image expressions into the released contract', () => {
+  const model = emptyLzModel();
+  const platform = newPlatform('oke_simple', [], model.environments);
+  platform.okeParams!.createNodePools = true;
+  model.platforms = [platform];
+  const config = buildConfig(model);
+  for (const env of Object.values(config.environments)) {
+    env.platforms.oke.extension!.params!.worker_image = platform.okeParams!.workerImage;
+    env.platforms.oke.extension!.params!.module_version = '0.3.0';
+  }
+  const current = buildConfig(importConfig(config).model);
+  expect(current.environments.prod.platforms.oke.extension!.params!.worker_image).toBe('9');
+  expect(current.environments.prod.platforms.oke.extension!.params!).not.toHaveProperty('module_version');
 });

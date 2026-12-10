@@ -1,3 +1,4 @@
+import { flowGroup } from './flowOverlayGeometry';
 import type { DiagramEdge, DiagramModel, DiagramNode, DiagramOptions, LzModel } from '../model/types';
 import { getHubKind, hasHubLoadBalancer } from '../services/hubKinds';
 import { envNetworkDefaults } from '../model/defaults';
@@ -20,6 +21,7 @@ import { premisesLayout, fastConnectHeight, FASTCONNECT_LINE_Y, HYBRID_LINK_WIDT
 import { providerServicesForRegion } from '../services/connectivityCatalog';
 import { FIREWALL_BACKEND_GAP } from './firewallBackends';
 import { optimizeTablePlacement, tableAssociations } from './tablePlacement';
+import { generatedBastionTopology } from '../services/bastionTopology';
 
 /**
  * Pure: canonical LzModel → renderer-agnostic DiagramModel.
@@ -112,6 +114,7 @@ const RT_RIGHT_W = RT_W + RT_GAP + PAD; // reserved right margin (spoke tables)
 interface SubnetSpec {
   name: string;
   cidr: string;
+  resourceGroup?: GeneratedResourceInventory['groups'][number];
   backendGapAfter?: number;
   icon?: DiagramNode['icon'];
   caption?: string;
@@ -126,7 +129,8 @@ interface SubnetSpec {
 const SUB_H_ICON_IP = SUB_H_ICON + 16; // icon + caption + an IP line
 const SUB_H_ENDPOINT = 110;            // plain subnet grown to hold a VM (name + icon + IP)
 const subnetHeight = (sn: SubnetSpec) =>
-  sn.icon ? (sn.ipNote ? SUB_H_ICON_IP : SUB_H_ICON) : sn.endpoint ? SUB_H_ENDPOINT : SUB_H;
+  sn.resourceGroup ? SUB_H + resourceGroupLayout(sn.resourceGroup.kind, sn.resourceGroup.items, SUB_W - 2 * PAD).height + PAD
+    : sn.icon ? (sn.ipNote ? SUB_H_ICON_IP : SUB_H_ICON) : sn.endpoint ? SUB_H_ENDPOINT : SUB_H;
 
 /**
  * Give an icon-less subnet a VM endpoint and a host `.10` inside its range.
@@ -260,10 +264,19 @@ function pushVcn(
     const height = subnetHeight(sn);
     nodes.push({
       id: `${id}-sn-${i}`, kind: 'subnet', label: `${sn.name}\n${sn.cidr}`, parentId: id,
+      container: sn.resourceGroup ? true : undefined,
       icon: sn.icon, caption: sn.caption, captionTone: sn.captionTone, ipNote: sn.ipNote,
       endpointName: sn.endpoint?.name, endpointIp: sn.endpoint?.ip, publicSubnet: sn.isPublic,
       x: SUB_X, y: sy, width: SUB_W, height,
     });
+    if (sn.resourceGroup) {
+      const group = sn.resourceGroup;
+      const width = SUB_W - 2 * PAD;
+      const layout = resourceGroupLayout(group.kind, group.items, width);
+      nodes.push({ id: `resource-${group.id}`, kind: 'resourcegroup', label: layout.label,
+        resourceKind: group.kind, resourceItems: group.items.map((item) => ({ ...item })),
+        parentId: `${id}-sn-${i}`, x: PAD, y: SUB_H, width, height: layout.height });
+    }
     placed.push({ y: sy, height });
     if (sn.backendGapAfter && subnets[i + 1]?.name.endsWith('-trust')) {
       const vcn = nodes.find((node) => node.id === id)!;
@@ -325,7 +338,8 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // compartment, their Service Gateways, the spoke attachments — plus the
   // endpoints and the whole route-table layer. Before step 3 the environment
   // compartments are empty rows.
-  const showHub = upToStep >= 2 && hubImplemented;
+  const bastion = generatedBastionTopology(model, routeTables, inventory);
+  const showHub = (upToStep >= 2 || !!bastion) && hubImplemented;
   const showSpokes = upToStep >= 3 && hubImplemented;
   // Platforms (step 4) build on the spoke layer: the shared platform row outside
   // the environments, and a platforms compartment inside each environment.
@@ -344,8 +358,8 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // Active flows highlight matched route rows and draw their hop sequence over
   // the complete route-table layer.
   // "Show all flows" traces every flow, coloured by traffic type (as in ONTV).
-  const activeFlows = showSpokes && supportsFlowTracing ? (opts.allFlows ? allFlowIds(model) : opts.activeFlows ?? []) : [];
-  const flowTraces = activeFlows.length > 0 ? buildFlowTraces(model, activeFlows, opts.allFlows ? 'kind' : 'flow', allRouteTables) : [];
+  const activeFlows = showSpokes && supportsFlowTracing ? (opts.allFlows ? allFlowIds(model, bastion) : opts.activeFlows ?? []) : [];
+  const flowTraces = activeFlows.length > 0 ? buildFlowTraces(model, activeFlows, opts.allFlows ? 'kind' : 'flow', allRouteTables, bastion) : [];
   const flowActive = flowTraces.length > 0;
   // Keep the complete routing configuration visible; flow selection only changes
   // which rows are highlighted.
@@ -359,8 +373,8 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // Every drawn flow shows its source and destination VMs.
   for (const t of flowTraces) {
     for (const segment of t.segments) {
-      if (/^cmp-env-\d+-vcn-sn-\d+$/.test(segment.from)) flowEndpointIds.add(segment.from);
-      if (/^cmp-env-\d+-vcn-sn-\d+$/.test(segment.to)) flowEndpointIds.add(segment.to);
+      if (/^(?:cmp-env-\d+-(?:vcn|plat-\d+)|hub-vcn)-sn-\d+$/.test(segment.from)) flowEndpointIds.add(segment.from);
+      if (/^(?:cmp-env-\d+-(?:vcn|plat-\d+)|hub-vcn)-sn-\d+$/.test(segment.to)) flowEndpointIds.add(segment.to);
     }
   }
   const showRouteTables = showSpokes && supportsFlowTracing && (!!opts.showFlows || !!opts.allFlows || flowActive);
@@ -400,13 +414,18 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   const regionTok = f.regionShortName.trim().toLowerCase() || '<region>';
 
   // ---- hub network (left column), driven by the step 2 fields
-  const hubSubnets = model.network.subnets.map((sn) => {
+  const hubSubnets = model.network.subnets.map((sn, j) => {
     const spec = decorateHubSubnet(generatorNames.hubSubnet(regionTok, sn.name), sn.cidr, regionTok);
-    if (spec.icon === 'lb' && !hasHubLoadBalancer(model)) {
+    if (bastion?.subnetNode === `hub-vcn-sn-${j}`) {
+      spec.resourceGroup = inventory?.groups.find((group) => `resource-${group.id}` === bastion.serviceNode);
+    }
+    if (spec.icon === 'lb' && model.platforms.some((p) => p.type === 'oke_simple' && p.okeParams?.publicLoadBalancer && model.environments.some((env) => platformInEnv(p, env.id)))) {
+      spec.caption = 'Example OKE public LB';
+    } else if (spec.icon === 'lb' && !hasHubLoadBalancer(model)) {
       delete spec.icon;
       delete spec.caption;
     }
-    return showAllEndpoints ? withEndpoint(spec) : spec;
+    return (showAllEndpoints || flowEndpointIds.has(`hub-vcn-sn-${j}`)) && bastion?.subnetNode !== `hub-vcn-sn-${j}` ? withEndpoint(spec) : spec;
   });
   const hubVcnLabel = `${generatorNames.hubVcn(regionTok)}\n${model.network.hubVcnCidr}`;
   const hubVcnH = vcnHeight(hubSubnets);
@@ -454,14 +473,19 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
     const platformInstances = showPlatforms
       ? platforms
           .filter((p) => platformInEnv(p, e.id))
-          .map((p) => {
+          .map((p, slot) => {
             const vcnCidr = platformVcnForEnv(p, e.id, i);
             const key = p.key.trim() || p.id;
             const subnetSpecs: SubnetSpec[] = platformSubnetsForEnv(p, e.id, i)
-              .map((sn) => ({
-                name: generatorNames.environmentPlatformSubnet(regionTok, name, key, sn.name, p.type),
-                cidr: sn.cidr,
-              }));
+              .map((sn, j) => {
+                const spec: SubnetSpec = {
+                  name: generatorNames.environmentPlatformSubnet(regionTok, name, key, sn.name, p.type),
+                  cidr: sn.cidr,
+                };
+                const nodeId = `cmp-env-${i}-plat-${slot}-sn-${j}`;
+                if (p.type !== 'oke_simple' || !((['workers', 'pods'].includes(sn.name) && showAllEndpoints) || (['workers', 'pods', 'control-plane'].includes(sn.name) && flowEndpointIds.has(nodeId)))) return spec;
+                return { ...spec, endpoint: { name: sn.name === 'control-plane' ? `${name}-${key}-API Server` : `${name}-${key}-${sn.name}`, ip: hostIpInSubnet(sn.cidr, 10) } };
+              });
             const vcnName = generatorNames.environmentPlatformVcn(regionTok, name, key);
             return {
               id: p.id, name: key, type: p.type, vcnName,
@@ -893,7 +917,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   };
   const outerResourceOwners = new Set(inventory?.compartments.filter((compartment) =>
     nodes.some((node) => ['landingzone', 'tenancy'].includes(node.kind) && matchesCompartmentPath(compartment.key, node))).map((compartment) => compartment.key));
-  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => !outerResourceOwners.has(group.compartmentKey)) });
+  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => group.kind !== 'bastion' && !outerResourceOwners.has(group.compartmentKey)) });
   if (!showSpokes) stackEnvironments(nodes, envs.map((env) => env.id), rightX, innerTop);
 
   if (showHub && model.remotePeeringConnections?.length) {
@@ -1133,7 +1157,22 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   }
 
   // Wrapper-owned resources follow the final table lanes as well as the compartments.
-  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => outerResourceOwners.has(group.compartmentKey)) });
+  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => group.kind !== 'bastion' && outerResourceOwners.has(group.compartmentKey)) });
+
+  if (showHub && bastion) {
+    const rects = absoluteNodeRects(nodes);
+    const service = rects.get(bastion.serviceNode);
+    const subnet = rects.get(bastion.subnetNode);
+    const region = rects.get('region')!;
+    if (service && subnet) {
+      nodes.push({ id: 'bastion-operator', kind: 'operator', label: 'Operator workstation\nSOCKS5 over SSH',
+        x: region.x - 240 - HYBRID_REGION_GAP,
+        y: Math.max(service.y, ...nodes.filter((node) => !node.parentId && node.id !== 'region').map((node) => node.y + node.height + COMP_GAP)),
+        width: 240, height: 100 });
+      edges.push({ id: 'bastion-session', source: 'bastion-operator', target: service.id,
+        sourceSide: 'right', targetSide: 'left', label: 'Dynamic SSH session' });
+    }
+  }
 
   // Animated flow path: ONE multi-waypoint edge per active flow. The shared
   // geometry router draws a continuous coloured line through every hop resource,
@@ -1176,7 +1215,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   for (const t of flowTraces) {
     const segs = t.segments;
     if (!segs.length || segs.some((segment) => !nodeIds.has(segment.from) || !nodeIds.has(segment.to))) continue;
-    const base = t.id.split('#')[0].split(':').slice(0, 2).join(':');
+    const base = flowGroup(t.id);
     const waypoints = [segs[0].from, ...segs.map((s) => s.to)];
     // Keep endpoints and shared legs on their real resources. Artificially
     // shifting complete traces made packets float beside the subnet/DRG icons;

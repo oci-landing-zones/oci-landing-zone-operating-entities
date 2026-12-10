@@ -1,19 +1,24 @@
 // gen/builders/observability.libsonnet
 // Observability builder: alarms, events, notifications, service connectors, and logging.
 //
-// Generates the same structures as:
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1_pre.json
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis2_pre.json
-//   blueprints/one-oe/runtime/one-stack/oneoe_observability_cis2.json
-//
-// function(config, n, realm_constants, topo) → { cis1_pre, cis1, cis2_pre, cis2 }
+// function(config, n, realm_constants, topo) → { cis1, cis2 }
+local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(config, n, realm_constants, topo)
   local env_entries = topo.ordered_env_entries();
   local networked_env_entries = topo.networked_env_entries();
+  local logging_env_entries = [
+    entry
+    for entry in env_entries
+    if std.objectHas(entry.env, 'project_network') || std.any([
+      std.get(platform, 'network') != null
+      for platform in std.objectValues(std.get(entry.env, 'platforms', {}))
+    ])
+  ];
   local security_cmp_key = n.key_global('CMP', ['SECURITY']);
   local shared_network_cmp_key = n.key_global('CMP', ['NETWORK']);
+  local tags(environment='shared') = cost_tags.field(config, 'observability', environment);
+  local default_tags = cost_tags.field(config, 'observability', field='default_defined_tags');
 
   // --- Event type constants ---
   local network_events = [
@@ -116,7 +121,7 @@ function(config, n, realm_constants, topo)
     description: description,
     compartment_id: security_cmp_key,
     subscriptions: [{ protocol: 'EMAIL', values: topic_recipients(topic) }],
-  };
+  } + tags();
 
   // Concrete operational alarms. Parameterized "disabled candidate" alarms are
   // deliberately omitted: their placeholder thresholds are not valid MQL and
@@ -124,11 +129,13 @@ function(config, n, realm_constants, topo)
   local all_network_metric_scopes = [{
     key_segments: [],
     name_segments: [],
+    environment: 'shared',
     metric_compartment_id: shared_network_cmp_key,
   }] + [
     {
       key_segments: entry.key_segments,
       name_segments: entry.name_segments,
+      environment: entry.env_name,
       metric_compartment_id: topo.env_child_compartment_key(entry, 'NETWORK'),
     }
     for entry in env_entries
@@ -136,11 +143,13 @@ function(config, n, realm_constants, topo)
   local shared_network_metric_scope = [{
     key_segments: [],
     name_segments: [],
+    environment: 'shared',
     metric_compartment_id: shared_network_cmp_key,
   }];
   local security_metric_scope = [{
     key_segments: [],
     name_segments: [],
+    environment: 'shared',
     metric_compartment_id: security_cmp_key,
   }];
   // Alarms are created preemptively. A scope does not need to contain a
@@ -208,7 +217,7 @@ function(config, n, realm_constants, topo)
         query: spec.query,
         severity: spec.severity,
       },
-    }
+    } + tags(scope.environment)
     for spec in alarm_catalog
     for scope in spec.scopes
   };
@@ -224,7 +233,7 @@ function(config, n, realm_constants, topo)
           destination_topic_ids: [n.key_global('NOTT', ['SECURITY'])],
           event_display_name: n.display_global('rul', entry.name_segments + ['notify', 'security']),
           supplied_events: security_events,
-        },
+        } + tags(entry.env_name),
       },
     env_entries,
     {}
@@ -237,19 +246,19 @@ function(config, n, realm_constants, topo)
           destination_topic_ids: [n.key_global('NOTT', ['NETWORK'])],
           event_display_name: n.display_global('rul', entry.name_segments + ['notify', 'network']),
           supplied_events: network_events,
-        },
+        } + tags(entry.env_name),
       },
     networked_env_entries,
     {}
   );
 
-  // --- Base observability (CIS1 pre / CIS1) ---
+  // --- Shared alarms, events, notifications and service connectors ---
   local base = {
     alarms_configuration: {
       default_compartment_id: security_cmp_key,
 
       alarms: catalog_alarms,
-    },
+    } + default_tags,
 
     events_configuration: {
       default_compartment_id: 'CMP-LANDINGZONE-KEY',
@@ -260,16 +269,16 @@ function(config, n, realm_constants, topo)
           destination_topic_ids: [n.key_global('NOTT', ['NETWORK'])],
           event_display_name: n.display_global('rul', ['notify', 'network']),
           supplied_events: network_events,
-        },
+        } + tags(),
 
         [n.key_global('RUL', ['NOTIFY', 'SECURITY'])]: {
           compartment_id: n.key_global('CMP', ['SECURITY']),
           destination_topic_ids: [n.key_global('NOTT', ['SECURITY'])],
           event_display_name: n.display_global('rul', ['notify', 'security']),
           supplied_events: security_events,
-        },
+        } + tags(),
       } + env_security_event_rules + env_network_event_rules,
-    },
+    } + default_tags,
 
     home_region_events_configuration: {
       default_compartment_id: 'TENANCY-ROOT',
@@ -279,15 +288,15 @@ function(config, n, realm_constants, topo)
           destination_topic_ids: [n.key_global('NOTT', ['CLOUDGUARD'])],
           event_display_name: n.display_global('rul', ['notify-on-cloudguard-changes']),
           supplied_events: cloudguard_events,
-        },
+        } + tags(),
 
         [n.key_global('RUL', ['IAM'])]: {
           destination_topic_ids: [n.key_global('NOTT', ['IAM'])],
           event_display_name: n.display_global('rul', ['notify-on-iam-changes']),
           supplied_events: iam_events,
-        },
+        } + tags(),
       },
-    },
+    } + default_tags,
 
     notifications_configuration: {
       default_compartment_id: security_cmp_key,
@@ -298,7 +307,7 @@ function(config, n, realm_constants, topo)
         [n.key_global('NOTT', ['NETWORK'])]: notification_topic(['network'], 'Topic for network related notifications.', 'network'),
         [n.key_global('NOTT', ['SECURITY'])]: notification_topic(['security'], 'Topic for notifications.', 'security'),
       },
-    },
+    } + default_tags,
 
     service_connectors_configuration: {
       default_compartment_id: n.key_global('CMP', ['SECURITY']),
@@ -308,7 +317,7 @@ function(config, n, realm_constants, topo)
           name: n.display_global('bkt', ['service', 'connector']),
           compartment_id: n.key_global('CMP', ['SECURITY']),
           cis_level: '1',
-        },
+        } + tags(),
       },
 
       service_connectors: {
@@ -331,12 +340,12 @@ function(config, n, realm_constants, topo)
             bucket_object_name_prefix: 'sch',
             kind: 'objectstorage',
           },
-        },
+        } + tags(),
       },
-    },
+    } + default_tags,
   };
 
-  // --- Per-env flow logs and log groups (CIS2 only) ---
+  // --- Per-environment flow logs and log groups ---
   local env_flow_logs = std.foldl(
     function(acc, entry)
       acc + {
@@ -344,14 +353,14 @@ function(config, n, realm_constants, topo)
           log_group_id: n.key_global('LGRP', entry.key_segments + ['VCN', 'FLOW']),
           target_compartment_ids: [topo.env_child_compartment_key(entry, 'NETWORK')],
           target_resource_type: 'subnet',
-        },
+        } + tags(entry.env_name),
         [n.key_global('LOG', entry.key_segments + ['VCN', 'FLOW'])]: {
           log_group_id: n.key_global('LGRP', entry.key_segments + ['VCN', 'FLOW']),
           target_compartment_ids: [topo.env_child_compartment_key(entry, 'NETWORK')],
           target_resource_type: 'vcn',
-        },
+        } + tags(entry.env_name),
       },
-    networked_env_entries,
+    logging_env_entries,
     {}
   );
 
@@ -361,9 +370,9 @@ function(config, n, realm_constants, topo)
         [n.key_global('LGRP', entry.key_segments + ['VCN', 'FLOW'])]: {
           name: n.display_global('lgrp', entry.name_segments + ['vcn', 'flow']),
           compartment_id: topo.env_child_compartment_key(entry, 'SECURITY'),
-        },
+        } + tags(entry.env_name),
       },
-    networked_env_entries,
+    logging_env_entries,
     {}
   );
 
@@ -376,21 +385,21 @@ function(config, n, realm_constants, topo)
           log_group_id: n.key_global('LGRP', ['VCN', 'FLOW']),
           target_compartment_ids: [n.key_global('CMP', ['NETWORK'])],
           target_resource_type: 'subnet',
-        },
+        } + tags(),
         [n.key_global('LOG', ['VCN', 'FLOW'])]: {
           log_group_id: n.key_global('LGRP', ['VCN', 'FLOW']),
           target_compartment_ids: [n.key_global('CMP', ['NETWORK'])],
           target_resource_type: 'vcn',
-        },
+        } + tags(),
       },
 
       log_groups: env_log_groups + {
         [n.key_global('LGRP', ['VCN', 'FLOW'])]: {
           name: n.display_global('lgrp', ['vcn', 'flow']),
           compartment_id: n.key_global('CMP', ['SECURITY']),
-        },
+        } + tags(),
       },
-    },
+    } + default_tags,
   };
 
   // --- CIS2 bucket override (cis_level 2 + KMS) ---
@@ -405,14 +414,7 @@ function(config, n, realm_constants, topo)
     },
   };
 
-  // Pre variants: no logging_configuration
-  // Non-pre variants: add logging_configuration (flow logs)
-  // CIS1: bucket cis_level "1", no KMS
-  // CIS2: bucket cis_level "2" + KMS key
-  local cis1_pre = base;
   local cis1 = base + logging_configuration;
-
-  local cis2_pre = base + cis2_bucket_override;
   local cis2 = base + logging_configuration + cis2_bucket_override;
 
   local without_home_region_events(observability) = {
@@ -452,7 +454,7 @@ function(config, n, realm_constants, topo)
             name: bucket_name,
             compartment_id: 'CMP-LZ-SECURITY-KEY',
             cis_level: cis_level,
-          } + if cis_number == 2 then {
+          } + tags() + if cis_number == 2 then {
             kms_key_id: 'KEY-LZ-SHARED-OSS-AUDIT-BKT-KEY',
           } else {},
         },
@@ -460,10 +462,7 @@ function(config, n, realm_constants, topo)
       },
     };
 
-  // Return all four variants
   {
-    cis1_pre: regional_observability(cis1_pre, 1),
     cis1: regional_observability(cis1, 1),
-    cis2_pre: regional_observability(cis2_pre, 2),
     cis2: regional_observability(cis2, 2),
   }

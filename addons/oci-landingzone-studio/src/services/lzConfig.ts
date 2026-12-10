@@ -30,6 +30,7 @@ import type { HubKind, LzModel, PlatformConfig } from '../model/types';
 import { envNetworkDefaults } from '../model/defaults';
 import { platformSubnetsForEnv, platformVcnForEnv } from './platforms';
 import { exadataEntries } from './exadata';
+import { bastionClientCidrs } from './bastion';
 import { hybridConfig, stripInlineSecrets } from './hybridConnectivity';
 import type { HybridConnectivity } from '../model/hybridConnectivity';
 
@@ -48,6 +49,7 @@ export interface EnvConfigEntry {
 }
 
 export interface LzConfig {
+  bastion?: { client_cidr_block_allow_list: string[]; max_session_ttl_in_seconds: number };
   stack_scope?: 'complete' | 'regional';
   dr_region?: string;
   remote_peering_connections?: Record<string, {
@@ -88,16 +90,23 @@ export function okeExtension(p: NonNullable<PlatformConfig['okeParams']>): NonNu
   return {
     type: 'oke_simple',
     params: {
-      kubernetes_version: p.kubernetesVersion,
+      kubernetes_version: p.kubernetesVersion.startsWith('v') ? p.kubernetesVersion : `v${p.kubernetesVersion}`,
       services_cidr: p.servicesCidr,
       api_endpoint_allowed_cidrs: p.apiAllowedCidrs,
-      worker_image: p.workerImage,
-      worker_boot_volume_size: p.workerBootVolumeSize,
+      ...(p.createNodePools === false ? { create_node_pools: false } : {
+        worker_image: p.workerImage === '8\\.[0-9]+' ? '8' : p.workerImage === '9\\.[0-9]+' ? '9' : p.workerImage,
+        worker_boot_volume_size: p.workerBootVolumeSize,
+      }),
       cni_type: p.cniType,
       ...(p.clusterSize ? { cluster_size: p.clusterSize } : {}),
-      ...(p.podsCidr ? { pods_cidr: p.podsCidr } : {}),
+      ...(p.cniType === 'overlay' && p.podsCidr ? { pods_cidr: p.podsCidr } : {}),
       create_fss: p.createFss,
       public_load_balancer: p.publicLoadBalancer,
+      ...(p.peerVcnCidrs?.length ? { peer_vcn_cidrs: p.peerVcnCidrs } : {}),
+      ...(p.workerSpokeAccess === true ? { worker_spoke_access: true } : {}),
+      ...(p.cniType === 'native' && p.podSpokeAccess === true ? { pod_spoke_access: true } : {}),
+      ...(p.workerInternetAccess === false ? { worker_internet_access: false } : {}),
+      ...(p.cniType === 'native' && p.podInternetAccess === false ? { pod_internet_access: false } : {}),
     },
   };
 }
@@ -196,6 +205,10 @@ export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
 
   return {
     ...(f.stackScope ? { stack_scope: f.stackScope } : {}),
+    ...(model.bastion?.enabled ? { bastion: {
+      client_cidr_block_allow_list: bastionClientCidrs(model.bastion),
+      max_session_ttl_in_seconds: model.bastion.maxSessionTtlInSeconds,
+    } } : {}),
     ...(f.stackScope !== 'regional' && f.drRegion ? { dr_region: f.drRegion } : {}),
     ...((model.remotePeeringConnections?.length ?? 0) ? { remote_peering_connections: Object.fromEntries(model.remotePeeringConnections!.map((connection) => [connection.name.trim(), {
       remote_cidrs: connection.remoteCidrs.map((cidr) => cidr.trim()),
@@ -389,6 +402,7 @@ export function serializeConfig(model: LzModel, upToStep = Infinity, redactSecre
     ...(c.stack_scope ? [`  stack_scope: ${quote(c.stack_scope)},`] : []),
     ...(c.dr_region ? [`  dr_region: ${quote(c.dr_region)},`] : []),
     ...(c.notification_emails ? [`  notification_emails: ${jsonnetValue(c.notification_emails)},`] : []),
+    ...(c.bastion ? [`  bastion: ${jsonnetValue(c.bastion)},`] : []),
     ...hubBlock,
     ...(c.remote_peering_connections ? [`  remote_peering_connections: ${jsonnetValue(c.remote_peering_connections)},`] : []),
     ...environmentsBlock,

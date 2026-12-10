@@ -20,6 +20,16 @@
 
 **OCI Landing Zone Studio** is a browser-based visual design tool for OCI Landing Zone Operating Entities. It guides an operator through a Landing Zone design, shows the resulting network as a live diagram, and creates a reviewable deployment package from the repository's Jsonnet generator.
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=AG7Cjd04bKg">
+    <img src="https://i.ytimg.com/vi/AG7Cjd04bKg/hqdefault.jpg" alt="Watch the OCI Landing Zone Studio video on YouTube">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=AG7Cjd04bKg">▶ Watch the Studio demo on YouTube</a>
+</p>
+
 Studio is designed for teams that want a guided alternative to editing configuration files by hand while keeping the design, generated files, and deployment decision under their own control.
 
 > [!IMPORTANT]
@@ -49,6 +59,10 @@ Import supports standalone configuration files exported by Studio. Files with un
 
 Regional DR reuses the Home stack's compartments, IAM and governance. In Foundation, choose Home and DR regions in the same realm; linked DR designs take their Home Region and realm from the source. Review's deployment steps explain the Home prerequisites: select the DR region in the complete Home design to grant DR Object Storage access to Home encryption keys, deploy Home first, then supply its dependency outputs to a separate DR stack/state. Regional downloads exclude IAM, governance, Cloud Guard and Security Zones and retain regional security and observability resources. Saved regional designs are labelled **DR**. Diagram export is available only in **Review**.
 
+For linked DR designs, the `.drawio` download contains separate **DR** and **Home Region** pages. Both pages use the full static routing view, independently of live diagram layer choices, with newly generated Home resources and routes. The Home design must still be available in browser storage. Standalone DR designs export only their DR diagram.
+
+Review uses the shared regional deployment sequence, including Home dependencies and applicable connectivity prerequisites. Linked DR designs link directly to Home Region Review. Phase file lists use the current Blueprint Factory preview, including extension files, before a ZIP download; prior-model previews are not used. Hub C retains its backend network alternative for phase 2.
+
 Configure **Remote peering connection (RPC)** in Hub Network. Each connection needs a unique name, peer region and reviewed remote VCN CIDRs. Requesters also need the acceptor RPC OCID or an Orchestrator network dependency key. Deploy acceptors first and review routes and firewall policies on both sides. Regional DR supports same-tenancy peering. Complete deployments also support cross-tenancy peering: acceptors require the foreign requester tenancy and network-administrator group OCIDs; requesters require the acceptor tenancy OCID.
 
 Import restores regional scope and RPC connections when present in a supported standalone configuration. Choose the Home region after importing a regional design and follow Review's deployment steps. Older combined Home + DR designs open in the standard regional editor when their settings can be represented; the original combined source is retained when edits are saved. Designs with unrepresentable legacy settings are kept intact and display a review message.
@@ -68,6 +82,8 @@ Names are matched without case sensitivity. Shared ExaCS starts at `10.0.24.0/21
 Other environment names share the `10.1.192.0/18` pool. Each new Projects, Custom, or environment ExaCS VCN consumes a separate free `/21` block from its eight available blocks. `10.1.0.0/18` remains unallocated by these defaults. An exhausted pool leaves the CIDR empty and requires a manual allocation before generation.
 
 The first OKE platform starts at `10.0.80.0/20` for the `small` profile. Changing an OKE network profile checks every selected environment against configured VCNs and allocates free, aligned blocks within the same private address range when needed. Each allocation is saved per environment. If no block is available, its CIDR remains empty for correction instead of overlapping another network. Review the resulting address plan, including networks outside Studio; reservations alone do not guarantee a deployable combination.
+
+Choose **All** or individual environments before adding OKE; Studio creates one cluster per selected environment. Sample node pools and spoke connectivity default to off; internet access defaults to on. Peering uses explicit CIDRs. A DRG internet default can still allow outbound spoke traffic when spoke connectivity is off. See the [OKE guide](../../workload-extensions/oke/simple/oke-blueprint-factory.md) for configuration and deployment details.
 
 The diagram grows with the wizard. In diagram-only view, Studio can show route tables, example endpoints, and packet paths for supported traffic flows. This gives network and security reviewers a way to inspect the intended path before deployment.
 
@@ -93,7 +109,7 @@ Studio currently provides a guided interface for the following repository-suppor
 |---|---|
 | Landing Zone baseline | One-OE config-driven generation |
 | Hub network | Hub A, Hub B, Hub C, and Hub E |
-| Environments | Environment networks, optional OCI Security Zones, and projects |
+| Environments | Environment networks, projects, and optional OCI Security Zones for separate deployment |
 | Platforms | Environment OKE (`oke_simple`), Custom, EXACC, and EXACS platforms; shared Custom, EXACC, and EXACS platforms. Choose a type from each panel's dropdown. |
 | Exadata fields | Shared, hybrid, and dedicated EXACC/EXACS selections map to UC1, UC2, and UC3; EXACC stays networkless, while EXACS creates networks where AVMC/VMCs are placed. |
 | Hybrid connectivity | BGP/static VPNs with two tunnels, private provider FastConnect circuits, custom attachment routing, and inline VPN/BGP keys |
@@ -101,7 +117,7 @@ Studio currently provides a guided interface for the following repository-suppor
 | Deployment scope | Complete or regional DR using the standard wizard |
 | Remote peering | Multiple RPC acceptor/requester connections; same tenancy for regional DR, same or cross tenancy for complete deployments |
 
-Hub A, B, and C use the final `network.json`; managed firewall and NLB route targets resolve by resource key. The package retains the security and observability pre/final files. Hub C still requires real third-party firewall backend targets in place of the generated external placeholders; see the [Hub C backend contract](../oci-hub-models/hub_c/readme.md#backend-targets).
+Hub A, B, and C use the final `network.json`; managed firewall and NLB route targets resolve by resource key. Both phases use the same security and observability files. Flow logs start with the network. Hub C still requires real third-party firewall backend targets in place of the generated external placeholders; see the [Hub C backend contract](../oci-hub-models/hub_c/readme.md#backend-targets).
 
 Studio intentionally does not replace the Landing Zone framework contract. A resource, topology, or behavior not supported by the generator must be handled as a separate manual post-deployment activity, with customer ownership for lifecycle, drift, and compliance review.
 
@@ -116,17 +132,19 @@ Before deployment:
 - Confirm region, realm, environment names, CIDRs, connectivity assumptions, and workload placement.
 - Confirm CIDRs do not overlap with OCI, on-premises, or other-cloud networks that require routed connectivity.
 - Review IAM, compartment, security, governance, and observability outputs.
-- Resolve every generated placeholder and follow the security and observability pre/final workflow.
+- Resolve every generated placeholder and use the security and observability files for the selected CIS level.
 - Store source configuration and generated artifacts in a private, organization-controlled location.
 
 Use OCI Resource Manager with the generated files in a private Object Storage bucket controlled by your organization. Terraform CLI and customer-controlled CI/CD remain alternatives over the same deployment phases.
 
 Review and the ZIP README follow the same execution order:
 
-1. **Prepare the files.** Unzip, review placeholders and upload the generated JSON files to your private bucket. Complete any Home or RPC acceptor prerequisites first.
-2. **Create and apply phase 1.** Studio's **Deploy to OCI** link opens Create Stack with Orchestrator **v2.2.0** and `configuration_source = "ocibucket"` prefilled. Select `rms-facade` as the working directory and enter `oci_configuration_bucket`. Set `oci_configuration_objects` to the listed phase 1 files: network and selected CIS security/observability `_pre` files, plus IAM and governance for Home. Set any applicable runtime dependency/output variables before creating the stack. Create without applying, then plan, review and apply.
-3. **Update and apply phase 2.** After phase 1 succeeds, edit the same stack's variables. Replace `oci_configuration_objects` with the listed phase 2 files, which replace `_pre` controls with final controls and add generated workload files. For Hub C, prepare the third-party firewalls first and upload the edited `network_backends.json`; use it instead of `network.json` for phase 2 and subsequent updates. Save the variables, then plan, review and apply in the same stack/state.
+1. **Prepare the files.** Unzip, review placeholders and upload the JSON files listed for the base deployment to your private bucket. Complete any Home or RPC acceptor prerequisites first.
+2. **Create and apply phase 1.** Studio's **Deploy to OCI** link opens Create Stack with Orchestrator **v2.4.1** and `configuration_source = "ocibucket"` prefilled. Select `rms-facade` as the working directory and enter `oci_configuration_bucket`. Set `oci_configuration_objects` to the listed phase 1 files, including network, security and observability. Home also includes IAM and governance. Set any applicable runtime dependency/output variables before creating the stack. Create without applying, then plan, review and apply.
+3. **Update and apply phase 2.** After phase 1 succeeds, edit the same stack's variables. Set `oci_configuration_objects` to the listed phase 2 files, keeping security and observability and adding any generated workload files. For Hub C, prepare the third-party firewalls first and upload the edited `network_backends.json`. Use that network file for phase 2 and subsequent updates. Save the variables, then plan, review and apply in the same stack and state.
 4. **Complete external setup, when applicable.** Finish the selected router/provider or platform work described in the guide. Instructions appear only for options in that design.
+
+When you select environment Security Zones, Studio includes `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` in the Home ZIP. The base deployment keeps Recipe 01. Use the environment file in a separate stack after Home, with Home's `compartments_output.json` as the dependency. Verify that the recipe and zone references resolve to the intended compartment OCIDs. Review shows these steps when the add-on is selected. [OCI Security Zones add-on guide](../oci-security-zones/README.md)
 
 For DR, complete Home first with matching compartments and IAM, and set `save_output = true` on Home. Copy **both** `compartments_output.json` and `network_output.json` from its successful deployment to the private DR bucket and list both in `oci_dependency_objects` on the separate DR stack. Keep these runtime dependencies separate from configuration inputs; they are not included in the Studio ZIP. For CIS2, select the DR region in Home to prepare its Object Storage key grant.
 
@@ -156,6 +174,7 @@ Studio displays a UPL license notice at the bottom of the dashboard. Your organi
 | [OCI LZ AI Agent](../oci-lz-ai-agent/README.md) | AI-assisted discovery and config drafting guidance. |
 | [One-OE runtime documentation](../../blueprints/one-oe/runtime/one-stack/readme.md) | Published One-OE deployment reference. |
 | [OCI Network Hubs](../oci-hub-models/readme.md) | Hub A, B, C, and E guidance. |
+| [OCI Bastion access](../oci-bastion/README.md) | Enable optional Bastion access in Foundation, then follow the dynamic-session and macOS/Windows operator guides. |
 | [Workload Extensions](../../workload-extensions/readme.md) | Published workload-extension entry point. |
 
 #### License

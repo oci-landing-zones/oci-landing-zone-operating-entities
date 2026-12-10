@@ -4,8 +4,8 @@ function(config)
   local lz = import 'landing_zone.libsonnet';
   local result = lz(config);
   local cis_level = result.cis_level;
-  local security_output(phase) =
-    local security = result['security_cis%d%s' % [cis_level, phase]];
+  local security_output =
+    local security = result['security_cis%d' % cis_level];
     if result.stack_scope != 'regional' then security else {
       [key]:
         if key != 'vaults_configuration' then security[key] else
@@ -28,8 +28,8 @@ function(config)
       for key in std.objectFields(security)
       if !std.member(['cloud_guard_configuration', 'security_zones_configuration'], key)
     };
-  local observability_output(phase) =
-    local observability = result['observability_cis%d%s' % [cis_level, phase]];
+  local observability_output =
+    local observability = result['observability_cis%d' % cis_level];
     if result.stack_scope != 'regional' then observability else {
       [key]: observability[key]
       for key in std.objectFields(observability)
@@ -38,10 +38,10 @@ function(config)
 
   {
     'network.json': result.network,
-    ['security_cis%d_pre.json' % cis_level]: security_output('_pre'),
-    ['security_cis%d.json' % cis_level]: security_output(''),
-    ['observability_cis%d_pre.json' % cis_level]: observability_output('_pre'),
-    ['observability_cis%d.json' % cis_level]: observability_output(''),
+    ['security_cis%d.json' % cis_level]: security_output,
+    [if std.objectHas(result, 'security_zones_environment') then 'security_zones_environment_cis%d.json' % cis_level]:
+      result.security_zones_environment,
+    ['observability_cis%d.json' % cis_level]: observability_output,
   }
   + (if std.objectHas(result, 'network_backends') && result.network_backends != null then { 'network_backends.json': result.network_backends } else {})
   + (if std.objectHas(result, 'extra') then { [key + '.json']: result.extra[key] for key in std.objectFields(result.extra) } else {})

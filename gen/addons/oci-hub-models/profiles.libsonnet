@@ -1,2 +1,3 @@
-// Addon entrypoints share the same hub profiles as the one-stack blueprints.
-import '../../blueprints/one-oe/runtime/one-stack/profiles.libsonnet'
+local defaults = import '../../defaults.libsonnet';
+
+{ [hub]: { config: defaults[hub] } for hub in std.objectFields(defaults) }

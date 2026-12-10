@@ -1,0 +1,10 @@
+{
+  "cluster_key_resolves": true,
+  "key": {
+    "compartment_id": "CMP-LZ-VALIDATION-OKE-KEY",
+    "name": "key-fra-lz-validation-oke-kube-secrets",
+    "protection_mode": "HSM",
+    "vault_key": "VLT-LZ-SHARED-SECURITY-KEY"
+  },
+  "worker_key_resolves": true
+}

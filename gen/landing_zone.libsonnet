@@ -5,6 +5,8 @@
 //
 // function(raw_config) → { network, network_backends?, ... }
 //
+local combine_environment_zones = import 'addons/oci-security-zones/combined.libsonnet';
+local explicit_flow_logs = import 'lib/explicit_flow_logs.libsonnet';
 local governance_builder = import 'builders/governance.libsonnet';
 local hub_integration_builder = import 'builders/hub_integration.libsonnet';
 local iam_builder = import 'builders/iam.libsonnet';
@@ -22,6 +24,7 @@ local hub_builders = {
   hub_a: import 'hub/hub_a.libsonnet',
   hub_b: import 'hub/hub_b.libsonnet',
   hub_c: import 'hub/hub_c.libsonnet',
+  hub_d: import 'hub/hub_d.libsonnet',
   hub_e: import 'hub/hub_e.libsonnet',
 };
 
@@ -59,12 +62,14 @@ function(raw_config)
       config.remote_peering_connections
     else {};
   local remote_peering = remote_peering_builder({
+    config: config,
     naming: n,
     connections: remote_peering_connections,
     local_vcn_entries: all_vcn_entries,
     hub_has_spoke_natgw: config.hub.kind == 'hub_e',
   });
   local hybrid = hybrid_builder({
+    landing_zone_config: config,
     config: if std.objectHas(config, 'hybrid_connectivity') then config.hybrid_connectivity else hybrid_contract.normalize({}),
     naming: n, local_vcn_entries: all_vcn_entries, hub_kind: config.hub.kind, hub_cidr: config.hub.network.vcn,
   });
@@ -81,6 +86,7 @@ function(raw_config)
   );
   // Build hub with semantic VCN list for NFW policies and example LB backends.
   local hub = hub_builders[config.hub.kind]({
+    config: config,
     naming: n,
     hub_config: config.hub,
     vcn_list: [
@@ -93,6 +99,7 @@ function(raw_config)
   });
 
   local hub_integration = hub_integration_builder({
+    config: config,
     naming: n,
     hub: hub,
     all_vcn_entries: all_vcn_entries,
@@ -102,6 +109,7 @@ function(raw_config)
   local hub_integration_post = hub_integration.post;
 
   local spoke_network = network_spokes_builder({
+    config: config,
     naming: n,
     topology: topo,
     hub_network: config.hub.network,
@@ -117,6 +125,7 @@ function(raw_config)
       network_only_platforms[i].scope.platform_name,
     ]]:
       platforms.build_network_category({
+        config: config,
         platform_entry: network_only_platforms[i],
         naming: n,
         hub_vcn_cidr: hub_vcn_cidr,
@@ -127,6 +136,8 @@ function(raw_config)
   } else {};
 
   local extension_state = extensions.resolve({
+    config: config,
+    bastion: config.bastion,
     extension_registry: extension_registry,
     extension_entries: extension_entries,
     cis_level: config.cis_level,
@@ -148,7 +159,18 @@ function(raw_config)
   local checked_iam = policy_limits.validate(assembled_iam, 400);
 
   // --- Build security, observability, governance ---
-  local security = security_builder(config, n, realm, topo);
+  local security = security_builder(config, n, realm);
+  local zone_profiles = [
+    {
+      realm: config.realm,
+      reporting_region: config.region,
+      cis_level: config.cis_level,
+      environment_name: entry.env_name,
+      recipe_compartment_id: n.key_global('CMP', ['SECURITY']),
+      target_compartment_id: topo.env_compartment_key(entry),
+    }
+    for entry in topo.security_target_env_entries()
+  ];
   local observability = observability_builder(config, n, realm, topo);
   local network_base = hub.pre + hub_integration_pre + extension_network + {
     network_configuration+: {
@@ -180,21 +202,14 @@ function(raw_config)
     // Governance output: tag namespaces and definitions
     governance: governance_builder(config, n) + extension_governance,
 
-    // Security outputs: extension-owned prerequisites must be available in the
-    // pre phase as well as the final phase. Consumers deploy the pre artifact
-    // before extension resources such as OKE clusters and node pools.
-    security_cis1_pre: security.cis1_pre + extension_security_cis1,
     security_cis1: security.cis1 + extension_security_cis1,
-    security_cis2_pre: security.cis2_pre + extension_security_cis2,
     security_cis2: security.cis2 + extension_security_cis2,
+    [if config.stack_scope == 'complete' && std.length(zone_profiles) > 0 then 'security_zones_environment']:
+      combine_environment_zones(zone_profiles, config),
 
-    // Observability outputs: 4 CIS variants. Extension observability is
-    // non-logging by contract, so it belongs in pre and final variants.
-    observability_cis1_pre: observability.cis1_pre + extension_observability_cis1,
-    observability_cis1: observability.cis1 + extension_observability_cis1,
-    observability_cis2_pre: observability.cis2_pre + extension_observability_cis2,
-    observability_cis2: observability.cis2 + extension_observability_cis2,
+    observability_cis1: explicit_flow_logs(assembled_network, observability.cis1 + extension_observability_cis1),
+    observability_cis2: explicit_flow_logs(assembled_network, observability.cis2 + extension_observability_cis2),
 
-    // Extra outputs from extensions (e.g. oke_clusters, oke_workers)
+    // Extra outputs from extensions (e.g. oke)
     [if std.length(std.objectFields(extension_extra)) > 0 then 'extra']: extension_extra,
   }

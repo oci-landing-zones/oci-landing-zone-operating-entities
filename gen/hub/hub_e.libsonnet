@@ -7,11 +7,15 @@
 // hub_ctx.hub_config: { kind: 'hub_e', network: { vcn: '...', subnets: { lb, mgmt, mon, dns } } }
 // hub_ctx.lb_backends: { backend1_ip: '10.0.64.10', backend2_ip: '10.0.64.20' } — example LB backend IPs
 // hub_ctx.lb_env_name: first ordered workload spoke name used for example LB naming
+local cost_tags = import '../lib/cost_tags.libsonnet';
 local common = import 'hub_common.libsonnet';
 local lb = import 'hub_lb.libsonnet';
 
 function(hub_ctx)
   local n = hub_ctx.naming;
+  local tag_fields =
+    if std.objectHas(hub_ctx, 'config') then cost_tags.field(hub_ctx.config, 'network')
+    else {};
   local hub_config = hub_ctx.hub_config;
   local create_l7_load_balancer =
     if std.objectHas(hub_ctx, 'create_l7_load_balancer') then hub_ctx.create_l7_load_balancer
@@ -38,29 +42,29 @@ function(hub_ctx)
       display_segments: ['hub', 'mgmt'],
       route_rules: common._internet_route_via_natgw(n) + common._services_route_via_sgw(n),
     },
-  ]);
+  ], tag_fields=tag_fields);
 
   common._hub_output(n, {
-    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets) + {
+    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, tag_fields=tag_fields) + {
       route_tables: hub_route_tables,
-      default_security_list: common._empty_default_security_list,
-      security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr)
-        + common._mgmt_security_list(n, vcn_cidr, bastion_ip),
-      network_security_groups: lb._lb_nsg(n),
+      default_security_list: common._empty_default_security_list + tag_fields,
+      security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, tag_fields=tag_fields)
+        + common._mgmt_security_list(n, vcn_cidr, bastion_ip, tag_fields=tag_fields),
+      network_security_groups: lb._lb_nsg(n, tag_fields=tag_fields),
       vcn_specific_gateways: {
-        internet_gateways: common._internet_gateway(n, ['HUB']),
-        nat_gateways: common._nat_gateway(n, ['HUB']),
-        service_gateways: common._service_gateway(n, ['HUB']),
+        internet_gateways: common._internet_gateway(n, ['HUB'], tag_fields=tag_fields),
+        nat_gateways: common._nat_gateway(n, ['HUB'], tag_fields=tag_fields),
+        service_gateways: common._service_gateway(n, ['HUB'], tag_fields=tag_fields),
       },
     },
 
     non_vcn_specific_gateways: {
       dynamic_routing_gateways: {
-        [n.key('DRG', ['HUB'])]: {
+        [n.key('DRG', ['HUB'])]: tag_fields + {
           display_name: n.display('drg', ['hub']),
 
           drg_attachments: {
-            [n.key('DRGATT', ['HUB', 'VCN'])]: {
+            [n.key('DRGATT', ['HUB', 'VCN'])]: tag_fields + {
               display_name: n.display('drgatt', ['hub']),
               drg_route_table_key: n.key('DRGRT', ['HUB']),
 
@@ -72,13 +76,13 @@ function(hub_ctx)
           },
 
           drg_route_distributions: {
-            [n.key('DRGRD', ['HUB'])]: {
+            [n.key('DRGRD', ['HUB'])]: tag_fields + {
               display_name: n.display('drgrd', ['hub']),
               distribution_type: 'IMPORT',
               statements: {},
             },
 
-            [n.key('DRGRD', ['SPOKE'])]: {
+            [n.key('DRGRD', ['SPOKE'])]: tag_fields + {
               display_name: n.display('drgrd', ['spoke']),
               distribution_type: 'IMPORT',
 
@@ -89,7 +93,6 @@ function(hub_ctx)
 
                   match_criteria: {
                     match_type: 'DRG_ATTACHMENT_ID',
-                    attachment_type: 'VCN',
                     drg_attachment_key: n.key('DRGATT', ['HUB', 'VCN']),
                   },
                 },
@@ -98,14 +101,14 @@ function(hub_ctx)
           },
 
           drg_route_tables: {
-            [n.key('DRGRT', ['HUB'])]: {
+            [n.key('DRGRT', ['HUB'])]: tag_fields + {
               display_name: n.display('drgrt', ['hub']),
               import_drg_route_distribution_key: n.key('DRGRD', ['HUB']),
               is_ecmp_enabled: false,
               route_rules: {},
             },
 
-            [n.key('DRGRT', ['SPOKES'])]: {
+            [n.key('DRGRT', ['SPOKES'])]: tag_fields + {
               display_name: n.display('drgrt', ['spokes']),
               import_drg_route_distribution_key: n.key('DRGRD', ['SPOKE']),
               is_ecmp_enabled: false,
@@ -116,7 +119,7 @@ function(hub_ctx)
       },
 
     } + (if create_l7_load_balancer then {
-      l7_load_balancers: lb._l7_load_balancer(n, lb_backends, lb_env_name),
+      l7_load_balancers: lb._l7_load_balancer(n, lb_backends, env_name=lb_env_name, tag_fields=tag_fields),
     } else {}),
 
     spoke_route_tables: [

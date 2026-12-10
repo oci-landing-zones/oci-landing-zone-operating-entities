@@ -29,6 +29,7 @@ gen/
 │   ├── hub_a.libsonnet          # Dual-firewall hub (DMZ + Internal NFW)
 │   ├── hub_b.libsonnet          # Single-firewall hub (one NFW)
 │   ├── hub_c.libsonnet          # Third-party firewall hub (NLB-fronted)
+│   ├── hub_d.libsonnet          # Active/Passive firewall hub (floating private IPs)
 │   └── hub_e.libsonnet          # No-firewall hub (DRG-only routing)
 │
 ├── builders/                    # Domain and network-assembly builders
@@ -92,7 +93,7 @@ flowchart TD
     D --> H["landing_zone_multi.jsonnet wrapper"]
     H --> I["Normalize config via config.libsonnet<br/>and auto-fill subnets when omitted"]
     I --> J["Compose full landing zone via landing_zone.libsonnet"]
-    J --> K["Fan out named files<br/>network.json, iam.json, ...<br/>selected CIS security/observability pairs"]
+    J --> K["Fan out named files<br/>network.json, iam.json, ...<br/>selected CIS security and observability files"]
 
     F --> L["Shared composition core"]
     J --> L
@@ -156,6 +157,7 @@ Update this diagram when any of these change:
   - `gen/addons/oci-hub-models/profiles.libsonnet`
   - `gen/addons/oci-hybrid-connectivity/profiles.libsonnet`
   - `gen/addons/oci-x-rpc/profiles.libsonnet`
+  - `gen/addons/oci-security-zones/profiles.libsonnet` (standalone security-only publication; see its local guide)
   - `gen/addons/oci-lz-dr/one-oe/profiles.libsonnet`
 - Published entrypoints must stay thin:
   - import the local `profiles.libsonnet`
@@ -211,12 +213,12 @@ A landing zone config is a Jsonnet object passed to `landing_zone.libsonnet`:
   cis_level: 1 | 2,                     // optional, defaults to 2; config-mode emits only this CIS level
   stack_scope: 'complete' | 'regional', // optional, defaults to complete
   dr_region: 'eu-amsterdam-1',         // optional: DR Object Storage principal in home IAM
-  security_targets: ['prod'],          // optional, defaults to all environments in config mode
+  security_targets: ['prod'],          // optional, selects Recipe 02 environments in a separate stack
   hub: {
-    kind: 'hub_a' | 'hub_b' | 'hub_c' | 'hub_e',
+    kind: 'hub_a' | 'hub_b' | 'hub_c' | 'hub_d' | 'hub_e',
     network: {
       vcn: '10.0.0.0/21',
-      subnets: { ... },                  // optional: auto-calculated as /24s if omitted
+      subnets: { ... },                  // optional: defaults to /24s, except Hub D ha uses /28
     },
   },
   environments: {
@@ -242,7 +244,7 @@ A landing zone config is a Jsonnet object passed to `landing_zone.libsonnet`:
 }
 ```
 
-Config normalization (`config.libsonnet`) treats `region` and `region_short_name` as a pair: either provide both or omit both. When both are omitted (or both are explicitly `null`), they default to `eu-frankfurt-1` and `fra`. `realm` defaults to `oc1` (including when explicitly set to `null`) and must be one of the realms in `constants.libsonnet`. `cis_level` defaults to `2` and must be `1` or `2`; config mode emits only the selected CIS security and observability file pair. `stack_scope` defaults to `complete` and accepts `complete` or `regional`; it declares resource ownership in the source config. `security_targets` is optional; if omitted, topology defaults it to all defined environments in semantic order. Repo-owned published profiles pin `security_targets` explicitly when they need behavior narrower than the config-mode default. Hub and extension subnet defaults use `auto_subnets()`. For project-network shared subnets, omission auto-generates `web`, `app`, `db`, and `infra`; an explicit empty map emits none; a non-empty map is authoritative.
+Config normalization (`config.libsonnet`) treats `region` and `region_short_name` as a pair: either provide both or omit both. When both are omitted (or both are explicitly `null`), they default to `eu-frankfurt-1` and `fra`. `realm` defaults to `oc1` (including when explicitly set to `null`) and must be one of the realms in `constants.libsonnet`. `cis_level` defaults to `2` and must be `1` or `2`; config mode emits only the selected CIS security and observability files file. `stack_scope` defaults to `complete` and accepts `complete` or `regional`; it declares resource ownership in the source config. `security_targets` is optional and accepts environment names defined in the config. Omitted, null, and empty values select no environments. Hub and extension subnet defaults use `auto_subnets()`. For project-network shared subnets, omission auto-generates `web`, `app`, `db`, and `infra`; an explicit empty map emits none; a non-empty map is authoritative.
 
 Plain platforms still require `platform.network`. Extension-backed platforms follow the registered extension's `metadata.network_mode`: `required` means `platform.network` must exist, `forbidden` means it must be omitted, and `optional` means the same extension can emit network when `platform.network` exists or non-network domains when it is absent.
 
@@ -286,7 +288,7 @@ function(hub_ctx) -> {
   fw_nsg_key:          string|null, // NSG key for firewall ingress rules (null if no FW)
   spoke_ingress_nsg_keys: [string], // NSGs that receive generated ingress rules for every routed VCN
   lb_return_nsg_key:   string|null, // stateless LB NSG that receives generated backend return-flow rules
-  has_spoke_natgw:     bool,        // whether spokes get NAT GW + direct peer routes
+  has_spoke_natgw:     bool,        // true only for Hub E: spoke NAT GW + direct peer routes
   post_route_entity_id:   string,   // (if firewall) naming-derived NFW/NLB resource key
   post_route_entity_desc: string,   // human description of the routing target
 }
@@ -307,6 +309,8 @@ LB example backend term definitions:
 - First ordered web spoke: the first workload spoke in that ordered list whose normalized shared-subnet map contains `web`, whether supplied explicitly or generated from an omitted map.
 
 LB example backends are derived centrally from the first ordered web spoke's `project_network.network.subnets.web` CIDR (`.10` and `.20` host IPs). If no normalized workload spoke contains `web`, the example uses deliberately non-working `0.0.0.0` backend placeholders. This does not expose a workload, but the public listener and ingress NSG still exist and must be replaced or removed before production use. The generator never infers a backend subnet from another shared or dedicated subnet.
+
+Hub D accepts optional `hub.floating_ip_targets: { trust: '...', untrust: '...' }` private-IP OCIDs or dependency references. Omit it for the initial network; supplying both targets enables inspection routes in the canonical network output. Its default HA subnet is `/28`, following the six `/24` subnets. The published `hub_d_fw` profile owns the non-deployable example placeholders; the generic builder does not create firewall compute, floating IPs, or HA IAM.
 
 ## 6. Extension Contract
 
@@ -331,6 +335,7 @@ Extensions live in `workload-extensions/` and are registered in `landing_zone.li
 }
 
 params.config_params  -- extension-specific parameters (e.g. kubernetes_version)
+params.bastion        -- normalized top-level Bastion object, or null when disabled
 params.network        -- { vcn: 'cidr', subnets: { name: cidr } }, or null when network is not used
 params.naming         -- naming object
 params.topology       -- shared scope semantics from `topology.libsonnet`
@@ -347,9 +352,9 @@ Contract phases:
 - `render(params)`: returns contributions keyed by domain:
   - `network`: merged into `network_configuration_categories` for networked extensions
   - `iam`: merged into IAM output
-  - `security_cis1`, `security_cis2`: merged into both pre and final security outputs so extension prerequisites exist before extension resources are deployed
+  - `security_cis1`, `security_cis2`: merged into the corresponding CIS security file, which includes the prerequisites for extension resources
   - `observability_cis1`, `observability_cis2`: merged into observability outputs
-  - Any other generic key (e.g. `oke_clusters`, `oke_workers`): collected into `result.extra`
+  - Any other generic key (e.g. `oke`): collected into `result.extra`
 
 Network contributions require a networked platform; aggregate network contributions require at least one networked instance. Extra outputs cannot use core pre-file names or `network_backends`.
 
@@ -396,13 +401,15 @@ Keep extension-specific placement and parameter semantics in the extension's own
 
 ## 9. Generation Modes
 
+The core security outputs apply Recipe 01 to the landing-zone compartment and include Cloud Guard, scanning and CIS2 Vault resources. The Factory composes selected Recipe 02 environments through `gen/addons/oci-security-zones/combined.libsonnet` in a separate file.
+
 **Default mode** (`bash gen/generate.sh`):
 Walks all `.jsonnet` entry points under `gen/`, evaluates each one, and writes formatted JSON output to the repo root (mirroring the directory structure). Generic entry points may import `defaults.libsonnet` for reusable baselines, while published entry points import their local `profiles.libsonnet`. Published entry points either call `landing_zone.libsonnet` directly or select a single result field from a local profile output builder.
 
 **Config mode** (`bash gen/generate.sh --config my_config.libsonnet [output_dir]`):
-Evaluates `landing_zone_multi.jsonnet` with a user-supplied config file. Produces `network.json` and the selected CIS security/observability pairs. Complete scope also emits `iam.json` and `governance.json`. `cis_level` defaults to `2`, so omitted `cis_level` emits `security_cis2*.json` and `observability_cis2*.json`; `cis_level: 1` emits the CIS1 pairs instead. Hub C may also emit `network_backends.json`, and extensions may emit additional extra-derived outputs in either scope.
+Evaluates `landing_zone_multi.jsonnet` with a user-supplied config file. Produces `network.json` and the selected CIS security and observability files file. Complete scope also emits `iam.json` and `governance.json`. `cis_level` defaults to `2`, so omitted `cis_level` emits `security_cis2.json` and `observability_cis2.json`; `cis_level: 1` emits the corresponding CIS1 files instead. A complete config with selected environment zones also emits one `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` for the add-on stack. Regional outputs omit the add-on. Hub C may also emit `network_backends.json`, and extensions may emit additional extra-derived outputs in either scope.
 
-Regional DR uses ordinary config mode twice. The complete home source defines the X-RPC acceptor and `dr_region` for the DR Object Storage key-use grant. The regional DR source defines the requester and uses `stack_scope: 'regional'`. Generate each source independently into a different output directory and deploy it with a separate stack or state. Regional scope supports platforms and registered extensions and retains their extra outputs and regional security contributions. CIS2 security pre/final files create DR-local Vaults and keys; Vault grant blocks are removed because their downstream module creates home-region IAM policies. The complete home stack owns all matching compartment, governance, and extension IAM prerequisites. IAM, governance, Cloud Guard, Security Zones, home-region events, and cross-tenancy RPCs remain excluded from regional output.
+Regional DR uses ordinary config mode twice. The complete home source defines the X-RPC acceptor and `dr_region` for the DR Object Storage key-use grant. The regional DR source defines the requester and uses `stack_scope: 'regional'`. Generate each source independently into a different output directory and deploy it with a separate stack or state. Regional scope supports platforms and registered extensions and retains their extra outputs and regional security contributions. The CIS2 security file creates DR-local Vaults and keys; Vault grant blocks are removed because their downstream module creates home-region IAM policies. The complete home stack owns all matching compartment, governance, and extension IAM prerequisites. IAM, governance, Cloud Guard, Security Zones, home-region events, and cross-tenancy RPCs remain excluded from regional output.
 
 Regional base observability filtering belongs in `builders/observability.libsonnet` before extension contributions are merged, so extension-owned alarms, topics, and other observability resources are retained. `landing_zone_multi.jsonnet` owns scope-aware output selection and removes home-owned security fields after extension security contributions are merged.
 
@@ -410,11 +417,13 @@ For customer-use artifact placement and deployment defaults, follow root `AGENTS
 
 Config mode validates required fields during normalization. `config.environments` is optional and defaults to an empty object for a shared-services and hub-only Landing Zone. When provided, it must be an object.
 
+`config.bastion` is an optional top-level object; omitted or null disables it. Enabled configurations require `client_cidr_block_allow_list` with 1 to 20 canonical IPv4 CIDRs and no `/0`. `max_session_ttl_in_seconds` defaults to 3600 and must be an integer from 1800 to 10800 inclusive. Existing security outputs own the persistent hub Bastion; operator sessions are not generated. Existing administrator groups receive conditional shared-security session access, with no new group or role registry. Regional scope relies on complete Home IAM. Extension render params carry normalized `params.bastion`; standalone wrappers default it to null so standalone use does not enable Bastion. See the [public configuration contract](../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#10-bastion).
+
 ## 10. Network Artifacts And Internal Composition
 
 - **Final network artifact** (`network` -> `network.json`): canonical deployable network configuration for every hub. Managed NFW/NLB route targets use naming-derived resource keys.
 - **Internal composition**: OKE, OCVS, and networked ExaCS extensions contribute resources through `contributions.network`. These contributions and hub `pre`/`post` fragments are merged into final `network`.
-- **Security and observability**: pre/final outputs retain their existing contracts.
+- **Security and observability**: config mode emits one file for each. The observability file uses explicit `service_logs` targeting declared VCN and subnet keys.
 - **Published ExaCS multi-stack exception**: its publication adapter still emits separate spoke-network pre/final files because the extension stack creates the VCN and the base stack creates its DRG attachment. See the [ExaCS multi-stack guide](../workload-extensions/exacs/multi-stack/readme.md).
 
 ## 11. Platform Topology Rules
@@ -432,7 +441,7 @@ Hybrid connectivity is a top-level add-on, not a platform or workload extension.
 - Integrated IAM owns platform child compartments for Blueprint Factory outputs.
 - Standalone multi-stack OKE may overlay the same platform child compartment only to stay self-contained.
 - Extensions receive scope semantics via `params.topology`; naming remains formatting-only.
-- Security-target environment selection is centralized in `topology.libsonnet`. Current behavior targets all defined environments when `security_targets` is omitted; set `security_targets` explicitly when a published profile needs narrower targeting.
+- Security-target selection uses the configured environment names. Complete config mode renders selected environments in the Security Zones add-on using the same stable compartment keys as the base output.
 
 ## 12. Code Style Rules
 

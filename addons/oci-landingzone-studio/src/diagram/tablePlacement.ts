@@ -153,15 +153,27 @@ export function optimizeTablePlacement(nodes: DiagramNode[], edges: DiagramEdge[
       && ![...boxes, ...[...positions.values()].filter((box) => !ignore.has(box.id))].some((box) => overlaps(candidate, box))
       && !physical.some(({ a, b }) => tableLineEntersBox(a, b, candidate));
   };
+  const annotationEdges = edges.filter((edge) => !edge.waypoints && sourceKinds.get(edge.source) === 'rtdot');
+  const portsByTable = new Map<string, Point[]>();
+  for (const edge of annotationEdges) {
+    const port = edge.points![0];
+    const ports = portsByTable.get(edge.target);
+    if (ports) ports.push(port);
+    else portsByTable.set(edge.target, [port]);
+  }
   let useProximity = false;
   const score = (): Cost => {
-    const leaders = tableAssociations(moved(), edges);
-    const annotations = leaders.filter((edge) => !edge.waypoints && sourceKinds.get(edge.source) === 'rtdot');
+    const annotations = annotationEdges.map((edge) => {
+      const table = positions.get(edge.target)!, source = edge.points![0];
+      const entry = { x: source.x <= table.x + table.width / 2 ? table.x : table.x + table.width, y: table.y };
+      return { ...edge, points: [source, entry] };
+    });
+    const boxesWithTables = [...boxes, ...positions.values()];
     let resourceHits = 0, textHits = 0, conflicts = 0, worstContacts = 0, sharedLength = 0, distance = 0, proximity = 0, separation = 0;
     for (const edge of annotations) {
       const path = edge.points!, hit = new Set<string>();
       let edgeContacts = 0;
-      const ports = annotations.filter((other) => other.target === edge.target).map((other) => other.points![0]);
+      const ports = portsByTable.get(edge.target)!;
       const table = positions.get(edge.target)!, port = edge.points![0];
       const gap = Math.hypot(
         Math.max(table.x - port.x, port.x - table.x - table.width, 0),
@@ -176,7 +188,7 @@ export function optimizeTablePlacement(nodes: DiagramNode[], edges: DiagramEdge[
         distance += length(path[i - 1], path[i]);
         const measured = tableLineConflicts(path[i - 1], path[i], occupied, ports);
         conflicts += measured.crossings; edgeContacts += measured.crossings; sharedLength += measured.sharedLength;
-        for (const box of [...boxes, ...positions.values()]) if (tableLineEntersBox(path[i - 1], path[i], box)) hit.add(box.id);
+        for (const box of boxesWithTables) if (tableLineEntersBox(path[i - 1], path[i], box)) hit.add(box.id);
       }
       for (const id of hit) if (bodies.has(id)) resourceHits++; else textHits++;
       // A single leader must not absorb all the crossings saved on a larger bundle.

@@ -4,7 +4,7 @@ import type { DiagramPreview } from '../services/diagramPreview.worker';
 import { diagramPreviewView } from './useDiagramPreview';
 
 function preview(id: string): DiagramPreview {
-  return { tables: [], inventory: { compartments: [{ key: id, name: id }], groups: [] } };
+  return { tables: [], inventory: { compartments: [{ key: id, name: id }], groups: [] }, files: ['network.json'] };
 }
 
 describe('atomic diagram preview state', () => {
@@ -83,4 +83,21 @@ describe('atomic diagram preview state', () => {
     const previousFailure = { snapshot, outcome: { model, attempt: 0, error: 'Old failure.' } };
     expect(diagramPreviewView(previousFailure, edited, 0)).toMatchObject({ status: 'loading', pending: true, snapshot, error: undefined });
   });
+});
+
+
+it('retains the last valid snapshot while editing, then resumes with the completed model', () => {
+  const original = emptyLzModel();
+  const generated = preview('last-valid');
+  const snapshot = { model: original, preview: generated };
+  const state = { snapshot, outcome: { model: original, attempt: 0 } };
+  const partial = { ...original, network: { ...original.network, hubVcnCidr: '10.' } };
+  const paused = diagramPreviewView(state, partial, 0, true);
+  expect(paused).toMatchObject({ status: 'editing', pending: true, deferred: true, error: undefined });
+  expect(paused.snapshot).toBe(snapshot);
+  expect(paused.inventory).toBe(generated.inventory);
+  const completed = { ...original, network: { ...original.network, hubVcnCidr: '10.8.0.0/21' } };
+  expect(diagramPreviewView(state, completed, 0)).toMatchObject({ status: 'loading', pending: true, snapshot });
+  const next = { snapshot: { model: completed, preview: preview('next') }, outcome: { model: completed, attempt: 0 } };
+  expect(diagramPreviewView(next, completed, 0)).toMatchObject({ status: 'ready', pending: false, deferred: false });
 });

@@ -1,3 +1,4 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
 local labels = import '../../labels.libsonnet';
 local collections = import '../../lib/collections.libsonnet';
 local validation = import '../../lib/validation.libsonnet';
@@ -55,14 +56,14 @@ local validation = import '../../lib/validation.libsonnet';
       [self.platform_db_key(product, n, scope)]: {
         name: $.platform_db_name(product, scope),
         description: descriptions.platform_child_compartment(scope, 'Database'),
-        defined_tags: { [tag_key]: product.tags.db },
+        defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.db }),
       },
     } else {}) +
     (if components.infrastructure then {
       [self.platform_infra_key(product, n, scope)]: {
         name: '%s-infra' % scope.compartment_name,
         description: descriptions.platform_child_compartment(scope, 'Infrastructure'),
-        defined_tags: { [tag_key]: product.tags.infra },
+        defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.infra }),
       },
     } else {}),
 
@@ -151,7 +152,7 @@ local validation = import '../../lib/validation.libsonnet';
                 env_scope,
                 project_name
               ),
-              defined_tags: { [tag_key]: product.tags.project_db },
+              defined_tags: cost_tags.for_scope(inputs.config, product.code, env_scope.scope_name, project_name, explicit={ [tag_key]: product.tags.project_db }),
             },
           },
         },
@@ -197,7 +198,7 @@ local validation = import '../../lib/validation.libsonnet';
         name: scope.compartment_name,
         description: descriptions.platform_compartment(scope),
         parent_id: scope.parent_compartment_key,
-        defined_tags: { [tag_key]: product.tags.admin },
+        defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.admin }),
         children: $.platform_children(inputs { scope: scope, components: components }),
       }
       for entry in entries
@@ -274,7 +275,7 @@ local validation = import '../../lib/validation.libsonnet';
         name: $.project_db_name_for_scope(product, project_scope, project_name),
         description: descriptions.project_db_compartment(project_scope, project_name),
         parent_id: n.key_global('CMP', $.scope_key_segments(project_scope) + [project_name]),
-        defined_tags: { [tag_key]: product.tags.project_db },
+        defined_tags: cost_tags.for_scope(inputs.config, product.code, project_scope.scope_name, project_name, explicit={ [tag_key]: product.tags.project_db }),
       }
       for env_name in std.objectFields(project_db_compartments)
       for project_name in project_db_compartments[env_name]

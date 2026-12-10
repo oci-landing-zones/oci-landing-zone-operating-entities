@@ -3,6 +3,7 @@ import { emptyLzModel } from '../model/defaults';
 import type { ExadataNotifications, HubKind, LzModel, OkePlatformParams, PlatformConfig, Subnet } from '../model/types';
 import { buildConfig } from './lzConfig';
 import { exadataNotificationSource } from './exadata';
+import { validateBastion } from './bastion';
 
 type ObjectValue = Record<string, unknown>;
 export interface ImportedConfig { model: LzModel; warnings: string[] }
@@ -50,11 +51,17 @@ function isExadata(entry: ObjectValue, key: string): boolean {
 
 function okeParams(params: ObjectValue, path: string): OkePlatformParams {
   return {
+    ...(params.worker_internet_access === undefined ? {} : { workerInternetAccess: bool(params.worker_internet_access, `${path}.worker_internet_access`) }),
+    ...(params.pod_internet_access === undefined ? {} : { podInternetAccess: bool(params.pod_internet_access, `${path}.pod_internet_access`) }),
+    ...(params.worker_spoke_access === undefined ? {} : { workerSpokeAccess: bool(params.worker_spoke_access, `${path}.worker_spoke_access`) }),
+    ...(params.pod_spoke_access === undefined ? {} : { podSpokeAccess: bool(params.pod_spoke_access, `${path}.pod_spoke_access`) }),
+    ...(params.peer_vcn_cidrs === undefined ? {} : { peerVcnCidrs: strings(params.peer_vcn_cidrs, `${path}.peer_vcn_cidrs`) }),
     kubernetesVersion: text(params.kubernetes_version, `${path}.kubernetes_version`),
     servicesCidr: text(params.services_cidr, `${path}.services_cidr`),
     apiAllowedCidrs: strings(params.api_endpoint_allowed_cidrs, `${path}.api_endpoint_allowed_cidrs`),
-    workerImage: text(params.worker_image, `${path}.worker_image`),
-    workerBootVolumeSize: number(params.worker_boot_volume_size, `${path}.worker_boot_volume_size`),
+    ...(params.create_node_pools === undefined ? {} : { createNodePools: bool(params.create_node_pools, `${path}.create_node_pools`) }),
+    workerImage: params.create_node_pools === false || params.worker_image === undefined || params.worker_image === '9' ? '9\\.[0-9]+' : params.worker_image === '8' ? '8\\.[0-9]+' : text(params.worker_image, `${path}.worker_image`),
+    workerBootVolumeSize: number(params.create_node_pools === false ? 60 : params.worker_boot_volume_size, `${path}.worker_boot_volume_size`),
     cniType: choice(params.cni_type, ['native', 'overlay'], `${path}.cni_type`),
     createFss: bool(params.create_fss, `${path}.create_fss`),
     publicLoadBalancer: bool(params.public_load_balancer, `${path}.public_load_balancer`),
@@ -188,6 +195,14 @@ export function importConfig(value: unknown): ImportedConfig {
   };
   if (config.stack_scope !== undefined) model.foundation.stackScope = choice(config.stack_scope, ['complete', 'regional'] as const, 'stack_scope');
   if (config.dr_region !== undefined) model.foundation.drRegion = text(config.dr_region, 'dr_region');
+  const bastion = config.bastion == null ? undefined : object(config.bastion, 'bastion');
+  if (bastion) {
+    model.bastion = { enabled: true,
+      clientCidrs: strings(bastion.client_cidr_block_allow_list, 'bastion.client_cidr_block_allow_list').join('\n'),
+      maxSessionTtlInSeconds: number(bastion.max_session_ttl_in_seconds ?? 3600, 'bastion.max_session_ttl_in_seconds'),
+    };
+    if (validateBastion(model).length) invalid('bastion');
+  }
   if (config.remote_peering_connections !== undefined) model.remotePeeringConnections = Object.entries(object(config.remote_peering_connections, 'remote_peering_connections')).map(([name, value], index) => {
     const path = `remote_peering_connections.${name}`;
     const connection = object(value, path);
@@ -213,7 +228,7 @@ export function importConfig(value: unknown): ImportedConfig {
   const hubNetwork = network(hub.network, 'hub.network');
   model.network = { hubKind, hubVcnCidr: hubNetwork.vcnCidr, subnets: hubNetwork.subnets };
   const envs = object(config.environments === undefined ? {} : config.environments, 'environments');
-  const securityTargets = strings(config.security_targets ?? Object.keys(envs), 'security_targets');
+  const securityTargets = strings(config.security_targets ?? [], 'security_targets');
   model.environments = Object.entries(envs).map(([name, value], index) => {
     const env = object(value, `environments.${name}`);
     const projectNetwork = env.project_network === undefined ? undefined : object(env.project_network, `environments.${name}.project_network`);
@@ -261,10 +276,24 @@ export function importConfig(value: unknown): ImportedConfig {
   if (model.foundation.stackScope === 'regional') warnings.push('Choose the Home Region in Foundation and review its dependencies in Review before deploying this DR stack.');
   restoreExadata(model, 'exacc', shared, envs, warnings);
   restoreExadata(model, 'exacs', shared, envs, warnings);
-  const expected = { ...config, cis_level: config.cis_level ?? 2, environments: Object.fromEntries(Object.entries(envs).map(([name, value]) => {
+  const expected: ObjectValue = { ...config, cis_level: config.cis_level ?? 2, environments: Object.fromEntries(Object.entries(envs).map(([name, value]) => {
     const env = object(value, `environments.${name}`);
-    return [name, { ...env, projects: env.projects ?? {}, platforms: env.platforms ?? {} }];
-  })), security_targets: config.security_targets ?? Object.keys(envs), shared_platforms: config.shared_platforms ?? {} };
+    const platforms = Object.fromEntries(Object.entries(object(env.platforms ?? {}, `environments.${name}.platforms`)).map(([key, value]) => {
+      const entry = object(value, `environments.${name}.platforms.${key}`);
+      if (!entry.extension || object(entry.extension, 'extension').type !== 'oke_simple') return [key, entry];
+      const extension = object(entry.extension, 'extension');
+      const params = object(extension.params, 'extension.params');
+      if (params.module_version !== undefined && params.module_version !== '0.3.0') invalid('extension.params.module_version');
+      const currentParams = { ...params };
+      delete currentParams.module_version;
+      if (currentParams.worker_image === '8\\.[0-9]+') currentParams.worker_image = '8';
+      if (currentParams.worker_image === '9\\.[0-9]+') currentParams.worker_image = '9';
+      return [key, { ...entry, extension: { ...extension, params: currentParams } }];
+    }));
+    return [name, { ...env, projects: env.projects ?? {}, platforms }];
+  })), security_targets: securityTargets, shared_platforms: config.shared_platforms ?? {} };
+  if (config.bastion === null) delete expected.bastion;
+  if (bastion) expected.bastion = { ...bastion, max_session_ttl_in_seconds: bastion.max_session_ttl_in_seconds ?? 3600 };
   const diff = difference(expected, buildConfig(model));
   if (diff) invalid(diff);
   return { model, warnings };

@@ -9,12 +9,16 @@
 // hub_ctx.vcn_list: [{name: 'prod', cidr: '10.0.64.0/21'}, ...] — spoke/platform VCN CIDRs for NFW policies
 // hub_ctx.lb_backends: { backend1_ip: '10.0.64.10', backend2_ip: '10.0.64.20' } — example LB backend IPs
 // hub_ctx.lb_env_name: first ordered workload spoke name used for example LB naming
+local cost_tags = import '../lib/cost_tags.libsonnet';
 local common = import 'hub_common.libsonnet';
 local lb = import 'hub_lb.libsonnet';
 local nfw = import 'hub_nfw.libsonnet';
 
 function(hub_ctx)
   local n = hub_ctx.naming;
+  local tag_fields =
+    if std.objectHas(hub_ctx, 'config') then cost_tags.field(hub_ctx.config, 'network')
+    else {};
   local hub_config = hub_ctx.hub_config;
   local vcn_list = if std.objectHas(hub_ctx, 'vcn_list') then hub_ctx.vcn_list else [];
   local create_l7_load_balancer =
@@ -66,11 +70,11 @@ function(hub_ctx)
       display_segments: ['hub', 'natgw'],
       route_rules: {},
     },
-  ]);
+  ], tag_fields=tag_fields);
 
   common._hub_output(n, {
-    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, {
-                [n.key('SN', ['HUB', 'FW', 'DMZ'])]: {
+    hub_vcn: common._hub_vcn(n, vcn_cidr, subnets, extra_subnets={
+                [n.key('SN', ['HUB', 'FW', 'DMZ'])]: tag_fields + {
                   display_name: n.display('sn', ['hub', 'fw', 'dmz']),
                   dns_label: n.dns_label(['sn', n.region, 'hub', 'fwdmz']),
                   cidr_block: subnets['fw-dmz'],
@@ -81,7 +85,7 @@ function(hub_ctx)
                   security_list_keys: [n.key('SL', ['HUB', 'FW', 'DMZ'])],
                 },
 
-                [n.key('SN', ['HUB', 'FW', 'INT'])]: {
+                [n.key('SN', ['HUB', 'FW', 'INT'])]: tag_fields + {
                   display_name: n.display('sn', ['hub', 'fw', 'int']),
                   dns_label: n.dns_label(['sn', n.region, 'hub', 'fwint']),
                   cidr_block: subnets['fw-int'],
@@ -91,20 +95,21 @@ function(hub_ctx)
                   route_table_key: n.key('RT', ['HUB', 'FW', 'INT']),
                   security_list_keys: [n.key('SL', ['HUB', 'FW', 'INT'])],
                 },
-              }) + {
+              }, tag_fields=tag_fields) + {
 
                 route_tables: hub_route_tables,
 
-                default_security_list: common._empty_default_security_list,
+                default_security_list: common._empty_default_security_list + tag_fields,
 
-                security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, egress_cidr=vcn_cidr)
+                security_lists: common._icmp_sl(n, ['HUB', 'LB'], vcn_cidr, egress_cidr=vcn_cidr, tag_fields=tag_fields)
                   + common._icmp_sl(
                     n,
                     ['HUB', 'FW', 'DMZ'],
                     vcn_cidr,
                     echo_cidr='0.0.0.0/0',
                     echo_source_label='0.0.0.0/0',
-                    egress_cidr='0.0.0.0/0'
+                    egress_cidr='0.0.0.0/0',
+                    tag_fields=tag_fields
                   )
                   + common._icmp_sl(
                     n,
@@ -112,16 +117,18 @@ function(hub_ctx)
                     vcn_cidr,
                     echo_cidr='0.0.0.0/0',
                     echo_source_label='0.0.0.0/0',
-                    egress_cidr='0.0.0.0/0'
+                    egress_cidr='0.0.0.0/0',
+                    tag_fields=tag_fields
                   )
-                  + common._mgmt_security_list(n, vcn_cidr, bastion_ip),
+                  + common._mgmt_security_list(n, vcn_cidr, bastion_ip, tag_fields=tag_fields),
 
                 network_security_groups: lb._lb_nsg(
                   n,
                   ingress_cidr=subnets['fw-dmz'],
-                  stateless=true
+                  stateless=true,
+                  tag_fields=tag_fields
                 ) {
-                  [n.key('NSG', ['HUB', 'FW', 'DMZ'])]: {
+                  [n.key('NSG', ['HUB', 'FW', 'DMZ'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'fw', 'dmz']),
                     egress_rules: common._nsg_egress_tcp_stateless,
                     ingress_rules: {
@@ -145,7 +152,7 @@ function(hub_ctx)
                     },
                   },
 
-                  [n.key('NSG', ['HUB', 'FW', 'INT'])]: {
+                  [n.key('NSG', ['HUB', 'FW', 'INT'])]: tag_fields + {
                     display_name: n.display('nsg', ['hub', 'fw', 'int']),
                     ingress_rules: {
                       from_hub: common._tcp_ingress_rule(
@@ -169,22 +176,22 @@ function(hub_ctx)
                 },
 
                 vcn_specific_gateways: {
-                  internet_gateways: common._internet_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'IGW'])),
-                  nat_gateways: common._nat_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'NATGW'])),
-                  service_gateways: common._service_gateway(n, ['HUB']),
+                  internet_gateways: common._internet_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'IGW']), tag_fields=tag_fields),
+                  nat_gateways: common._nat_gateway(n, ['HUB'], route_table_key=n.key('RT', ['HUB', 'NATGW']), tag_fields=tag_fields),
+                  service_gateways: common._service_gateway(n, ['HUB'], tag_fields=tag_fields),
                 },
               },
 
     non_vcn_specific_gateways: {
-              dynamic_routing_gateways: common._firewall_hub_drg(n),
+              dynamic_routing_gateways: common._firewall_hub_drg(n, tag_fields=tag_fields),
             }
             + (if create_l7_load_balancer then {
-              l7_load_balancers: lb._l7_load_balancer(n, lb_backends, lb_env_name),
+              l7_load_balancers: lb._l7_load_balancer(n, lb_backends, env_name=lb_env_name, tag_fields=tag_fields),
             } else {})
             + {
               network_firewalls_configuration: {
                 network_firewall_policies: {
-                  [n.key('NFW', ['POLICY', 'DMZ', '01'])]: {
+                  [n.key('NFW', ['POLICY', 'DMZ', '01'])]: tag_fields + {
                     display_name: n.display('nfw', ['policy', 'dmz', '01']),
 
                     applications: nfw._nfw_applications(n),
@@ -216,10 +223,10 @@ function(hub_ctx)
                     service_lists: nfw._nfw_service_lists(n),
                     services: nfw._nfw_services(n),
                   },
-                } + nfw._nfw_firewall_policy(n, vcn_list, policy_segments=['INT']),
+                } + nfw._nfw_firewall_policy(n, vcn_list, policy_segments=['INT'], tag_fields=tag_fields),
 
                 network_firewalls: {
-                  [n.key('NFW', ['HUB', 'DMZ'])]: {
+                  [n.key('NFW', ['HUB', 'DMZ'])]: tag_fields + {
                     display_name: n.display('nfw', ['hub', 'dmz']),
                     ipv4address: nfw_dmz_ip,
                     network_firewall_policy_key: n.key('NFW', ['POLICY', 'DMZ', '01']),
@@ -227,7 +234,7 @@ function(hub_ctx)
                     subnet_key: n.key('SN', ['HUB', 'FW', 'DMZ']),
                   },
 
-                  [n.key('NFW', ['HUB', 'INT'])]: {
+                  [n.key('NFW', ['HUB', 'INT'])]: tag_fields + {
                     display_name: n.display('nfw', ['hub', 'int']),
                     ipv4address: nfw_int_ip,
                     network_firewall_policy_key: n.key('NFW', ['POLICY', 'INT', '01']),

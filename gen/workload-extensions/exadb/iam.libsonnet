@@ -1,5 +1,10 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
+local identity_domain = import '../../lib/identity_domain.libsonnet';
+local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
+
 {
   render(inputs)::
+    local tags(environment='shared', project='notapplicable') = cost_tags.field(inputs.config, 'iam', environment, project);
     local product = inputs.product;
     local n = inputs.naming;
     local descriptions = inputs.descriptions;
@@ -23,8 +28,8 @@
       !is_shared_scope && (components.infrastructure || components.database);
     local has_environment_db_group = !is_shared_scope && components.database;
     local product_upper = std.asciiUpper(product.code);
-    local domain_display = 'id_lz_common';
-    local domain_grp(grp_name) = "'%s'/'%s'" % [domain_display, grp_name];
+    local domain_display = identity_domain.common_name(inputs.config);
+    local domain_grp(grp_name) = identity_domain.group(domain_display, grp_name);
     local tag_allow(grp_name, verb, resource, tag_value) =
       "allow group %s to %s %s in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [
         domain_grp(grp_name),
@@ -101,32 +106,32 @@
 
     local global_groups =
     (if has_global_db_group then {
-      [n.key_global('GRP', global_group_key_segments('DB'))]: {
+      [n.key_global('GRP', global_group_key_segments('DB'))]: tags() + {
         name: group_name('DB'),
         description: descriptions.global_db_group,
       },
     } else {}) +
     (if has_global_infra_group then {
-      [n.key_global('GRP', global_group_key_segments('INFRA'))]: {
+      [n.key_global('GRP', global_group_key_segments('INFRA'))]: tags() + {
         name: group_name('INFRA'),
         description: descriptions.global_infra_group,
       },
     } else {});
     local environment_groups =
     (if has_environment_db_group then {
-      [n.key_global('GRP', scope.key_segments + [product_upper, 'DB', 'ADMIN'])]: {
+      [n.key_global('GRP', scope.key_segments + [product_upper, 'DB', 'ADMIN'])]: tags(scope.scope_name) + {
         name: environment_group_name('DB'),
         description: descriptions.environment_db_group(scope),
       },
     } else {}) +
     (if has_environment_infra_group then {
-      [n.key_global('GRP', scope.key_segments + [product_upper, 'INFRA', 'ADMIN'])]: {
+      [n.key_global('GRP', scope.key_segments + [product_upper, 'INFRA', 'ADMIN'])]: tags(scope.scope_name) + {
         name: environment_group_name('INFRA'),
         description: descriptions.environment_infra_group(scope),
       },
     } else {});
     local project_groups = {
-      [n.key_global('GRP', spec.scope.key_segments + [product_upper, spec.project_name, 'ADMIN'])]: {
+      [n.key_global('GRP', spec.scope.key_segments + [product_upper, spec.project_name, 'ADMIN'])]: tags(spec.scope.scope_name, spec.project_name) + {
         name: project_group_name(spec),
         description: descriptions.project_group(spec.scope, spec.project_name),
       }
@@ -161,7 +166,7 @@
       tag_allow(grp, 'manage', 'db-nodes', product.tags.db),
     ];
     local global_infra_policy = if has_global_infra_group then {
-      [n.key_global('PCY', ['GLOBAL', product_upper, 'INFRA', 'ADMIN'])]: {
+      [n.key_global('PCY', ['GLOBAL', product_upper, 'INFRA', 'ADMIN'])]: tags() + {
         name: 'pcy-lz-global-%s-infra-admin' % product.code,
         description: descriptions.global_infra_policy,
         compartment_id: 'CMP-LANDINGZONE-KEY',
@@ -173,7 +178,7 @@
     } else {};
 
     local global_db_policy = if has_global_db_group then {
-      [n.key_global('PCY', ['GLOBAL', product_upper, 'DB', 'ADMIN'])]: {
+      [n.key_global('PCY', ['GLOBAL', product_upper, 'DB', 'ADMIN'])]: tags() + {
         name: 'pcy-lz-global-%s-db-admin' % product.code,
         description: descriptions.global_db_policy,
         compartment_id: 'CMP-LANDINGZONE-KEY',
@@ -213,7 +218,7 @@
     } else {};
 
     local global_generic_policy = if has_global_infra_group || has_global_db_group then {
-      [n.key_global('PCY', ['GLOBAL', product_upper, 'GENERIC', 'ADMIN'])]: {
+      [n.key_global('PCY', ['GLOBAL', product_upper, 'GENERIC', 'ADMIN'])]: tags() + {
         name: 'pcy-lz-global-%s-generic' % product.code,
         description: descriptions.global_generic_policy,
         compartment_id: 'TENANCY-ROOT',
@@ -237,7 +242,7 @@
     } else {};
 
     local environment_infra_policy = if has_environment_infra_group then {
-      [n.key_global('PCY', scope.key_segments + [product_upper, 'INFRA', 'ADMIN'])]: {
+      [n.key_global('PCY', scope.key_segments + [product_upper, 'INFRA', 'ADMIN'])]: tags(scope.scope_name) + {
         name: 'pcy-lz-%s-%s-infra-admin' % [environment_name, product.code],
         description: descriptions.environment_infra_policy(scope),
         compartment_id: n.key_global('CMP', scope.key_segments),
@@ -274,7 +279,7 @@
     } else {};
 
     local environment_db_policy = if has_environment_db_group then {
-      [n.key_global('PCY', scope.key_segments + [product_upper, 'DB', 'ADMIN'])]: {
+      [n.key_global('PCY', scope.key_segments + [product_upper, 'DB', 'ADMIN'])]: tags(scope.scope_name) + {
         name: 'pcy-lz-%s-%s-db-admin' % [environment_name, product.code],
         description: descriptions.environment_db_policy(scope),
         compartment_id: n.key_global('CMP', scope.key_segments),
@@ -318,7 +323,7 @@
 
     local environment_generic_policy =
       if has_environment_infra_group || has_environment_db_group then {
-        [n.key_global('PCY', scope.key_segments + [product_upper, 'GENERIC', 'ADMIN'])]: {
+        [n.key_global('PCY', scope.key_segments + [product_upper, 'GENERIC', 'ADMIN'])]: tags(scope.scope_name) + {
           name: 'pcy-lz-%s-%s-generic' % [environment_name, product.code],
           description: descriptions.environment_generic_policy(scope),
           compartment_id: n.key_global('CMP', scope.key_segments),
@@ -345,7 +350,8 @@
 
     local shared_infrastructure_use_policy =
       if has_environment_infra_group && components.database && shared_components.infrastructure then {
-        [n.key_global('PCY', scope.key_segments + [product_upper, 'SHARED', 'INFRA', 'USE'])]: {
+        [n.key_global('PCY', scope.key_segments + [product_upper, 'SHARED', 'INFRA', 'USE'])]: tags(scope.scope_name) + {
+
           name: 'pcy-lz-%s-%s-shared-infra-use' % [environment_name, product.code],
           description:
             'Grants the %s environment %s infrastructure and database administration groups the shared infrastructure dependency permissions required by VMC, AVMC, and ACD operations.' % [
@@ -371,7 +377,8 @@
       } else {};
 
     local project_policies = {
-      [n.key_global('PCY', spec.scope.key_segments + [product_upper, spec.project_name, 'ADMIN'])]: {
+      [n.key_global('PCY', spec.scope.key_segments + [product_upper, spec.project_name, 'ADMIN'])]: tags(spec.scope.scope_name, spec.project_name) + {
+
         name: project_policy_name(spec),
         description: descriptions.project_policy(spec.scope, spec.project_name),
         compartment_id: inputs.project_db_key(spec.scope, spec.project_name),
@@ -393,7 +400,7 @@
     };
 
     local platform_acd_read_policy = if std.length(model.specs) > 0 then {
-      [n.key_global('PCY', scope.key_segments + [product_upper, 'PROJECT', 'ACD', 'READ'])]: {
+      [n.key_global('PCY', scope.key_segments + [product_upper, 'PROJECT', 'ACD', 'READ'])]: tags(scope.scope_name) + {
         name: 'pcy-lz-%s-%s-project-acd-read' % [environment_name, product.code],
         description: 'Grants %s Project DBA groups read access to the hosting Autonomous Container Databases.' % product.display,
         compartment_id: inputs.platform_db_key,
@@ -407,8 +414,9 @@
       },
     } else {};
 
+    local groups = global_groups + environment_groups + project_groups;
     {
-      groups: global_groups + environment_groups + project_groups,
+      groups: groups,
       policies:
         global_infra_policy
         + global_db_policy
@@ -418,6 +426,14 @@
         + environment_generic_policy
         + shared_infrastructure_use_policy
         + project_policies
-        + platform_acd_read_policy,
+        + platform_acd_read_policy
+        + bastion_policies(
+          inputs.bastion,
+          n,
+          [groups[key].name for key in std.objectFields(groups)],
+          scope.key_segments + ['PLATFORM', scope.platform_name],
+          environment=scope.scope_name,
+          config=inputs.config
+        ),
     },
 }

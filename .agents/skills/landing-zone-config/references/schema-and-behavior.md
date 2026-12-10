@@ -76,7 +76,7 @@ Current topology behavior worth remembering:
 
 - Preferred environment ordering is `prod`, `preprod`, `staging`, `uat`, `dev`, `test`, then any remaining names
 - Sample load balancer backends are derived from the first ordered workload spoke whose normalized shared-subnet map contains `web` (including the omitted-map defaults); otherwise the public hub LB example uses non-working `0.0.0.0` backends. No workload is exposed by those placeholders, but the public listener and ingress NSG still require review before production use.
-- Security-target selection is centralized in `gen/topology.libsonnet`; omitted `security_targets` targets all defined environments
+- `security_targets` selects which defined environments receive a separate Recipe 02 add-on configuration. Omit it or use `null` or `[]` for the Recipe 01 baseline.
 
 ## Project Networks And Dedicated Subnets
 
@@ -188,21 +188,18 @@ See `gen/addons/oci-x-rpc/AGENTS.md` for role mapping, routing behavior, and dep
 
 `gen/landing_zone_multi.jsonnet` always emits `network.json`. Complete scope also emits `iam.json` and `governance.json`. Regional scope supports platforms and registered extensions while relying on the complete home stack for matching compartments, governance, and IAM. Regional CIS2 security files create DR-local Vaults and keys and omit grant blocks that would create IAM policies. Cloud Guard, Security Zones, and home-region events remain home-owned.
 
-For the selected `cis_level`, it also emits one security and one observability pair. Omitted `cis_level` defaults to level 2:
+The selected `cis_level` determines the security and observability files. Omitted `cis_level` defaults to level 2:
 
 - `cis_level: 1`
-  - `security_cis1_pre.json`
   - `security_cis1.json`
-  - `observability_cis1_pre.json`
   - `observability_cis1.json`
 - `cis_level: 2` or omitted
-  - `security_cis2_pre.json`
   - `security_cis2.json`
-  - `observability_cis2_pre.json`
   - `observability_cis2.json`
 
 Conditional outputs:
 
+- `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` for complete scope with selected environment zones. Deploy it separately with the base stack's compartment outputs.
 - `network_backends.json` only when backends are present in the orchestrated result
 - `<extra>.json` for each extension contribution returned in `result.extra`
 

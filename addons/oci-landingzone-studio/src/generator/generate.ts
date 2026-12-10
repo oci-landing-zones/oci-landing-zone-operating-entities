@@ -13,7 +13,7 @@
 
 import type { LzModel } from '../model/types';
 import { serializeConfig } from '../services/lzConfig';
-import { evaluate, jsonnetVm } from './jsonnetVm';
+import { evaluate } from './jsonnetVm';
 import { buildVirtualFs } from './virtualFs';
 import { PRIMARY_OUTPUTS } from './outputNames';
 import { validateOkeModel } from '../services/okeValidation';
@@ -23,6 +23,7 @@ import { validateRemotePeering } from '../services/remotePeering';
 import { validateRegionalDeployment } from '../services/regionalDeployment';
 import { regionShortNameError } from '../services/regions';
 import { validateHybridConnectivity } from '../services/hybridConnectivity';
+import { validateBastion } from '../services/bastion';
 
 export interface GeneratedOutputs {
   /** The wizard config that was fed to the generator. */
@@ -41,11 +42,6 @@ export class GeneratorError extends Error {
     super(message);
     this.name = 'GeneratorError';
   }
-}
-
-/** Download and boot the complete generation path before the first config download. */
-export async function warmGenerator(): Promise<void> {
-  await jsonnetVm();
 }
 
 function isFileMap(value: unknown): value is Record<string, unknown> {
@@ -92,7 +88,7 @@ export function generateFromUpstreamDefaults(profile: string): Promise<Record<st
 
 /** Run the generator over a wizard model. */
 export async function generateOutputs(model: LzModel): Promise<GeneratedOutputs> {
-  const issues = [...validateHybridConnectivity(model), ...validatePlatformContracts(model), ...validateOkeModel(model), ...validateExadataModel(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model)];
+  const issues = [...validateBastion(model), ...validateHybridConnectivity(model), ...validatePlatformContracts(model), ...validateOkeModel(model), ...validateExadataModel(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model)];
   const shortNameError = regionShortNameError(model.foundation.regionShortName);
   if (shortNameError) issues.push(shortNameError);
   if (issues.length) throw new GeneratorError(issues.join('\n'));

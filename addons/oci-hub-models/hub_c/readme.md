@@ -1,19 +1,14 @@
 # OCI Open LZ - [Hub C](#)
-## A Hub with 3rd Party FW - Active/Active
+## A Hub with Third-Party Firewalls - Active/Active
 
 &nbsp; 
 
 **Table of Contents**
 
-- [OCI Open LZ - Hub C](#oci-open-lz---hub-c)
-  - [A Hub with 3rd Party FW - Active/Active](#a-hub-with-3rd-party-fw---activeactive)
-    - [1. Overview](#1-overview)
-    - [2. Components](#2-components)
-    - [3. Specifications and Considerations](#3-specifications-and-considerations)
-    - [4. Routing](#4-routing)
-      - [Legend:](#legend)
-    - [5. Deploy](#5-deploy)
-- [License](#license)
+[1. Overview](#1-overview)</br>
+[2. Components](#2-components)</br>
+[3. Specifications and Considerations](#3-specifications-and-considerations)</br>
+[4. Routing](#4-routing)</br>
 
 &nbsp;
 

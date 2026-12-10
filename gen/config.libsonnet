@@ -5,7 +5,10 @@ local cidrs = import 'lib/cidrs.libsonnet';
 local collections = import 'lib/collections.libsonnet';
 local subnet_utils = import 'lib/subnets.libsonnet';
 local validation = import 'lib/validation.libsonnet';
+local cost_governance = import 'lib/cost_governance.libsonnet';
+local identity_domain = import 'lib/identity_domain.libsonnet';
 local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet';
+local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
 
 {
   local hub_subnet_order = {
@@ -13,6 +16,7 @@ local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet'
     hub_b: ['lb', 'fw', 'mgmt', 'mon', 'dns'],
     hub_a: ['fw-dmz', 'lb', 'fw-int', 'mgmt', 'mon', 'dns'],
     hub_c: ['untrust', 'trust', 'lb', 'mgmt', 'mon', 'dns'],
+    hub_d: ['untrust', 'trust', 'lb', 'mgmt', 'mon', 'dns', 'ha'],
   },
   local supported_hub_kinds = std.objectFields(hub_subnet_order),
   local supported_realms = std.objectFields(constants),
@@ -146,6 +150,9 @@ local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet'
 
   normalize(config)::
     local hub = validation.required_object(config, 'hub', 'config.hub');
+    local identity_domains = identity_domain.normalize(std.get(config, 'identity_domains', {}));
+    // Validate the domain settings even when a regional stack skips IAM.
+    assert std.objectHas(identity_domains, 'common');
     local hub_kind = validation.required(hub, 'kind', 'config.hub.kind');
     assert std.member(supported_hub_kinds, hub_kind) :
            'config.hub.kind must be one of: %s' % std.join(', ', supported_hub_kinds);
@@ -242,7 +249,26 @@ local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet'
     local hub_subnets =
       if std.objectHas(hub_network, 'subnets') then
         subnet_utils.validate_subnet_map(hub_network.subnets, hub_subnet_keys, hub_subnet_label, hub_vcn)
-      else subnet_utils.auto_subnets_24(hub_vcn, hub_subnet_keys);
+      else subnet_utils.auto_subnets(hub_vcn, [
+        { name: name, size: if hub_kind == 'hub_d' && name == 'ha' then '/28' else '/24' }
+        for name in hub_subnet_keys
+      ]);
+    local floating_ip_targets =
+      if !std.objectHas(hub, 'floating_ip_targets') || hub.floating_ip_targets == null then null
+      else
+        assert hub_kind == 'hub_d' : 'config.hub.floating_ip_targets is only supported with hub_d';
+        local values = validation.allowed_keys(
+          validation.object(hub.floating_ip_targets, 'config.hub.floating_ip_targets'),
+          'config.hub.floating_ip_targets', ['trust', 'untrust']
+        );
+        {
+          [zone]:
+            local value = validation.required(values, zone, 'config.hub.floating_ip_targets.%s' % zone);
+            assert std.type(value) == 'string' && value != '' :
+              'config.hub.floating_ip_targets.%s must be a non-empty string' % zone;
+            value
+          for zone in ['trust', 'untrust']
+        };
     local remote_peering_connections =
       if std.objectHas(config, 'remote_peering_connections') &&
          config.remote_peering_connections != null then
@@ -479,6 +505,10 @@ local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet'
     );
 
     config {
+      [if std.objectHas(config, 'identity_domains') then 'identity_domains']: identity_domains,
+      [if std.objectHas(config, 'cost_governance') then 'cost_governance']:
+        cost_governance.normalize(config.cost_governance, projects=cost_governance.project_names({ environments: norm_envs })),
+      bastion: bastion_contract.normalize(if std.objectHas(config, 'bastion') then config.bastion else null),
       [if std.objectHas(config, 'hybrid_connectivity') then 'hybrid_connectivity']: hybrid,
       region: region,
       region_short_name: region_short_name,
@@ -488,6 +518,7 @@ local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet'
       dr_region: dr_region,
       [if notification_emails != null then 'notification_emails']: notification_emails,
       hub+: {
+        [if floating_ip_targets != null then 'floating_ip_targets']: floating_ip_targets,
         network+: { subnets: hub_subnets },
       },
       [if std.length(std.objectFields(remote_peering_connections)) > 0 then 'remote_peering_connections']:

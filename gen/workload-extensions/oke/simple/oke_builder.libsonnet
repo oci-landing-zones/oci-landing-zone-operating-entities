@@ -12,8 +12,8 @@
 //   params.topology      — platform scope semantics from topology.libsonnet
 //   params.routing       — explicit DRG route targets (null when not hub-backed)
 
-local oke_workers = import './oke_workers.libsonnet';
-local oke_clusters = import './oke_clusters.libsonnet';
+local cost_tags = import '../../../lib/cost_tags.libsonnet';
+local oke_configuration = import './oke_configuration.libsonnet';
 local oke_network = import './oke_network.libsonnet';
 local oke_iam = import './oke_iam.libsonnet';
 local oke_iam_shared = import './oke_iam_shared.libsonnet';
@@ -144,13 +144,13 @@ local oke_context = import './oke_context.libsonnet';
   render(params)::
     local metadata = self.metadata(params);
     local ctx = oke_context.build(params, metadata);
+    local network_tags = cost_tags.field(params.config, 'network', environment=ctx.scope.scope_name);
     {
       metadata: metadata,
 
       contributions: {
-        oke_workers: oke_workers(ctx),
-        oke_clusters: oke_clusters(ctx),
-        network: oke_network(ctx),
+        oke: oke_configuration(ctx),
+        network: oke_network(ctx, tag_fields=network_tags),
         iam: oke_iam(ctx),
         security_cis2: if ctx.cis_level == 2 then oke_security(ctx) else {},
       },

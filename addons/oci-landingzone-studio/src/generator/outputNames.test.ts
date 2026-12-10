@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deploymentStages, isCurrentOutputSet } from './outputNames';
+import { deploymentStages, environmentSecurityZonesFile, isCurrentOutputSet } from './outputNames';
 
 describe('deploymentStages', () => {
   const shapes = [false, true].flatMap((regional) => ([1, 2] as const).flatMap((cis) =>
@@ -8,15 +8,14 @@ describe('deploymentStages', () => {
 
   it.each(shapes)('keeps the default two phases for $regional/$cis/$backends/$oke', ({ regional, cis, backends, oke }) => {
     const persistent = regional ? [] : ['iam.json', 'governance.json'];
-    const pre = [`security_cis${cis}_pre.json`, `observability_cis${cis}_pre.json`];
-    const final = [`security_cis${cis}.json`, `observability_cis${cis}.json`];
-    const workloads = oke ? ['oke_clusters.json', 'oke_workers.json'] : [];
-    const files = [...persistent, 'network.json', ...pre, ...final, ...workloads,
+    const controls = [`security_cis${cis}.json`, `observability_cis${cis}.json`];
+    const workloads = oke ? ['oke.json'] : [];
+    const files = [...persistent, 'network.json', ...controls, ...workloads, environmentSecurityZonesFile(cis),
       ...(backends ? ['network_backends.json'] : [])];
     const stages = deploymentStages(files);
     expect(stages).toHaveLength(2);
-    expect(stages[0].files).toEqual([...persistent, 'network.json', ...pre]);
-    expect(stages[1].files).toEqual([...persistent, 'network.json', ...final, ...workloads]);
+    expect(stages[0].files).toEqual([...persistent, 'network.json', ...controls]);
+    expect(stages[1].files).toEqual([...persistent, 'network.json', ...controls, ...workloads]);
   });
 
   it('keeps design, guide, diagram and runtime dependency files out of both phases', () => {
@@ -27,12 +26,13 @@ describe('deploymentStages', () => {
 
   it.each(shapes.filter((shape) => shape.backends))('retains ready Hub C backends for $regional/$cis/$oke', ({ regional, cis, oke }) => {
     const persistent = regional ? [] : ['iam.json', 'governance.json'];
-    const pre = [`security_cis${cis}_pre.json`, `observability_cis${cis}_pre.json`];
-    const final = [`security_cis${cis}.json`, `observability_cis${cis}.json`];
-    const workloads = oke ? ['oke_clusters.json', 'oke_workers.json'] : [];
-    const stages = deploymentStages([...persistent, 'network.json', 'network_backends.json', ...pre, ...final, ...workloads], 'network_backends.json');
-    expect(stages[0].files).toEqual([...persistent, 'network.json', ...pre]);
-    expect(stages[1].files).toEqual([...persistent, 'network_backends.json', ...final, ...workloads]);
+    const controls = [`security_cis${cis}.json`, `observability_cis${cis}.json`];
+    const workloads = oke ? ['oke.json'] : [];
+    const stages = deploymentStages([
+      ...persistent, 'network.json', 'network_backends.json', ...controls, ...workloads, environmentSecurityZonesFile(cis),
+    ], 'network_backends.json');
+    expect(stages[0].files).toEqual([...persistent, 'network.json', ...controls]);
+    expect(stages[1].files).toEqual([...persistent, 'network_backends.json', ...controls, ...workloads]);
   });
 
   it('reports a missing selected network alternative instead of omitting the network', () => {
@@ -45,6 +45,8 @@ describe('isCurrentOutputSet', () => {
   it('accepts current outputs and requires regeneration after design or network-format changes', () => {
     const saved = { config: '{ cis_level: 2 }', files: { 'network.json': '{}' } };
     expect(isCurrentOutputSet(saved, saved.config)).toBe(true);
+    expect(isCurrentOutputSet({ ...saved, files: { ...saved.files, 'oke_clusters.json': '{}' } }, saved.config)).toBe(false);
+    expect(isCurrentOutputSet({ ...saved, files: { ...saved.files, 'oke_workers.json': '{}' } }, saved.config)).toBe(false);
     expect(isCurrentOutputSet(saved, '{ cis_level: 1 }')).toBe(false);
     expect(isCurrentOutputSet({ ...saved, files: { ...saved.files, 'network_pre.json': '{}' } }, saved.config)).toBe(false);
   });

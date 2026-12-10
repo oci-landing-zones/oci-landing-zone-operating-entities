@@ -20,6 +20,8 @@ local extension_components = import 'lib/extension_components.libsonnet';
     'network_backends',
     'security_cis1_pre',
     'security_cis2_pre',
+    'security_zones_environment_cis1',
+    'security_zones_environment_cis2',
     'observability_cis1_pre',
     'observability_cis2_pre',
   ],
@@ -249,9 +251,11 @@ local extension_components = import 'lib/extension_components.libsonnet';
 
   _render_params(inputs, pe, resolved_subnets, routing, ext_meta)::
     {
+      config: if std.objectHas(inputs, 'config') then inputs.config else {},
       config_params: pe.platform_config.extension.params,
       platform_config: pe.platform_config,
       cis_level: inputs.cis_level,
+      bastion: if std.objectHas(inputs, 'bastion') then inputs.bastion else null,
       network:
         if ext_meta.has_network then
           { vcn: pe.platform_config.network.vcn, subnets: resolved_subnets }

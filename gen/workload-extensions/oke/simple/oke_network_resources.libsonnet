@@ -1,3 +1,4 @@
+local peering = import './oke_peering.libsonnet';
 // OKE network resource assembly helpers.
 
 local rules = import './oke_network_rule_factories.libsonnet';
@@ -7,17 +8,15 @@ local hub_public_lb = import './oke_network_hub_public_lb_rules.libsonnet';
 local public_lb = import './oke_public_load_balancer.libsonnet';
 
 {
-  public_lb_frontend_nsg(ctx):: {
-    [ctx.hub_frontend_nsg_key]: {
+  public_lb_frontend_nsg(ctx, tag_fields={}):: {
+    [ctx.hub_frontend_nsg_key]: tag_fields + {
+      defined_tags+: { [public_lb.platform_tag]: ctx.platform_tag_value },
       display_name: ctx.n.display('nsg', ['hub'] + ctx.display_segments + ['public-lb']),
       // The public frontend NSG is a Hub network resource created and governed
       // by network-team-controlled IaC. OKE can attach it only after endpoint
       // creation when its platform tag matches the cluster platform tag; OKE
       // cannot manage its rules, tags, placement, or lifecycle.
       compartment_id: ctx.n.key_global('CMP', ['NETWORK']),
-      defined_tags: {
-        [public_lb.platform_tag]: ctx.platform_tag_value,
-      },
       ingress_rules: {
         http_80: {
           description: 'Allow public HTTP ingress for application traffic and ACME HTTP-01 challenges',
@@ -50,10 +49,10 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
     },
   },
 
-  subnets(ctx)::
+  subnets(ctx, tag_fields={})::
     local n = ctx.n;
     ({
-      [ctx.sn_cp_key]: {
+      [ctx.sn_cp_key]: tag_fields + {
         display_name: n.display('sn', ctx.display_segments + ['cp']),
         dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, 'cp']),
         cidr_block: ctx.subnets['control-plane'],
@@ -64,7 +63,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         security_list_keys: [ctx.sl_cp_key],
       },
 
-      [ctx.sn_lb_key]: {
+      [ctx.sn_lb_key]: tag_fields + {
         display_name: n.display('sn', ctx.display_segments + ['lb']),
         dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, 'lb']),
         cidr_block: ctx.subnets['int-lb'],
@@ -75,7 +74,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         security_list_keys: [ctx.sl_lb_key],
       },
 
-      [ctx.sn_workers_key]: {
+      [ctx.sn_workers_key]: tag_fields + {
         display_name: n.display('sn', ctx.display_segments + ['workers']),
         dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, 'work']),
         cidr_block: ctx.subnets.workers,
@@ -86,7 +85,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         security_list_keys: [ctx.sl_workers_key],
       },
     } + (if ctx.is_overlay_network then {} else {
-      [ctx.sn_pods_key]: {
+      [ctx.sn_pods_key]: tag_fields + {
         display_name: n.display('sn', ctx.display_segments + ['pods']),
         dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, 'pods']),
         cidr_block: ctx.subnets.pods,
@@ -97,7 +96,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         security_list_keys: [ctx.sl_pods_key],
       },
     }) + (if ctx.create_fss then {
-      [ctx.sn_fss_key]: {
+      [ctx.sn_fss_key]: tag_fields + {
         display_name: n.display('sn', ctx.display_segments + ['fss']),
         dns_label: n.dns_label(['sn', ctx.dns, 'plat', ctx.plat, 'fss']),
         cidr_block: ctx.subnets.fss,
@@ -109,7 +108,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
       },
     } else {})),
 
-  route_tables(ctx, overlay_output=false)::
+  route_tables(ctx, overlay_output=false, tag_fields={})::
     local n = ctx.n;
     local has_drg_default = ctx.has_hub && !overlay_output && !ctx.use_local_natgw;
     local peer_routes = if ctx.routing != null && std.objectHas(ctx.routing, 'peers') then ctx.routing.peers else {};
@@ -164,10 +163,41 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         network_entity_key: ctx.sgw_key,
       },
     };
+    local component_routes(internet_access, spoke_access) =
+      local peer_cidrs = if ctx.has_hub && spoke_access then std.set(ctx.peer_vcn_cidrs) else [];
+      local explicit_routes = {
+        [n.route_rule([n.region, 'peering', std.toString(i)])]: {
+          description: 'Route to configured OKE peer %s through DRG' % peer_cidrs[i],
+          destination: peer_cidrs[i],
+          destination_type: 'CIDR_BLOCK',
+          network_entity_key: ctx.drg_key,
+        }
+        for i in std.range(0, std.length(peer_cidrs) - 1)
+        if !ctx.public_load_balancer || peer_cidrs[i] != ctx.hub_lb_cidr
+      } + (if ctx.public_load_balancer then {
+        [n.route_rule([n.region, 'hub-public-lb'])]: {
+          description: 'Route for Hub public load balancer backend responses',
+          destination: ctx.hub_lb_cidr,
+          destination_type: 'CIDR_BLOCK',
+          network_entity_key: ctx.drg_key,
+        },
+      } else {});
+      fss_route_rules
+      + (if internet_access then {
+        [key]: route_rules[key]
+        for key in std.objectFields(route_rules)
+        if route_rules[key].destination == '0.0.0.0/0'
+      } else {})
+      // A DRG default already covers these destinations. A local NAT default
+      // does not: peer and public-LB prefixes must still select the DRG.
+      + (if internet_access && has_drg_default then {} else explicit_routes);
     {
-      [desc.key]: {
+      [desc.key]: tag_fields + {
         display_name: n.display('rt', ctx.display_segments + [desc.suffix]),
-        route_rules: if desc.key == ctx.rt_fss_key then fss_route_rules else route_rules,
+        route_rules: if desc.key == ctx.rt_fss_key then fss_route_rules
+          else if desc.key == ctx.rt_workers_key then component_routes(ctx.worker_internet_access, ctx.worker_spoke_access)
+          else if desc.key == ctx.rt_pods_key then component_routes(ctx.pod_internet_access, ctx.pod_spoke_access)
+          else route_rules,
       }
       for desc in [
         { key: ctx.rt_cp_key, suffix: 'cp' },
@@ -180,7 +210,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
       ] else [])
     },
 
-  security_lists(ctx)::
+  security_lists(ctx, tag_fields={})::
     local n = ctx.n;
     local icmp_egress_rules = [
       {
@@ -229,6 +259,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
             ingress_rules: desc.ingress,
           }
           + (if std.objectHas(desc, 'extras') then desc.extras else {})
+          + tag_fields
         )
       for desc in [
         {
@@ -267,10 +298,10 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
       ] else [])
     },
 
-  network_security_groups(ctx)::
+  network_security_groups(ctx, tag_fields={})::
     local n = ctx.n;
-    ({
-      [ctx.nsg_cp_key]: {
+    (peering.resources(ctx, tag_fields=tag_fields) + {
+      [ctx.nsg_cp_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['cp']),
 
         egress_rules: {
@@ -299,7 +330,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         }),
       },
 
-      [ctx.nsg_lb_key]: {
+      [ctx.nsg_lb_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['int-lb', 'default-backend']),
         ingress_rules: {
           nsg_workers_10256: nsg.tcp_ingress_src('Allow TCP ingress from worker nodes to load balancers for health check responses on source port 10256', ctx.nsg_workers_key, '10256'),
@@ -320,7 +351,7 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         }),
       },
     } + (if ctx.create_fss then {
-      [ctx.nsg_fss_key]: {
+      [ctx.nsg_fss_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['fss']),
 
         ingress_rules: {
@@ -352,11 +383,11 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         }),
       },
     } else {}) + (if ctx.is_overlay_network then {} else {
-      [ctx.nsg_pods_key]: {
+      [ctx.nsg_pods_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['pods']),
 
         egress_rules: {
-          anywhere: {
+          [if ctx.pod_internet_access then 'anywhere']: {
             description: 'Allow ALL egress from pods to internet',
             protocol: 'ALL',
             dst: '0.0.0.0/0',
@@ -395,11 +426,11 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
         } else {}) + hub_public_lb.pod_ingress(ctx),
       },
     }) + {
-      [ctx.nsg_workers_key]: {
+      [ctx.nsg_workers_key]: tag_fields + {
         display_name: n.display('nsg', ctx.display_segments + ['workers']),
 
         egress_rules: {
-          anywhere: {
+          [if ctx.worker_internet_access then 'anywhere']: {
             description: 'Allow ALL egress from workers to internet',
             protocol: 'ALL',
             dst: '0.0.0.0/0',
@@ -447,18 +478,18 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
       },
     }),
 
-  vcn_specific_gateways(ctx, overlay_output=false)::
+  vcn_specific_gateways(ctx, overlay_output=false, tag_fields={})::
     local n = ctx.n;
     {
       service_gateways: {
-        [ctx.sgw_key]: {
+        [ctx.sgw_key]: tag_fields + {
           display_name: n.display('sgw', ctx.display_segments),
           services: 'all-services',
         },
       },
     } + (if ctx.has_hub && !overlay_output && ctx.use_local_natgw then {
       nat_gateways: {
-        [ctx.ngw_key]: {
+        [ctx.ngw_key]: tag_fields + {
           display_name: n.display('ngw', ctx.display_segments),
           block_traffic: false,
         },

@@ -5,6 +5,7 @@
 // function(params) -> { pre, post }
 
 local common = import '../hub/hub_common.libsonnet';
+local cost_tags = import '../lib/cost_tags.libsonnet';
 
 function(params)
   local n = params.naming;
@@ -19,7 +20,7 @@ function(params)
 
   // --- 1. DRG Spoke/Platform Attachments ---
   local drg_spoke_attachments = {
-    [e.drg_att_key]: {
+    [e.drg_att_key]: cost_tags.field(params.config, 'network', environment=e.environment) + {
       display_name: e.drg_att_display,
       drg_route_table_key: n.key('DRGRT', ['SPOKES']),
       network_details: {
@@ -31,13 +32,13 @@ function(params)
   };
 
   // --- 2. DRG Route Distribution Statements ---
+  // OCI omits attachment_type for ID matches; emitting it causes perpetual Terraform drift.
   local drg_distribution_statements(priority_offset, key_suffix) = {
     ['ROUTE-TO-VCN-%s%s-KEY' % [std.asciiUpper(e.name), key_suffix]]: {
       priority: e.priority + priority_offset,
       action: 'ACCEPT',
       match_criteria: {
         match_type: 'DRG_ATTACHMENT_ID',
-        attachment_type: 'VCN',
         drg_attachment_key: e.drg_att_key,
       },
     }

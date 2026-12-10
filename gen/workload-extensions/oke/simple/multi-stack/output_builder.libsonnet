@@ -1,3 +1,4 @@
+local cost_tags = import '../../../../lib/cost_tags.libsonnet';
 local extensions = import '../../../../extensions.libsonnet';
 local lz = import '../../../../landing_zone.libsonnet';
 local publication_network = import '../../../../lib/publication_network.libsonnet';
@@ -64,7 +65,7 @@ function(profile, env_name='prod', platform_name='oke') {
         if std.length(std.objectFields(frontend_nsg)) == 0 then {}
         else {
           [n.key('VCN', ['HUB'])]: {
-            // Orchestrator v2.1.1 pins networking v0.8.2, whose
+            // Orchestrator v2.4.1 pins networking v0.9.1, whose
             // inject_into_existing_vcns contract resolves this key through
             // network_dependency and creates the supplied NSGs and rules.
             vcn_id: n.key('VCN', ['HUB']),
@@ -77,7 +78,7 @@ function(profile, env_name='prod', platform_name='oke') {
             drg_id: drg_key,
 
             drg_attachments+: {
-	              [n.key('DRGATT', route_segments)]: {
+	              [n.key('DRGATT', route_segments)]: cost_tags.field(ctx.config, 'network', environment=scope.scope_name) + {
 	                display_name: n.display('drgatt', scope.name_segments + [plat]),
                 drg_route_table_key: n.key('DRGRT', ['SPOKES']),
 
@@ -92,6 +93,31 @@ function(profile, env_name='prod', platform_name='oke') {
       },
     },
 
+  local owned_log_targets = std.flattenArrays([
+    [key] + std.objectFields(vcn.subnets)
+    for key in std.objectFields(multi_stack_category.vcns)
+    for vcn in [multi_stack_category.vcns[key]]
+  ]),
+  local scoped_observability(doc) =
+    local logging = doc.logging_configuration;
+    local group_key = n.key_global('LGRP', route_segments + ['VCN', 'FLOW']);
+    local foundation_group_key = n.key_global('LGRP', scope.key_segments + ['VCN', 'FLOW']);
+    local service_logs = {
+      [key]: log { log_group_id: group_key }
+      for key in std.objectFields(logging.service_logs)
+      for log in [logging.service_logs[key]]
+      if log.service == 'flowlogs' && std.member(owned_log_targets, log.resource_id)
+    };
+    {
+      logging_configuration: logging {
+        log_groups: {
+          [if std.length(service_logs) > 0 then group_key]: logging.log_groups[foundation_group_key] {
+            name: n.display_global('lgrp', scope.name_segments + [plat, 'vcn', 'flow']),
+          },
+        },
+        service_logs: service_logs,
+      },
+    },
   oke_network: {
     network_configuration: {
       network_configuration_categories: {
@@ -103,16 +129,20 @@ function(profile, env_name='prod', platform_name='oke') {
     compartments_configuration: {
       enable_delete: 'true',
       compartments: {
-        [iam_scope.compartment_key]: {
-          name: iam_scope.compartment_name,
-          description: iam_scope.compartment_description,
-          parent_id: iam_scope.parent_compartment_key,
-          defined_tags: {
+        [iam_scope.compartment_key]: cost_tags.field(
+          iam_ctx.config,
+          'oke',
+          environment=iam_scope.scope_name,
+          explicit={
             [public_lb.platform_tag]: public_lb.platform_tag_value(
               iam_scope.qualified_name,
               iam_scope.platform_name
             ),
-          },
+          }
+        ) + {
+          name: iam_scope.compartment_name,
+          description: iam_scope.compartment_description,
+          parent_id: iam_scope.parent_compartment_key,
         },
       },
     },
@@ -120,10 +150,7 @@ function(profile, env_name='prod', platform_name='oke') {
   // Multi-stack is deployed over an existing Landing Zone, so publish only
   // the OKE platform tag namespace and not the baseline role namespace.
   oke_governance: aggregated.governance,
-  oke_observability_cis1: rendered_lz.observability_cis1,
-  oke_observability_cis1_pre: rendered_lz.observability_cis1_pre,
-  oke_observability_cis2: rendered_lz.observability_cis2,
-  oke_observability_cis2_pre: rendered_lz.observability_cis2_pre,
-  oke_clusters: rendered_lz.extra.oke_clusters,
-  oke_workers: rendered_lz.extra.oke_workers,
+  oke_observability_cis1: scoped_observability(rendered_lz.observability_cis1),
+  oke_observability_cis2: scoped_observability(rendered_lz.observability_cis2),
+  oke: rendered_lz.extra.oke,
 }

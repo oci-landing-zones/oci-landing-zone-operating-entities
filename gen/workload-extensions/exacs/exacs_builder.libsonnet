@@ -1,3 +1,4 @@
+local cost_tags = import '../../lib/cost_tags.libsonnet';
 local common = import '../../hub/hub_common.libsonnet';
 local descriptions = import './descriptions.libsonnet';
 local exadb_render = import '../exadb/render.libsonnet';
@@ -100,10 +101,11 @@ local products = import '../exadb/products.libsonnet';
           network_entity_key: drg_key,
         },
       } else {});
+    local tags = cost_tags.field(std.get(params, 'config', {}), 'network', scope.scope_name);
     local build_network_category() = {
       category_compartment_id: scope.network_compartment_key,
       vcns: {
-        [vcn_key]: {
+        [vcn_key]: tags + {
 	          display_name: n.display('vcn', display_segments),
 	          cidr_blocks: [params.network.vcn],
 	          dns_label: n.dns_label(['vcn', n.region, 'lz'] + dns_segments + [dns_platform_suffix]),
@@ -112,16 +114,16 @@ local products = import '../exadb/products.libsonnet';
           is_create_igw: false,
           is_ipv6enabled: false,
           is_oracle_gua_allocation_enabled: false,
-          default_security_list: { egress_rules: [], ingress_rules: [] },
+          default_security_list: tags + { egress_rules: [], ingress_rules: [] },
           network_security_groups: {},
           route_tables: {
-            [rt_key]: {
+            [rt_key]: tags + {
               display_name: n.display('rt', display_segments + ['generic']),
               route_rules: route_rules,
             },
           },
           security_lists: {
-            [sl_key]: {
+            [sl_key]: tags + {
               display_name: n.display('sl', display_segments + ['generic']),
               egress_rules: [
                 {
@@ -146,7 +148,7 @@ local products = import '../exadb/products.libsonnet';
             },
           },
           subnets: {
-	            [n.key('SN', key_segments + ['DB'])]: {
+	            [n.key('SN', key_segments + ['DB'])]: tags + {
 	              display_name: n.display('sn', display_segments + ['db']),
 	              cidr_block: params.network.subnets.db,
 	              dns_label: n.dns_label(['sn', n.region] + dns_segments + [dns_platform_suffix, 'db']),
@@ -156,7 +158,7 @@ local products = import '../exadb/products.libsonnet';
               route_table_key: rt_key,
               security_list_keys: [sl_key],
             },
-	            [n.key('SN', key_segments + ['BACKUP'])]: {
+	            [n.key('SN', key_segments + ['BACKUP'])]: tags + {
 	              display_name: n.display('sn', display_segments + ['backup']),
 	              cidr_block: params.network.subnets.backup,
 	              dns_label: n.dns_label(['sn', n.region] + dns_segments + [dns_platform_suffix, 'bck']),
@@ -169,13 +171,13 @@ local products = import '../exadb/products.libsonnet';
           },
           vcn_specific_gateways: {
             [if has_hub && use_local_natgw then 'nat_gateways']: {
-              [ngw_key]: {
+              [ngw_key]: tags + {
                 display_name: n.display('ngw', display_segments),
                 block_traffic: false,
               },
             },
             service_gateways: {
-              [sgw_key]: {
+              [sgw_key]: tags + {
                 display_name: n.display('sgw', display_segments),
                 services: 'all-services',
               },

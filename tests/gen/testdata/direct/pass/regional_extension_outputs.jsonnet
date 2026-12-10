@@ -34,7 +34,6 @@ local render(kind, cis) =
   local core = lz(config);
   local outputs = generate(config);
   local security = outputs['security_cis%d.json' % cis];
-  local security_pre = outputs['security_cis%d_pre.json' % cis];
   local observability = outputs['observability_cis%d.json' % cis];
   local expected_extra = if std.objectHas(core, 'extra') then core.extra else {};
   local expected_topics = [
@@ -62,14 +61,12 @@ local render(kind, cis) =
       ok: !std.objectHas(outputs, 'iam.json') && !std.objectHas(outputs, 'governance.json') &&
           !std.objectHas(security, 'cloud_guard_configuration') &&
           !std.objectHas(security, 'security_zones_configuration') &&
-          !std.objectHas(security_pre, 'cloud_guard_configuration') &&
           !std.objectHas(observability, 'home_region_events_configuration'),
     },
     {
       name: '%s CIS%d has incorrect regional Vault ownership' % [kind, cis],
       ok: if cis == 1 then !std.objectHas(security, 'vaults_configuration') else
         std.objectHas(security, 'vaults_configuration') &&
-        security_pre.vaults_configuration == security.vaults_configuration &&
         std.objectHas(security.vaults_configuration.vaults, 'VLT-LZ-SHARED-SECURITY-KEY') &&
         std.length([
           key
@@ -82,11 +79,12 @@ local render(kind, cis) =
     {
       name: 'regional OKE encryption references do not resolve to regional keys',
       ok:
-        local cluster = std.objectValues(outputs['oke_clusters.json'].oke_clusters_configuration.clusters)[0];
-        local worker = std.objectValues(outputs['oke_workers.json'].oke_workers_configuration.node_pools)[0];
+        local deployment = std.objectValues(outputs['oke.json'].oke_configuration)[0];
+        local cluster = deployment.cluster_configuration;
+        local worker = std.objectValues(deployment.workers_configuration.worker_pools)[0];
         local keys = security.vaults_configuration.keys;
         std.objectHas(keys, cluster.encryption.kube_secret_kms_key_id) &&
-        std.objectHas(keys, worker.node_config_details.encryption.kms_key_id) &&
+        std.objectHas(keys, worker.volume_kms_key_id) &&
         keys[cluster.encryption.kube_secret_kms_key_id].compartment_id == cluster.compartment_id,
     },
   ] else [];

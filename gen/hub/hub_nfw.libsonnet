@@ -188,10 +188,10 @@ local network_scope_names = import '../lib/network_scope_names.libsonnet';
   // policy_segments=[]      → key NFW-FRA-LZ-POLICY-01-KEY  (Hub B default)
   // policy_segments=['INT'] → key NFW-FRA-LZ-POLICY-INT-01-KEY  (Hub A internal)
 
-  _nfw_firewall_policy(n, address_entries, extras=null, extra_address_lists=null, policy_segments=[])::
+  _nfw_firewall_policy(n, address_entries, extras=null, extra_address_lists=null, policy_segments=[], tag_fields={})::
     local full_segments = ['POLICY'] + policy_segments + ['01'];
     {
-    [n.key('NFW', full_segments)]: {
+    [n.key('NFW', full_segments)]: tag_fields + {
       display_name: n.display('nfw', [std.asciiLower(s) for s in full_segments]),
       address_lists:
         $._nfw_address_lists(n, address_entries)

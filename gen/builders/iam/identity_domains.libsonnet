@@ -20,7 +20,7 @@
               [n.key_global('GRP', entry.key_segments + [proj_name, 'ADMIN'])]: {
                 name: ctx.proj_grp_name(entry, proj_name),
                 description: desc.group.project(ctx.env_desc(entry.env_name), proj_name, 'administration'),
-              },
+              } + ctx.tags(entry.env_name, proj_name),
             },
           project_names,
           {}
@@ -36,28 +36,28 @@
         [n.key_tenancy('GRP', ['AUDITORS', 'ADMIN'])]: {
           name: n.display_tenancy('GRP', ['AUDITORS', 'ADMIN']),
           description: desc.group.tenancy('audit and read-only'),
-        },
+        } + ctx.tags(),
         [n.key_tenancy('GRP', ['COST', 'ADMIN'])]: {
           name: n.display_tenancy('GRP', ['COST', 'ADMIN']),
           description: desc.group.tenancy('cost management'),
-        },
+        } + ctx.tags(),
         [n.key_tenancy('GRP', ['IAM', 'ADMIN'])]: {
           name: n.display_tenancy('GRP', ['IAM', 'ADMIN']),
           description: desc.group.tenancy('IAM administration'),
-        },
+        } + ctx.tags(),
         [n.key_global('GRP', ['NETWORK', 'ADMIN'])]: {
           name: n.display_global('GRP', ['NETWORK', 'ADMIN']),
           description: desc.group.landing_zone('shared', 'network administration'),
-        },
+        } + ctx.tags(),
       } + env_project_groups + {
         [n.key_global('GRP', ['SECURITY', 'ADMIN'])]: {
           name: n.display_global('GRP', ['SECURITY', 'ADMIN']),
           description: desc.group.landing_zone('shared', 'security administration'),
-        },
+        } + ctx.tags(),
         [n.key_tenancy('GRP', ['SECURITY', 'ADMIN'])]: {
           name: n.display_tenancy('GRP', ['SECURITY', 'ADMIN']),
           description: desc.group.tenancy('security service administration'),
-        },
+        } + ctx.tags(),
       },
     },
 
@@ -69,7 +69,7 @@
       default_freeform_tags: null,
       identity_domains: {
         'COMMON-DOMAIN': {
-          display_name: 'id_lz_common',
+          display_name: ctx.domain_display,
           description: 'One-OE LZ common Identity Domain',
           compartment_id: null,
           admin_email: null,
@@ -83,7 +83,7 @@
           is_primary_email_required: false,
           license_type: 'free',
           replica_region: null,
-        },
+        } + ctx.tags(),
       },
     },
 }

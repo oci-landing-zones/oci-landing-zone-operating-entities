@@ -1,5 +1,7 @@
 // gen/builders/iam/context.libsonnet
 // Shared context and helpers for IAM subdomain builders.
+local cost_tags = import '../../lib/cost_tags.libsonnet';
+local identity_domain = import '../../lib/identity_domain.libsonnet';
 
 function(config, n, realm_constants, topo)
   local labels = import '../../labels.libsonnet';
@@ -11,12 +13,15 @@ function(config, n, realm_constants, topo)
 
   {
     config:: config_input,
+    bastion:: if std.objectHas(config_input, 'bastion') then config_input.bastion else null,
     n:: naming,
     realm_constants:: realm,
     topo:: topology,
     desc:: desc,
 
     env_entries:: topology.ordered_env_entries(),
+    tags(environment='shared', project='notapplicable')::
+      cost_tags.field(config_input, 'iam', environment, project),
 
     // --- Display-name helpers ---
     env_desc(env_name):: topology.env_display_long(env_name),
@@ -37,7 +42,7 @@ function(config, n, realm_constants, topo)
     // GRP-LZ-{ENV}-{PROJ}-ADMIN-KEY -> n.key_global('GRP', [env, proj, 'ADMIN'])
     // PCY-LZ-{ENV}-{PROJ}-ADMIN-KEY -> n.key_global('PCY', [env, proj, 'ADMIN'])
 
-    domain_display:: 'id_lz_common',
+    domain_display:: identity_domain.common_name(config_input),
 
     // --- Group name constants (kept in sync with naming module to prevent group/policy drift) ---
     grp_auditors:: naming.display_tenancy('GRP', ['AUDITORS', 'ADMIN']),
@@ -61,22 +66,22 @@ function(config, n, realm_constants, topo)
 
     // --- Policy statement builder helpers ---
     // Format a group reference: 'domain'/'group-name'
-    domain_grp(grp_name):: "'%s'/'%s'" % [self.domain_display, grp_name],
+    domain_grp(grp_name):: identity_domain.group(self.domain_display, grp_name),
 
     // Tenancy-level allow statement
     tenancy_allow(grp_name, verb, resource)::
-      "allow group %s to %s %s in tenancy" % [self.domain_grp(grp_name), verb, resource],
+      'allow group ' + self.domain_grp(grp_name) + ' to ' + verb + ' ' + resource + ' in tenancy',
 
     // Tenancy-level allow with custom where clause
     tenancy_allow_where(grp_name, verb, resource, where_clause)::
-      "allow group %s to %s %s in tenancy %s" % [self.domain_grp(grp_name), verb, resource, where_clause],
+      'allow group ' + self.domain_grp(grp_name) + ' to ' + verb + ' ' + resource + ' in tenancy ' + where_clause,
 
     // TBAC-tagged allow in a compartment (with optional permission restrictions)
     tbac_allow(grp_name, verb, resource, cmp, tag_role, restrictions=[])::
-      local prefix = "allow group %s to %s %s in compartment %s" % [self.domain_grp(grp_name), verb, resource, cmp];
-      local tag_cond = "sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [self.tbac_tag, tag_role];
+      local prefix = 'allow group ' + self.domain_grp(grp_name) + ' to ' + verb + ' ' + resource + ' in compartment ' + cmp;
+      local tag_cond = 'sets-intersect(target.resource.compartment.tag.' + self.tbac_tag + ", ('" + tag_role + "'))";
       if std.length(restrictions) == 0 then
-        '%s where %s' % [prefix, tag_cond]
+        prefix + ' where ' + tag_cond
       else
-        '%s where all{%s, %s}' % [prefix, tag_cond, std.join(', ', restrictions)],
+        prefix + ' where all{' + tag_cond + ', ' + std.join(', ', restrictions) + '}',
   }

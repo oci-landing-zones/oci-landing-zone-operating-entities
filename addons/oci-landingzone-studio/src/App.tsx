@@ -10,6 +10,7 @@ import { ErrorNotice } from './components/FieldError';
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
 const WizardShell = React.lazy(() => import('./pages/WizardShell'));
+const Changelog = React.lazy(() => import('./pages/Changelog'));
 
 const routeFallback = (
   <div role="status" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', fontFamily: 'system-ui, sans-serif' }}>
@@ -60,9 +61,18 @@ export default function App() {
           <Routes>
             <Route path="/"       element={<Dashboard />} />
             <Route path="/lz/:id" element={<WizardShell />} />
+            <Route path="/changelog" element={<Changelog />} />
             <Route path="*"       element={<Navigate to="/" replace />} />
           </Routes>
         </React.Suspense>
+        <a className="studio-feedback-link" href="mailto:oci-landing-zone-studio-feedback_grp@oracle.com">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+            strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m4 7 8 6 8-6" />
+          </svg>
+          Send feedback
+        </a>
       </Router>
     </AppErrorBoundary>
   );
