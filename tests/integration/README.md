@@ -5,7 +5,7 @@ Run the live Hub E suite manually from the Operating Entities checkout you want 
 From a checkout of the [test harness](https://github.com/hrvolapeter/oci-terraform-testing), build the pinned version with Go 1.26.11 or newer.
 
 ```bash
-git checkout --detach 299b401925bf2f4a6ee7d828a6916e15ac85b4db
+git checkout --detach a573bac2ea5c13c9877c29384da99ddd374b04ec
 go install ./cmd/oci-terraform-testing
 ```
 
@@ -27,7 +27,7 @@ For each IAM denial, the temporary user must first succeed at an allowed operati
 
 Use a dedicated test tenancy with Frankfurt (`eu-frankfurt-1`) as its home region. The operator needs permission to provision the blueprint, manage temporary Identity Domains users and API keys, and manage probe VMs, Run Command executions, and the temporary IAM grants. The suite creates four private `VM.Standard.E4.Flex` instances, the Hub E load balancer, and NAT gateways. These resources can incur charges.
 
-Set `OCI_TEST_PROFILE` to a valid security-token profile. Export `OCI_TEST_TENANCY_OCID` and `OCI_TEST_IMAGE_OCID` (an Oracle Linux 9 x86 platform image with Python 3, Oracle Cloud Agent, and IMDSv2 support, compatible with `VM.Standard.E4.Flex`). The harness launches the VMs with the Run Command plugin, grants access to their own commands, and waits for command delivery. The live suite is skipped by default.
+Set `OCI_TEST_PROFILE` to a valid security-token profile. Export `OCI_TEST_TENANCY_OCID` and `OCI_TEST_IMAGE_OCID` (an Oracle Linux 9 x86 platform image with Python 3, Oracle Cloud Agent, and IMDSv2 support, compatible with `VM.Standard.E4.Flex`). The harness activates the Run Command grants before launching the tagged probes, then waits for them to acknowledge a readiness command. The live suite is skipped by default.
 
 Orchestrator v2.4.1 references the retired Exadata `release-1.2.0` branch. Terraform resolves it during initialization even though this suite deploys no Exadata resources. In a shell dedicated to the test, expose the published Exadata `v1.2.0` tag under that branch name using a local mirror. The Orchestrator archive still downloads over HTTPS.
 
