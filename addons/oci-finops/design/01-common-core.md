@@ -54,6 +54,7 @@ The diagram shows the declared foreign keys. Its [full-size SVG](diagrams/01-com
 
 | Object | Type | Description |
 | --- | --- | --- |
+| [FINOPS_CORE_INSTALLATION](#finops_core_installation--completed-installations) | Table | Completed solution installations, keyed by version. |
 | [FINOPS_CORE_PROVIDER](#finops_core_provider--provider-registry) | Table | Registry of installed provider adapters and landing targets. |
 | [FINOPS_CORE_RUN](#finops_core_run--one-coordinator-execution) | Table | Audit of each coordinator invocation and notification result. |
 | [FINOPS_CORE_PROVIDER_RUN](#finops_core_provider_run--provider-result-within-a-run) | Table | Provider outcome within a coordinator run. |
@@ -68,6 +69,15 @@ The diagram shows the declared foreign keys. Its [full-size SVG](diagrams/01-com
 | [FINOPS_CORE_DAILY](#finops_core_daily) | Scheduler job | Runs the shared coordinator daily at 04:00 in the deployment-selected time zone; providers do not create a second core job. |
 
 ## Table columns and Oracle types
+
+### `FINOPS_CORE_INSTALLATION` — completed installations
+
+| Column | Type / rule | Meaning |
+| --- | --- | --- |
+| `SOLUTION_VERSION` | `VARCHAR2(20)`, primary key, required | Installed solution version. |
+| `COMPLETED_AT` | `TIMESTAMP WITH TIME ZONE`, required | Successful installation completion timestamp. |
+
+**Keys and indexes:** primary key on `SOLUTION_VERSION`; Oracle generates the supporting index name. No foreign keys. The Python installer records `2.0` only after successful installation checks. Later module installations do not change this row.
 
 ### `FINOPS_CORE_PROVIDER` — provider registry
 

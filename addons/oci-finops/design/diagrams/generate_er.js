@@ -9,6 +9,7 @@ const diagrams = {
     nodes: [
       ['provider', 'FINOPS_CORE_PROVIDER', 60, 130, ['PK  PROVIDER_CODE', 'UQ  LANDING_TABLE', 'UQ  API_PACKAGE']],
       ['run', 'FINOPS_CORE_RUN', 1120, 130, ['PK  RUN_ID', 'STATUS']],
+      ['installation', 'FINOPS_CORE_INSTALLATION', 60, 430, ['PK  SOLUTION_VERSION', 'COMPLETED_AT']],
       ['providerRun', 'FINOPS_CORE_PROVIDER_RUN', 590, 430, ['PK/FK  RUN_ID', 'PK/FK  PROVIDER_CODE', 'STATUS']],
       ['pipelineRun', 'FINOPS_CORE_PIPELINE_RUN', 590, 720, ['PK/FK  RUN_ID', 'PK/FK  PROVIDER_CODE', 'PK  PIPELINE_NAME']],
       ['notify', 'FINOPS_CORE_NOTIFY_CONFIG', 1120, 720, ['PK  CONFIG_ID', 'TOPIC_OCID']],

@@ -1794,7 +1794,37 @@ def install_database(config: dict, child_demo_skip_commercial: bool = False) -> 
         audit_path.write_text(json.dumps({'scope': 'CHILD_DEMO_ONLY', 'omitted_module': 'oci_account_contracts', 'original_preflight': preflight_results, 'effective_preflight': effective_results}, indent=2), encoding='utf-8')
         print(f'Child demo exception audit: {audit_path.relative_to(DEPLOYMENT_DIR.parent)}')
     print("Installing mandatory database modules and the optional modules selected in the wizard.")
-    run_sqlplus(runtime, "focusplatform", "FOCUSPLATFORM", focus_password, steps, tns_admin=Path(db["tns_admin"]))
+    run_sqlplus(runtime, "focusplatform", "FOCUSPLATFORM", focus_password, steps,
+                tns_admin=Path(db["tns_admin"]), verify_completion=True)
+    if not omit_commercial:
+        # Record the full installation only after all selected module verifiers
+        # and SQLPlus completion checks succeeded. Optional-module commands do
+        # not repeat this insert; the version PK rejects duplicate registration.
+        run_sqlplus(
+            runtime, "installation-version", "FOCUSPLATFORM", focus_password, [],
+            tns_admin=Path(db["tns_admin"]), verify_completion=True,
+            sql_statements=[
+                "SET SERVEROUTPUT ON SIZE UNLIMITED",
+                "DECLARE L_INVALID NUMBER; L_ERRORS NUMBER;",
+                "BEGIN",
+                " IF SYS_CONTEXT('USERENV','SESSION_USER')<>'FOCUSPLATFORM' OR",
+                "    SYS_CONTEXT('USERENV','CURRENT_SCHEMA')<>'FOCUSPLATFORM' THEN",
+                "   RAISE_APPLICATION_ERROR(-20900,'Connect as FOCUSPLATFORM to record the installation');",
+                " END IF;",
+                " SELECT COUNT(*) INTO L_INVALID FROM USER_OBJECTS WHERE STATUS='INVALID';",
+                " SELECT COUNT(*) INTO L_ERRORS FROM USER_ERRORS WHERE ATTRIBUTE='ERROR';",
+                " IF L_INVALID<>0 OR L_ERRORS<>0 THEN",
+                "   RAISE_APPLICATION_ERROR(-20900,'Installation contains invalid objects or compiler errors; version not recorded');",
+                " END IF;",
+                " INSERT INTO FINOPS_CORE_INSTALLATION (SOLUTION_VERSION, COMPLETED_AT)",
+                " VALUES ('2.0', SYSTIMESTAMP);",
+                " COMMIT;",
+                " DBMS_OUTPUT.PUT_LINE('Solution version 2.0 installation recorded');",
+                "END;",
+                "/",
+                "SELECT SOLUTION_VERSION,COMPLETED_AT FROM FINOPS_CORE_INSTALLATION WHERE SOLUTION_VERSION='2.0';",
+            ],
+        )
     print('Child demo installation finished WITHOUT the commercial module; parent validation is still required.' if omit_commercial else 'Database installation finished. OAC workbook import and connection setup remain a separate operator step.')
 
 

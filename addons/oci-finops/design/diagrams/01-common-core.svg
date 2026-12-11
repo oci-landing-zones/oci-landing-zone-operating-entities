@@ -27,6 +27,12 @@
 <text class="entity" x="1137" y="163">FINOPS_CORE_RUN</text>
 <text class="attribute" x="1138" y="208">PK  RUN_ID</text>
 <text class="attribute" x="1138" y="237">STATUS</text>
+<rect class="card" x="60" y="430" width="420" height="118" rx="8"/>
+<path class="header" d="M 62 478 L 478 478 L 478 433 L 63 433 Z"/>
+<line x1="60" y1="480" x2="480" y2="480" stroke="#476987" stroke-width="2"/>
+<text class="entity" x="77" y="463">FINOPS_CORE_INSTALLATION</text>
+<text class="attribute" x="78" y="508">PK  SOLUTION_VERSION</text>
+<text class="attribute" x="78" y="537">COMPLETED_AT</text>
 <rect class="card" x="590" y="430" width="420" height="147" rx="8"/>
 <path class="header" d="M 592 478 L 1008 478 L 1008 433 L 593 433 Z"/>
 <line x1="590" y1="480" x2="1010" y2="480" stroke="#476987" stroke-width="2"/>

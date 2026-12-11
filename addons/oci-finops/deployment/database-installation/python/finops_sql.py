@@ -201,7 +201,12 @@ def run_sqlplus(
     password: str,
     steps: list[tuple[str, list[str]]],
     tns_admin: Path | None = None,
+    *,
+    sql_statements: list[str] | None = None,
+    verify_completion: bool = False,
 ) -> None:
+    if sql_statements is not None and steps:
+        raise DeploymentError("Inline SQL statements cannot be combined with module steps.")
     settings = config["deployment"]
     sqlplus = shutil.which(settings.get("sqlplus", "sqlplus"))
     if not sqlplus:
@@ -220,7 +225,13 @@ def run_sqlplus(
         "SET DEFINE OFF",
         f'CONNECT {username}/"{password}"@{alias}',
     ]
-    commands.extend(sql_parameter_commands(config))
+    if verify_completion:
+        commands[0:0] = ["WHENEVER OSERROR EXIT FAILURE", "WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK"]
+    if sql_statements is None:
+        commands.extend(sql_parameter_commands(config))
+    else:
+        # Python-owned finalization is self-contained and has no SQL includes.
+        commands.extend(sql_statements)
     for script, prompts in steps:
         if script == "00_schema/00_create_focusplatform_schema.sql":
             if len(prompts) != 2:
@@ -232,6 +243,8 @@ def run_sqlplus(
         elif prompts:
             raise DeploymentError("SQL modules no longer accept interactive answer streams.")
         commands.append(f"@{script}")
+    if verify_completion:
+        commands.extend(["SET TERMOUT ON", "PROMPT FINOPS_SQLPLUS_STEPS_COMPLETE"])
     commands.append("EXIT SUCCESS")
     log_path = make_log_path(f"database-{phase}")
     child_env = os.environ.copy()
@@ -260,6 +273,12 @@ def run_sqlplus(
     print(f"Local log: {log_path.relative_to(REPO_ROOT)}")
     if result:
         raise DeploymentError(f"SQL*Plus exited with code {result}; fix the error before continuing.")
+    if verify_completion:
+        output = log_path.read_text(encoding="utf-8")
+        if re.search(r"(?m)^\s*(?:SP2-|ORA-|PLS-)\d+", output):
+            raise DeploymentError("SQL*Plus reported errors; installation version will not be recorded as successful.")
+        if "FINOPS_SQLPLUS_STEPS_COMPLETE" not in output.splitlines():
+            raise DeploymentError("SQL*Plus did not complete all requested steps; installation version cannot be confirmed.")
 
 
 def selected_database_scripts(config: dict) -> list[tuple[str, list[str]]]:
