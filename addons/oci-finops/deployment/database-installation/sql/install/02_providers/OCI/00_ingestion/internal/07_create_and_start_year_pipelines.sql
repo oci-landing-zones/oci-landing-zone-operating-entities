@@ -36,8 +36,63 @@ BEGIN
   DBMS_OUTPUT.PUT_LINE('requested_first_year=' || L_FIRST_YEAR ||
     ' earliest_source_year=' || :source_first_year);
 
-  -- Keep the 49 source fields in OCI FOCUS order. Billing periods use dates;
-  -- charge periods use ISO UTC timestamps with minute precision.
+  -- Keep native source order and the format-specific date/time masks.
+$IF $$finops_focus_columns = 53 $THEN
+  L_FIELD_LIST := q'[
+     "AVAILABILITYZONE"               CHAR(4000)
+    ,"BILLEDCOST"                     CHAR
+    ,"BILLINGACCOUNTID"               CHAR(4000)
+    ,"BILLINGACCOUNTNAME"             CHAR(32767)
+    ,"BILLINGCURRENCY"                CHAR(4000)
+    ,"BILLINGPERIODEND"               CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI:SSTZR"
+    ,"BILLINGPERIODSTART"             CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI:SSTZR"
+    ,"CHARGECATEGORY"                 CHAR(4000)
+    ,"CHARGECLASS"                    CHAR(32767)
+    ,"CHARGEDESCRIPTION"              CHAR(4000)
+    ,"CHARGEFREQUENCY"                CHAR(4000)
+    ,"CHARGEPERIODEND"                CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI:SSTZR"
+    ,"CHARGEPERIODSTART"              CHAR date_format TIMESTAMP WITH TIME ZONE MASK "YYYY-MM-DD\"T\"HH24:MI:SSTZR"
+    ,"COMMITMENTDISCOUNTCATEGORY"     CHAR(32767)
+    ,"COMMITMENTDISCOUNTID"           CHAR(32767)
+    ,"COMMITMENTDISCOUNTNAME"         CHAR(32767)
+    ,"COMMITMENTDISCOUNTSTATUS"       CHAR(32767)
+    ,"COMMITMENTDISCOUNTTYPE"         CHAR(32767)
+    ,"CONSUMEDQUANTITY"               CHAR
+    ,"CONSUMEDUNIT"                   CHAR(4000)
+    ,"CONTRACTEDCOST"                 CHAR
+    ,"CONTRACTEDUNITPRICE"            CHAR
+    ,"EFFECTIVECOST"                  CHAR
+    ,"INVOICEISSUERNAME"              CHAR(4000)
+    ,"LISTCOST"                       CHAR
+    ,"LISTUNITPRICE"                  CHAR
+    ,"PRICINGCATEGORY"                CHAR(32767)
+    ,"PRICINGQUANTITY"                CHAR
+    ,"PRICINGUNIT"                    CHAR(4000)
+    ,"PROVIDERNAME"                   CHAR(4000)
+    ,"PUBLISHERNAME"                  CHAR(4000)
+    ,"REGIONID"                       CHAR(4000)
+    ,"REGIONNAME"                     CHAR(4000)
+    ,"RESOURCEID"                     CHAR(4000)
+    ,"RESOURCENAME"                   CHAR(32767)
+    ,"RESOURCETYPE"                   CHAR(4000)
+    ,"SERVICECATEGORY"                CHAR(4000)
+    ,"SERVICENAME"                    CHAR(4000)
+    ,"SKUID"                          CHAR(4000)
+    ,"SKUPRICEID"                     CHAR(32767)
+    ,"SUBACCOUNTID"                   CHAR(4000)
+    ,"SUBACCOUNTNAME"                 CHAR(4000)
+    ,"TAGS"                           CHAR(200000000)
+    ,"X_REFERENCENUMBER"              CHAR(4000)
+    ,"X_COMPARTMENTID"                CHAR(4000)
+    ,"X_COMPARTMENTNAME"              CHAR(4000)
+    ,"X_OVERAGEFLAG"                  CHAR(4000)
+    ,"X_UNITPRICEOVERAGE"             CHAR
+    ,"X_BILLEDQUANTITYOVERAGE"        CHAR
+    ,"X_COSTOVERAGE"                  CHAR
+    ,"X_ATTRIBUTEDUSAGE"              CHAR
+    ,"X_ATTRIBUTEDCOST"               CHAR
+    ,"X_BACKREFERENCENUMBER"          CHAR(4000)]';
+$ELSE
   L_FIELD_LIST := q'[
      "AVAILABILITYZONE"            CHAR(4000)
     ,"BILLEDCOST"                  CHAR
@@ -88,6 +143,7 @@ BEGIN
     ,"OCI_ATTRIBUTEDUSAGE"         CHAR
     ,"OCI_ATTRIBUTEDCOST"          CHAR
     ,"OCI_BACKREFERENCENUMBER"     CHAR]';
+$END
 
   L_FORMAT := '{
       "type": "csv",

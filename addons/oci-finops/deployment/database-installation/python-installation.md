@@ -150,6 +150,21 @@ For Instance Principal, use the installation Compute instance's authorized dynam
 
 ## Installation
 
+### FOCUS source column count
+
+Configuration first displays `This solution supports OCI FOCUS 1.0 reports.`
+and asks `How many columns does your OCI FOCUS report contain? Enter 49 or 53:`.
+There is no default. An empty answer or any other value cancels configuration
+before OCI identity lookup, wallet preparation or database work, with a message
+to contact Oracle. The selection is shown before saving, stored as the JSON
+integer `settings.focus_column_count`, and validated again before installation.
+The SQL input is `focus_column_count`.
+
+Use the [module's native table definitions](../../design/02-oci-ingestion.md#supported-source-structures)
+to compare the formats. During the first 53-column ingestion phase, OAC creation,
+pipeline startup and full installation-version recording remain pending. The
+49-column path retains its existing full-installation sequence.
+
 ### Configure, validate and install
 
 With the environment prepared, enter the add-on directory from the root of your checkout and run:

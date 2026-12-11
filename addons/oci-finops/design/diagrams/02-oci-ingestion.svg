@@ -54,7 +54,7 @@
 <path class="header" d="M 42 728 L 458 728 L 458 683 L 43 683 Z"/>
 <line x1="40" y1="730" x2="460" y2="730" stroke="#476987" stroke-width="2"/>
 <text class="entity" x="57" y="713">OCI_FOCUS_REMED_STAGE</text>
-<text class="attribute" x="58" y="758">49 RAW CSV COLUMNS</text>
+<text class="attribute" x="58" y="758">49 OR 53 RAW CSV COLUMNS</text>
 <text class="attribute" x="58" y="787">SHARED SINGLE-FILE STAGE</text>
 <rect class="card" x="650" y="680" width="420" height="147" rx="8"/>
 <path class="header" d="M 652 728 L 1068 728 L 1068 683 L 653 683 Z"/>
@@ -63,13 +63,14 @@
 <text class="attribute" x="668" y="758">PK  RUN_ID</text>
 <text class="attribute" x="668" y="787">PIPELINE_NAME</text>
 <text class="attribute" x="668" y="816">FILES_FULL / PARTIAL / ERROR</text>
-<rect class="card" x="1260" y="680" width="420" height="147" rx="8"/>
+<rect class="card" x="1260" y="680" width="420" height="176" rx="8"/>
 <path class="header" d="M 1262 728 L 1678 728 L 1678 683 L 1263 683 Z"/>
 <line x1="1260" y1="730" x2="1680" y2="730" stroke="#476987" stroke-width="2"/>
 <text class="entity" x="1277" y="713">OCI_FOCUS_REPORTS</text>
 <text class="attribute" x="1278" y="758">PK  CHARGEPERIODSTART</text>
-<text class="attribute" x="1278" y="787">PK  OCI_REFERENCENUMBER</text>
-<text class="attribute" x="1278" y="816">49 TYPED CSV COLUMNS</text>
+<text class="attribute" x="1278" y="787">PK  OCI_REFERENCENUMBER (49)</text>
+<text class="attribute" x="1278" y="816">PK  X_REFERENCENUMBER (53)</text>
+<text class="attribute" x="1278" y="845">49 OR 53 TYPED CSV COLUMNS</text>
 <rect class="card" x="40" y="955" width="420" height="118" rx="8"/>
 <path class="header" d="M 42 1003 L 458 1003 L 458 958 L 43 958 Z"/>
 <line x1="40" y1="1005" x2="460" y2="1005" stroke="#476987" stroke-width="2"/>

@@ -16,6 +16,8 @@
 
 ## Overview
 
+The OCI report source is FOCUS 1.0. Its native [49- and 53-column ingestion structures](design/02-oci-ingestion.md#supported-source-structures) are selected during Python configuration.
+
 The **OCI FinOps Add-on** extends the One-OE blueprint of the OCI Operating Entities Landing Zone with cost governance, financial allocation and cloud cost optimisation. Designed to support multicloud FinOps through FOCUS reports and additional data sources, the current implementation integrates OCI data in **Oracle Autonomous Database (ADB)** and presents it through **Oracle Analytics Cloud (OAC)**. Other providers can be integrated by extending the ingestion and data mappings.
 
 The default dashboards support executives, finance and business owners, FinOps practitioners, engineering teams and auditors, providing a shared view of cloud spending, cost allocation and optimisation opportunities.

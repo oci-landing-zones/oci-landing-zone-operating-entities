@@ -370,6 +370,17 @@ def configure_interactive(path: Path) -> dict:
     settings = config["settings"]
     print("FinOps Platform database installer")
     print("This installer installs the FinOps add-on in an existing ADB supplied by the Landing Zone.")
+    print("This solution supports OCI FOCUS 1.0 reports.")
+    column_count = prompt_value(
+        "How many columns does your OCI FOCUS report contain? Enter 49 or 53",
+        required=False,
+    )
+    if column_count not in ("49", "53"):
+        raise DeploymentError(
+            "Unsupported column count. Only 49 or 53 columns are supported. "
+            "Please contact Oracle for assistance. Configuration cancelled."
+        )
+    settings["focus_column_count"] = int(column_count)
 
     print("\n1. OCI identity and Vault access")
     print("  1. API key profile on this host")
@@ -477,6 +488,7 @@ def configure_interactive(path: Path) -> dict:
     if errors:
         raise DeploymentError("The collected database configuration did not pass validation:\n" + "\n".join(errors))
     print("\nOptional module summary:")
+    print(f"OCI FOCUS 1.0 report columns: {settings['focus_column_count']}")
     for module, label in OPTIONAL_MODULE_LABELS.items():
         print(f"  {'Install' if config['modules'][module] else 'Skip'}: {label}")
     if not prompt_yes_no("Save this database-only configuration locally?", True):
@@ -867,6 +879,9 @@ def validate_database_config(config: dict) -> list[str]:
     source = config.get("focus_source", {})
     settings = config.get("settings", {})
     modules = config.get("modules", {})
+    column_count = settings.get("focus_column_count")
+    if type(column_count) is not int or column_count not in (49, 53):
+        errors.append("settings.focus_column_count must be the integer 49 or 53. Please contact Oracle for any other report structure.")
     for module in MANDATORY_MODULES:
         if modules.get(module) is not True:
             errors.append(f"Mandatory module '{module}' must be enabled.")
@@ -1013,6 +1028,7 @@ def build_runtime_config(config: dict) -> dict:
             "oci_focus_source": source,
             "oci_realm_domain": source["realm_domain"],
             "first_focus_year": settings["first_focus_year"],
+            "focus_column_count": settings.get("focus_column_count"),
             "notifications_topic_ocid": settings.get("notifications_topic_ocid", ""),
             "scheduler_time_zone": settings["scheduler_time_zone"],
             "tag_profile_namespace": settings.get("tag_profile_namespace", "tagns-lz-cost-governance"),
@@ -1796,7 +1812,8 @@ def install_database(config: dict, child_demo_skip_commercial: bool = False) -> 
     print("Installing mandatory database modules and the optional modules selected in the wizard.")
     run_sqlplus(runtime, "focusplatform", "FOCUSPLATFORM", focus_password, steps,
                 tns_admin=Path(db["tns_admin"]), verify_completion=True)
-    if not omit_commercial:
+    source_columns = runtime['deployment']['focus_column_count']
+    if not omit_commercial and source_columns == 49:
         # Record the full installation only after all selected module verifiers
         # and SQLPlus completion checks succeeded. Optional-module commands do
         # not repeat this insert; the version PK rejects duplicate registration.
@@ -1825,7 +1842,10 @@ def install_database(config: dict, child_demo_skip_commercial: bool = False) -> 
                 "SELECT SOLUTION_VERSION,COMPLETED_AT FROM FINOPS_CORE_INSTALLATION WHERE SOLUTION_VERSION='2.0';",
             ],
         )
-    print('Child demo installation finished WITHOUT the commercial module; parent validation is still required.' if omit_commercial else 'Database installation finished. OAC workbook import and connection setup remain a separate operator step.')
+    if source_columns == 53:
+        print('53-column ingestion phase complete. OAC installation and pipeline startup are pending the common-MV phase. Pipelines remain STOPPED; full solution installation version was not recorded.')
+    else:
+        print('Child demo installation finished WITHOUT the commercial module; parent validation is still required.' if omit_commercial else 'Database installation finished. OAC workbook import and connection setup remain a separate operator step.')
 
 
 def run_tag_operation(config: dict, command: str, spec_path: Path | None = None, run_id: int | None = None) -> None:

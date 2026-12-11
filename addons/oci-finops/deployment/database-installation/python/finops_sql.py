@@ -162,6 +162,9 @@ def validate_tag_spec(spec: dict) -> None:
 def database_sql_parameters(config: dict) -> dict:
     """Public, non-secret contract shared by direct SQL and Python."""
     d = config["deployment"]
+    column_count = d.get("focus_column_count")
+    if type(column_count) is not int or column_count not in (49, 53):
+        raise DeploymentError("focus_column_count must be the integer 49 or 53. Please contact Oracle for any other report structure.")
     namespace = d.get("tag_profile_namespace", "tagns-lz-cost-governance")
     profile = d.get("tag_profile") or {
         "schema_version": 1,
@@ -176,6 +179,7 @@ def database_sql_parameters(config: dict) -> dict:
     source["prefix"] = quote(str(source.get("prefix", "")).strip("/"), safe="/-._~")
     return {
         "schema_version": 1, "installation_mode": mode,
+        "focus_column_count": column_count,
         "oci_realm_domain": d.get("oci_realm_domain") or source.get("realm_domain"),
         "notifications_topic_ocid": (d.get("notifications_topic_ocid") or "").strip() or None,
         "scheduler_time_zone": d.get("scheduler_time_zone", "UTC"),
@@ -305,9 +309,10 @@ def selected_database_scripts(config: dict) -> list[tuple[str, list[str]]]:
     for name, installer, _dependencies in OPTIONAL_INSTALLERS:
         if modules.get(name, False):
             steps.append((installer, []))
-    if modules.get("oac_cost_detail", False):
+    if modules.get("oac_cost_detail", False) and params["focus_column_count"] == 49:
         steps.append(("03_visualization/OAC/00_install_oac_oci_focus_cost_detail.sql", []))
-    steps.append(("02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql", []))
+    if params["focus_column_count"] == 49:
+        steps.append(("02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql", []))
     return steps
 
 

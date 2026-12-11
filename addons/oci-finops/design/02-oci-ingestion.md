@@ -4,6 +4,45 @@
 
 This module belongs to `02_providers/OCI/00_ingestion`. It owns OCI-specific CSV ingestion and remediation in `FOCUSPLATFORM`. All years share `OCI_FOCUS_REPORTS`, one raw stage, and one serialized remediation worker. The common Module 01 job and Notifications topic remain owned by the core. No OCI ingestion object is shared with future AWS, Azure, or GCP providers.
 
+## Supported source structures
+
+This module handles OCI FOCUS 1.0 reports. Python configuration asks for the
+source column count, explicitly accepting only `49` or `53` with no default.
+It expects original Oracle CSV headers, source order and values. The selected
+format creates one native structure, not two simultaneous landing tables.
+
+| Source property | 49-column format | 53-column format |
+| --- | --- | --- |
+| Landing and raw stage columns | 49 | 53 |
+| Native reference / second landing PK column | `OCI_REFERENCENUMBER` | `X_REFERENCENUMBER` |
+| Billing-period pipeline mask | `YYYY-MM-DD` | UTC ISO timestamp with seconds |
+| Charge-period pipeline mask | UTC ISO timestamp with minutes | UTC ISO timestamp with seconds |
+| Raw tags | `TAGS JSON` in landing, `TAGS CLOB` in stage | Same |
+| Source-only legacy field | `CHARGESUBCATEGORY` | Absent |
+| Additional fields | Absent | `CHARGECLASS`, `COMMITMENTDISCOUNTSTATUS`, `CONTRACTEDCOST`, `CONTRACTEDUNITPRICE`, `REGIONNAME` |
+
+The 16 renamed fields are `INVOICEISSUER`/`INVOICEISSUERNAME`,
+`PROVIDER`/`PROVIDERNAME`, `PUBLISHER`/`PUBLISHERNAME`, `REGION`/`REGIONID`,
+`USAGEQUANTITY`/`CONSUMEDQUANTITY`, `USAGEUNIT`/`CONSUMEDUNIT`, and the ten
+`OCI_`/`X_` extension fields listed in the native schemas below. The other
+32 names are shared. Source order differs; fields must not be aligned by position
+across formats. `CHARGESUBCATEGORY` and `CHARGECLASS` are distinct concepts.
+
+Storage, pipeline field lists, row insertion, recovery and tag reading select the
+same format. Auxiliary remediation ledgers and their duplicate/retry rules are
+unchanged. Internal audit and tag-value keys retain their existing canonical
+names even when the native reference is `X_REFERENCENUMBER`.
+
+This first phase leaves the existing 49-column full installation path unchanged.
+For 53 columns it installs ingestion and the selected supporting modules, leaving
+pipelines stopped and the OAC step pending. The common OAC projection and complete
+53-column startup belong to the separate visualization phase; a full installation
+version is not recorded for this intermediate phase.
+
+The installer selects native PL/SQL branches using `finops_focus_columns` in
+`PLSQL_CCFLAGS`, which Oracle stores with each compiled unit. Explicit recompilation
+must use `REUSE SETTINGS` or first apply the saved source-format selection.
+
 ## Daily and initial workflow
 
 [Open the same workflow on its own page](diagrams/02-oci-ingestion-flow.mmd).
@@ -138,7 +177,7 @@ Primary and unique constraints create additional supporting indexes on the owner
 
 ### Year pipelines
 
-The source location identifies a region, Object Storage namespace, bucket and optional base prefix within the tenancy's realm, with [source-specific IAM prerequisites](../deployment/database-installation/oci-resource-principal-iam.md#2-choose-the-source-policy). Oracle-managed defaults are the tenancy home region, namespace `bling`, the tenancy OCID as bucket name and prefix `FOCUS Reports/`; these values can be overridden. Immediate year prefixes define the available source years. The [source configuration guide](../deployment/database-installation/python-installation.md#focus-report-source) owns the editable fields and bucket layout requirements. One `OCI_FOCUS_REPORTS_LOAD_YYYY` LOAD pipeline is created for each selected year through the current UTC year. Oracle-managed locations use the `<prefix>/YYYY/*/*/*.csv.gz` layout. Customer locations use `regexuri` and match compressed CSV files at any depth below `base-prefix/YYYY/`; month and day folders are not required. All pipelines target the same landing, use the same 49-field order, gzip CSV settings and timestamp masks, run at 60-minute intervals, and start in the `STOPPED` state. Their startup gate permits activation only after the OAC MV has completed its initial empty `COMPLETE` refresh. A pipeline's `FAILED` file status is the trigger for remediation; it is not changed by our code.
+The source location identifies a region, Object Storage namespace, bucket and optional base prefix within the tenancy's realm, with [source-specific IAM prerequisites](../deployment/database-installation/oci-resource-principal-iam.md#2-choose-the-source-policy). Oracle-managed defaults are the tenancy home region, namespace `bling`, the tenancy OCID as bucket name and prefix `FOCUS Reports/`; these values can be overridden. Immediate year prefixes define the available source years. The [source configuration guide](../deployment/database-installation/python-installation.md#focus-report-source) owns the editable fields and bucket layout requirements. One `OCI_FOCUS_REPORTS_LOAD_YYYY` LOAD pipeline is created for each selected year through the current UTC year. Oracle-managed locations use the `<prefix>/YYYY/*/*/*.csv.gz` layout. Customer locations use `regexuri` and match compressed CSV files at any depth below `base-prefix/YYYY/`; month and day folders are not required. All pipelines target the same landing, use the selected native 49- or 53-field order, gzip CSV settings and format-specific timestamp masks, run at 60-minute intervals, and start in the `STOPPED` state. Their startup gate permits activation only after the OAC MV has completed its initial empty `COMPLETE` refresh. A pipeline's `FAILED` file status is the trigger for remediation; it is not changed by our code.
 
 ## Table columns and Oracle types
 
@@ -146,7 +185,7 @@ The source location identifies a region, Object Storage namespace, bucket and op
 
 **Named constraint:** `OCI_FOCUS_REPORTS_PK` (PRIMARY KEY).
 
-`OCI_FOCUS_REPORTS` has exactly 49 CSV-order columns. Its monthly interval partition key is `CHARGEPERIODSTART TIMESTAMP(6)` and its local primary key is `(CHARGEPERIODSTART, OCI_REFERENCENUMBER)`. The fixed `P_INIT` partition holds values before 1 January 2024 and is normally empty because OCI FOCUS reports began in 2024. Oracle creates monthly interval partitions for inserted rows from 2024 onward. The chosen first pipeline year does not affect this table definition. The four FOCUS period timestamps are stored as UTC `TIMESTAMP(6)` values, avoiding session time-zone presentation shifts. `TAGS` uses Oracle's native `JSON` type. The landing uses `COMPRESS FOR QUERY HIGH`.
+The 49-column variant of `OCI_FOCUS_REPORTS` has exactly 49 CSV-order columns. Its monthly interval partition key is `CHARGEPERIODSTART TIMESTAMP(6)` and its local primary key is `(CHARGEPERIODSTART, OCI_REFERENCENUMBER)`. The fixed `P_INIT` partition holds values before 1 January 2024 and is normally empty because OCI FOCUS reports began in 2024. Oracle creates monthly interval partitions for inserted rows from 2024 onward. The chosen first pipeline year does not affect this table definition. The four FOCUS period timestamps are stored as UTC `TIMESTAMP(6)` values, avoiding session time-zone presentation shifts. `TAGS` uses Oracle's native `JSON` type. The landing uses `COMPRESS FOR QUERY HIGH`.
 
 | Column | Type |
 | --- | --- |
@@ -200,9 +239,70 @@ The source location identifies a region, Object Storage namespace, bucket and op
 | `OCI_ATTRIBUTEDCOST` | `NUMBER` |
 | `OCI_BACKREFERENCENUMBER` | `VARCHAR2(512)` |
 
+
+#### 53-column landing variant
+
+The same table name, partitioning and compression apply. Its local PK is `(CHARGEPERIODSTART, X_REFERENCENUMBER)`. Native source order and types are:
+
+| Position | Column | Type |
+| --- | --- | --- |
+| 1 | `AVAILABILITYZONE` | `VARCHAR2(100)` |
+| 2 | `BILLEDCOST` | `NUMBER` |
+| 3 | `BILLINGACCOUNTID` | `VARCHAR2(256)` |
+| 4 | `BILLINGACCOUNTNAME` | `VARCHAR2(512)` |
+| 5 | `BILLINGCURRENCY` | `VARCHAR2(10)` |
+| 6 | `BILLINGPERIODEND` | `TIMESTAMP(6)` |
+| 7 | `BILLINGPERIODSTART` | `TIMESTAMP(6)` |
+| 8 | `CHARGECATEGORY` | `VARCHAR2(100)` |
+| 9 | `CHARGECLASS` | `VARCHAR2(100)` |
+| 10 | `CHARGEDESCRIPTION` | `VARCHAR2(4000)` |
+| 11 | `CHARGEFREQUENCY` | `VARCHAR2(100)` |
+| 12 | `CHARGEPERIODEND` | `TIMESTAMP(6)` |
+| 13 | `CHARGEPERIODSTART` | `TIMESTAMP(6)` |
+| 14 | `COMMITMENTDISCOUNTCATEGORY` | `VARCHAR2(100)` |
+| 15 | `COMMITMENTDISCOUNTID` | `VARCHAR2(256)` |
+| 16 | `COMMITMENTDISCOUNTNAME` | `VARCHAR2(512)` |
+| 17 | `COMMITMENTDISCOUNTSTATUS` | `VARCHAR2(100)` |
+| 18 | `COMMITMENTDISCOUNTTYPE` | `VARCHAR2(100)` |
+| 19 | `CONSUMEDQUANTITY` | `NUMBER` |
+| 20 | `CONSUMEDUNIT` | `VARCHAR2(100)` |
+| 21 | `CONTRACTEDCOST` | `NUMBER` |
+| 22 | `CONTRACTEDUNITPRICE` | `NUMBER` |
+| 23 | `EFFECTIVECOST` | `NUMBER` |
+| 24 | `INVOICEISSUERNAME` | `VARCHAR2(256)` |
+| 25 | `LISTCOST` | `NUMBER` |
+| 26 | `LISTUNITPRICE` | `NUMBER` |
+| 27 | `PRICINGCATEGORY` | `VARCHAR2(100)` |
+| 28 | `PRICINGQUANTITY` | `NUMBER` |
+| 29 | `PRICINGUNIT` | `VARCHAR2(100)` |
+| 30 | `PROVIDERNAME` | `VARCHAR2(100)` |
+| 31 | `PUBLISHERNAME` | `VARCHAR2(256)` |
+| 32 | `REGIONID` | `VARCHAR2(100)` |
+| 33 | `REGIONNAME` | `VARCHAR2(256)` |
+| 34 | `RESOURCEID` | `VARCHAR2(1500)` |
+| 35 | `RESOURCENAME` | `VARCHAR2(1500)` |
+| 36 | `RESOURCETYPE` | `VARCHAR2(512)` |
+| 37 | `SERVICECATEGORY` | `VARCHAR2(512)` |
+| 38 | `SERVICENAME` | `VARCHAR2(512)` |
+| 39 | `SKUID` | `VARCHAR2(512)` |
+| 40 | `SKUPRICEID` | `VARCHAR2(512)` |
+| 41 | `SUBACCOUNTID` | `VARCHAR2(512)` |
+| 42 | `SUBACCOUNTNAME` | `VARCHAR2(512)` |
+| 43 | `TAGS` | `JSON` |
+| 44 | `X_REFERENCENUMBER` | `VARCHAR2(512)` |
+| 45 | `X_COMPARTMENTID` | `VARCHAR2(1500)` |
+| 46 | `X_COMPARTMENTNAME` | `VARCHAR2(512)` |
+| 47 | `X_OVERAGEFLAG` | `VARCHAR2(10)` |
+| 48 | `X_UNITPRICEOVERAGE` | `NUMBER` |
+| 49 | `X_BILLEDQUANTITYOVERAGE` | `NUMBER` |
+| 50 | `X_COSTOVERAGE` | `NUMBER` |
+| 51 | `X_ATTRIBUTEDUSAGE` | `NUMBER` |
+| 52 | `X_ATTRIBUTEDCOST` | `NUMBER` |
+| 53 | `X_BACKREFERENCENUMBER` | `VARCHAR2(512)` |
+
 ### `OCI_FOCUS_REMED_STAGE`
 
-The same 49 column names and order as landing; 48 raw `VARCHAR2(32767)` columns and `TAGS CLOB`. No extra visible columns. `NOCOMPRESS` preserves stable row identifiers for row-by-row processing and recovery. It holds at most one failed file at a time.
+For 49 columns, the same native names and order as landing; 48 raw `VARCHAR2(32767)` columns and `TAGS CLOB`. No extra visible columns. `NOCOMPRESS` preserves stable row identifiers for row-by-row processing and recovery. It holds at most one failed file at a time. For 53 columns, it uses exactly the 53-column landing names and order shown above, with 52 raw `VARCHAR2(32767)` columns and `TAGS CLOB`; `NOCOMPRESS` and single-file processing are unchanged.
 
 | Column | Type |
 | --- | --- |
@@ -348,7 +448,7 @@ The PK is the three-part file identity plus original charge period and reference
 | `ORIGINAL_REFERENCE` | `VARCHAR2(512)` |
 | `FINAL_REFERENCE` | `VARCHAR2(512)` |
 | `OUTCOME` | `VARCHAR2(20)` — `INSERTED` or `REKEYED` |
-| `RAW_ROW_JSON` | `CLOB`, JSON checked, original 49 source values |
+| `RAW_ROW_JSON` | `CLOB`, JSON checked, all original source values for the selected format |
 | `CREATED_AT` | `TIMESTAMP WITH TIME ZONE` |
 
 ### `OCI_FOCUS_REMED_MANUAL`

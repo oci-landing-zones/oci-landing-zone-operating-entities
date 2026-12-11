@@ -1,0 +1,530 @@
+{
+  "formats": {
+    "49": {
+      "columns": [
+        {
+          "name": "AVAILABILITYZONE",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "BILLEDCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGACCOUNTID",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGACCOUNTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGCURRENCY",
+          "type": "VARCHAR2(10)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGPERIODEND",
+          "type": "TIMESTAMP(6)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGPERIODSTART",
+          "type": "TIMESTAMP(6)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGECATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEDESCRIPTION",
+          "type": "VARCHAR2(4000)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEFREQUENCY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEPERIODEND",
+          "type": "TIMESTAMP(6)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEPERIODSTART",
+          "type": "TIMESTAMP(6)",
+          "not_null": true
+        },
+        {
+          "name": "CHARGESUBCATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTCATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTID",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTTYPE",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "EFFECTIVECOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "INVOICEISSUER",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "LISTCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "LISTUNITPRICE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "PRICINGCATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "PRICINGQUANTITY",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "PRICINGUNIT",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "PROVIDER",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "PUBLISHER",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "REGION",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "RESOURCEID",
+          "type": "VARCHAR2(1500)",
+          "not_null": false
+        },
+        {
+          "name": "RESOURCENAME",
+          "type": "VARCHAR2(1500)",
+          "not_null": false
+        },
+        {
+          "name": "RESOURCETYPE",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SERVICECATEGORY",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SERVICENAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SKUID",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SKUPRICEID",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SUBACCOUNTID",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SUBACCOUNTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "TAGS",
+          "type": "JSON",
+          "not_null": false
+        },
+        {
+          "name": "USAGEQUANTITY",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "USAGEUNIT",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "OCI_REFERENCENUMBER",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "OCI_COMPARTMENTID",
+          "type": "VARCHAR2(1500)",
+          "not_null": false
+        },
+        {
+          "name": "OCI_COMPARTMENTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "OCI_OVERAGEFLAG",
+          "type": "VARCHAR2(10)",
+          "not_null": false
+        },
+        {
+          "name": "OCI_UNITPRICEOVERAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "OCI_BILLEDQUANTITYOVERAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "OCI_COSTOVERAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "OCI_ATTRIBUTEDUSAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "OCI_ATTRIBUTEDCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "OCI_BACKREFERENCENUMBER",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        }
+      ],
+      "pipeline_field_list_sha256": "ff12f3a014a9e9f532d9dd5803d480d652d8a850f055a6ef3b2e18435c77310c"
+    },
+    "53": {
+      "columns": [
+        {
+          "name": "AVAILABILITYZONE",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "BILLEDCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGACCOUNTID",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGACCOUNTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGCURRENCY",
+          "type": "VARCHAR2(10)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGPERIODEND",
+          "type": "TIMESTAMP(6)",
+          "not_null": false
+        },
+        {
+          "name": "BILLINGPERIODSTART",
+          "type": "TIMESTAMP(6)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGECATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGECLASS",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEDESCRIPTION",
+          "type": "VARCHAR2(4000)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEFREQUENCY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEPERIODEND",
+          "type": "TIMESTAMP(6)",
+          "not_null": false
+        },
+        {
+          "name": "CHARGEPERIODSTART",
+          "type": "TIMESTAMP(6)",
+          "not_null": true
+        },
+        {
+          "name": "COMMITMENTDISCOUNTCATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTID",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTSTATUS",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "COMMITMENTDISCOUNTTYPE",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CONSUMEDQUANTITY",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "CONSUMEDUNIT",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "CONTRACTEDCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "CONTRACTEDUNITPRICE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "EFFECTIVECOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "INVOICEISSUERNAME",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "LISTCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "LISTUNITPRICE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "PRICINGCATEGORY",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "PRICINGQUANTITY",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "PRICINGUNIT",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "PROVIDERNAME",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "PUBLISHERNAME",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "REGIONID",
+          "type": "VARCHAR2(100)",
+          "not_null": false
+        },
+        {
+          "name": "REGIONNAME",
+          "type": "VARCHAR2(256)",
+          "not_null": false
+        },
+        {
+          "name": "RESOURCEID",
+          "type": "VARCHAR2(1500)",
+          "not_null": false
+        },
+        {
+          "name": "RESOURCENAME",
+          "type": "VARCHAR2(1500)",
+          "not_null": false
+        },
+        {
+          "name": "RESOURCETYPE",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SERVICECATEGORY",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SERVICENAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SKUID",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SKUPRICEID",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SUBACCOUNTID",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "SUBACCOUNTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "TAGS",
+          "type": "JSON",
+          "not_null": false
+        },
+        {
+          "name": "X_REFERENCENUMBER",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "X_COMPARTMENTID",
+          "type": "VARCHAR2(1500)",
+          "not_null": false
+        },
+        {
+          "name": "X_COMPARTMENTNAME",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        },
+        {
+          "name": "X_OVERAGEFLAG",
+          "type": "VARCHAR2(10)",
+          "not_null": false
+        },
+        {
+          "name": "X_UNITPRICEOVERAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "X_BILLEDQUANTITYOVERAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "X_COSTOVERAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "X_ATTRIBUTEDUSAGE",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "X_ATTRIBUTEDCOST",
+          "type": "NUMBER",
+          "not_null": false
+        },
+        {
+          "name": "X_BACKREFERENCENUMBER",
+          "type": "VARCHAR2(512)",
+          "not_null": false
+        }
+      ],
+      "pipeline_field_list_sha256": "953da758e098a5ac4c91928c6e1449863216061e771c9b50891961be5362305a"
+    }
+  },
+  "legacy_runtime_sha256": {
+    "02a_install_remediation_api.sql": "be3c2124a6f05f700c3323351578e88549f1471527defadcc95d816454f0f3eb",
+    "03_install_row_remediation.sql": "33fe6b89d2a6e872d784f123b4ecc52a9528dd37e3785f91da357955be50d06a",
+    "04_install_recovery.sql": "3060e1a036be63f58d2c59093403377dce990480131a5a06f4dc73703d411251"
+  },
+  "legacy_tag_api_sha256": "1cb50ec8eb5a879b7783a49d1a40133d2516e002420f7e99a4fefd81f62faec9"
+}

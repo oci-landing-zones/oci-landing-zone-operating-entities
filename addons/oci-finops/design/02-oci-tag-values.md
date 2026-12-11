@@ -4,6 +4,8 @@
 
 Store nonblank values for all cataloged OCI defined tags in a long-form bridge keyed by FOCUS charge. This optional component performs bounded historical processing independently of OAC's selected-profile projection.
 
+The landing reader supports both native source structures. For 53 columns it reads `X_REFERENCENUMBER` into the existing internal `OCI_REFERENCENUMBER` key; auxiliary table names, keys, batching and extraction rules are unchanged.
+
 ## How it works
 
 The worker reads the stored defined-tag catalog and examines unprocessed FOCUS charges in landing-key order, in batches of at most 500 keys. It extracts nonblank scalar values from flat `Namespace.TagName` JSON keys and commits the values together with a completion marker for each charge, including charges without matching tags. Failed batches roll back together; earlier commits remain durable and completed charges are skipped. Non-scalar values or values longer than 4,000 characters fail the batch.
