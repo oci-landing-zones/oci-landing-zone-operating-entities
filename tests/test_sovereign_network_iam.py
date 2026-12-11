@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "blueprints/one-oe/runtime/one-stack/oneoe_iam.json"
-SOVEREIGN = ROOT / "addons/oci-sovereign-landing-zone/identity.auto.tfvars.json"
+SOVEREIGN = ROOT / "addons/oci-sovereign-landing-zone/examples/regional-iam.json"
 
 
 def group_grants(path, group):

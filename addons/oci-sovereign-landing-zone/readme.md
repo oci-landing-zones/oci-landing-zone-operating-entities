@@ -15,11 +15,12 @@
     - [Vaults and key management](#vaults-and-key-management)
 
 ## Summary
-The OCI Sovereign Landing Zone add-on extends One-OE with regional IAM policies and optional service quotas. The example uses Germany Central (`eu-frankfurt-2`) in EU Sovereign Cloud. The policies scope the permissions granted to three administrator groups. The quotas limit provisioning for five service families outside the selected region.
 
-To configure a Sovereign Landing Zone, this section outlines four key Sovereign principles: Location, Isolation, Access Management, and Encryption. For more in-depth information on these topics, we also recommend reviewing the [Oracle Cloud Infrastructure Sovereign Cloud Principles](https://docs.oracle.com/en-us/iaas/Content/Resources/Assets/whitepapers/oracle-sovereign-cloud-principles.pdf).
+This guide introduces four principles for designing a sovereign landing zone on OCI: location, isolation, access management, and encryption. It explains how each principle applies to the One-OE blueprint in EU Sovereign Cloud.
 
-Use the [Sovereign implementation guide](./implementation.md) to configure these controls. To assess data residency for a workload, review where it stores and replicates data, including backups, and which destinations it can send data to.
+The OCI Sovereign Landing Zone add-on extends One-OE with regional IAM policies and optional service quotas. The example uses Germany Central (`eu-frankfurt-2`) in EU Sovereign Cloud. Its IAM policies grant permissions for requests in Germany Central to three administrator groups: one for the `prod/proj1` project, one for networking, and one for security. If enabled, the quotas limit provisioning for five service families across the tenancy outside Germany Central.
+
+Follow the [Sovereign implementation guide](./implementation.md) to configure administrator groups, grant regional access through IAM policies, and apply optional service quotas. The guide also explains how One-OE applies Security Zone Recipe 01 to the landing zone and how to use the Security Zones add-on to apply Recipe 02 to selected environments. For background on the four principles, see [Oracle Cloud Infrastructure Sovereign Cloud Principles](https://docs.oracle.com/en-us/iaas/Content/Resources/Assets/whitepapers/oracle-sovereign-cloud-principles.pdf).
 
 ## Principle 1. Location
 
