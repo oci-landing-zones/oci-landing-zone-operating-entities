@@ -1,7 +1,5 @@
 # OKE Workload Extension - Multi-Stack Deployment  <!-- omit from toc -->
 
-Supported releases: Orchestrator **v2.4.2** with CIS OKE **v0.3.0** only.
-
 > **Migration warning:** Existing deployments require Terraform state and input migration from the legacy split OKE contract. Do not simply apply the new generated files to existing state; back up state and review the migration and plan first.
 
 - [**1. Summary**](#1-summary)
@@ -123,8 +121,10 @@ Use this alternative when local Terraform or customer-controlled CI/CD is requir
 
 1. **Clone Repository**
    ```bash
-   git clone --branch v2.4.2 https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator.git
-   cd terraform-oci-modules-orchestrator/rms-facade
+   git clone https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator.git
+   cd terraform-oci-modules-orchestrator
+   git checkout tags/v2.4.2
+   cd rms-facade
    ```
 
 2. **Configure Deployment Inputs**

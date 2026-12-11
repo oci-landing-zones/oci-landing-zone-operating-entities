@@ -232,7 +232,7 @@ git clone git@github.com:oracle-quickstart/terraform-oci-open-lz.git
 ### **5.3 Clone the orchestrator Git repo to your Machine**
 Cloning the latest version:
 ```
-git clone --branch v2.4.2 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
+git clone git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
 ```
 ###  **5.4 Change the Directory to the Terraform Orchestrator Module**
 Change the directory to the *terraform-oci-modules-orchestrator* Terraform orchestrator module.

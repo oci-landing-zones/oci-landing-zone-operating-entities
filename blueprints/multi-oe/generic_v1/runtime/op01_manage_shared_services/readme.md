@@ -401,7 +401,7 @@ git clone git@github.com:oracle-quickstart/terraform-oci-open-lz.git
 
 Cloning the latest version:
 ```
-git clone --branch v2.4.2 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
+git clone git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
 ```
 
 &nbsp; 

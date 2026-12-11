@@ -220,8 +220,10 @@ After successful apply:
 #### Step 1: Clone Orchestrator Module <!-- omit from toc -->
 
 ```bash
-git clone --branch v2.4.2 https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator.git
-cd terraform-oci-modules-orchestrator/rms-facade
+git clone https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator.git
+cd terraform-oci-modules-orchestrator
+git checkout tags/v2.4.2
+cd rms-facade
 ```
 
 #### Step 2: Configure Deployment Inputs <!-- omit from toc -->

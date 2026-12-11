@@ -17,8 +17,6 @@ Because some of these new features, some variables has been updated.
 
 This document is intended to guide any user with existing configurations of previous versions of the OCI LZ orchestrator to update their configs and orchestrator code. In this way you will be able to keep receiving orchestrator updates that might fix previous bugs and will unlock the capabilities to unlock the management of the services of your interest for the LZ withing the same configuration approach.
 
-For CLI and Resource Manager upgrades, review the release notes for every version between your current pin and v2.4.2. If the stack manages VPN or private FastConnect attachments, migrate the DRG route table assignments in the same plan as the Orchestrator upgrade. Check that the plan keeps the existing OCI attachments. [Orchestrator release notes](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/blob/v2.4.2/RELEASE-NOTES.md)
-
 &nbsp; 
 
 ## **2. Upgrading configuration.**
