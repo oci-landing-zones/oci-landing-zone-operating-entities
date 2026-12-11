@@ -36,7 +36,7 @@ Initial publication can briefly expose a `READY` build before its audit reaches 
 
 The module requires the OCI landing, an active reporting profile, Module 00 reporting privileges and FAST-refresh eligibility. Ingestion-owned retention changes the landing; its deletes reach reporting through the MV log and a later successful FAST refresh. DELETE propagation requires `REFRESH_FAST_AFTER_ONETAB_DML` capability.
 
-A custom-source rebuild can use another compatible local landing table or scalar structure. It projects available fields/tags, emits typed `NULL` for unavailable slots and validates a separate READY candidate before publication. `SOURCE_TABLE` in the build audit identifies that source. Source-table requirements and procedures are in the [maintenance guide](../deployment/database-installation/maintenance-and-diagnostics.md#rebuild-and-publish-the-oac-cost-detail-mv).
+A custom-source rebuild can use another local landing table with either supported native layout. It uses the same common-field projection and selected tag slots as the main builder, and validates a separate READY candidate before publication. Arbitrary scalar structures are rejected. `SOURCE_TABLE` in the build audit identifies that source. Source-table requirements and procedures are in the [maintenance guide](../deployment/database-installation/maintenance-and-diagnostics.md#rebuild-and-publish-the-oac-cost-detail-mv).
 
 ## Capacity considerations
 
@@ -136,11 +136,77 @@ Tag-value extraction and OAC builds have independent locks and can compete for c
 
 ### Published cost interface
 
-`OAC_OCI_FOCUS_COST_DETAIL` is the stable private synonym for the published `OAC_OCI_FOCUS_COST_DETAIL_MV_V<n>`. Each MV has monthly interval partitions by `CHARGEPERIODSTART` and `BUILD DEFERRED REFRESH FAST ON DEMAND` storage. It projects all landing rows without a date filter: 48 scalar FOCUS columns plus `TAG_1` through the selected profile's highest reserved slot.
+`OAC_OCI_FOCUS_COST_DETAIL` is the stable private synonym for the published `OAC_OCI_FOCUS_COST_DETAIL_MV_V<n>`. Each MV has monthly interval partitions by `CHARGEPERIODSTART` and `BUILD DEFERRED REFRESH FAST ON DEMAND` storage. It projects all landing rows without a date filter: 53 common scalar fields plus `TAG_1` through the selected profile's highest reserved slot.
 
 Values come from `JSON_VALUE` on the original flat `<namespace name>.<tag name>` key; missing, non-scalar or retired values are typed `NULL`. The [tag-profile contract](02-oci-tags.md#reporting-column-contract) defines identity, slot retention and profile changes. There is no fixed ten-tag limit: the ceiling is the builder's SQL-size check and the profile's four-digit slot number.
 
 A populated `STALE` MV remains queryable but excludes later landing commits until a successful refresh. Object validity, source coverage and reporting freshness are separate states.
+
+### Common source projection
+
+The builder reads the installed `OCI_FOCUS_REPORTS` structure on every initial build and profile rebuild. It accepts either native OCI FOCUS 1.0 layout (49 or 53 columns), and parses the generated SELECT before creating a candidate. Required source fields must exist with their documented SQL types; incompatible fields are rejected before candidate creation. Both layouts publish the same 53 fixed columns, in the order below, followed by the selected profile's `TAG_n` slots. The raw `TAGS` JSON is used for extraction and is not included in the MV.
+
+The first 48 output names retain the original scalar reporting contract; five additional fields follow them. In the 49-column layout those five fields are typed NULLs. In the 53-column layout `CHARGESUBCATEGORY` is a typed NULL: it is not equivalent to `CHARGECLASS`, which is preserved separately. Renamed source fields use explicit aliases. Numeric values and timestamps are projected without conversion.
+
+| Position | Output column | SQL type | 49-column source | 53-column source |
+| --- | --- | --- | --- | --- |
+| 1 | `AVAILABILITYZONE` | `VARCHAR2(100)` | `AVAILABILITYZONE` | `AVAILABILITYZONE` |
+| 2 | `BILLEDCOST` | `NUMBER` | `BILLEDCOST` | `BILLEDCOST` |
+| 3 | `BILLINGACCOUNTID` | `VARCHAR2(256)` | `BILLINGACCOUNTID` | `BILLINGACCOUNTID` |
+| 4 | `BILLINGACCOUNTNAME` | `VARCHAR2(512)` | `BILLINGACCOUNTNAME` | `BILLINGACCOUNTNAME` |
+| 5 | `BILLINGCURRENCY` | `VARCHAR2(10)` | `BILLINGCURRENCY` | `BILLINGCURRENCY` |
+| 6 | `BILLINGPERIODEND` | `TIMESTAMP(6)` | `BILLINGPERIODEND` | `BILLINGPERIODEND` |
+| 7 | `BILLINGPERIODSTART` | `TIMESTAMP(6)` | `BILLINGPERIODSTART` | `BILLINGPERIODSTART` |
+| 8 | `CHARGECATEGORY` | `VARCHAR2(100)` | `CHARGECATEGORY` | `CHARGECATEGORY` |
+| 9 | `CHARGEDESCRIPTION` | `VARCHAR2(4000)` | `CHARGEDESCRIPTION` | `CHARGEDESCRIPTION` |
+| 10 | `CHARGEFREQUENCY` | `VARCHAR2(100)` | `CHARGEFREQUENCY` | `CHARGEFREQUENCY` |
+| 11 | `CHARGEPERIODEND` | `TIMESTAMP(6)` | `CHARGEPERIODEND` | `CHARGEPERIODEND` |
+| 12 | `CHARGEPERIODSTART` | `TIMESTAMP(6)` | `CHARGEPERIODSTART` | `CHARGEPERIODSTART` |
+| 13 | `CHARGESUBCATEGORY` | `VARCHAR2(100)` | `CHARGESUBCATEGORY` | typed NULL |
+| 14 | `COMMITMENTDISCOUNTCATEGORY` | `VARCHAR2(100)` | `COMMITMENTDISCOUNTCATEGORY` | `COMMITMENTDISCOUNTCATEGORY` |
+| 15 | `COMMITMENTDISCOUNTID` | `VARCHAR2(256)` | `COMMITMENTDISCOUNTID` | `COMMITMENTDISCOUNTID` |
+| 16 | `COMMITMENTDISCOUNTNAME` | `VARCHAR2(512)` | `COMMITMENTDISCOUNTNAME` | `COMMITMENTDISCOUNTNAME` |
+| 17 | `COMMITMENTDISCOUNTTYPE` | `VARCHAR2(100)` | `COMMITMENTDISCOUNTTYPE` | `COMMITMENTDISCOUNTTYPE` |
+| 18 | `EFFECTIVECOST` | `NUMBER` | `EFFECTIVECOST` | `EFFECTIVECOST` |
+| 19 | `INVOICEISSUER` | `VARCHAR2(256)` | `INVOICEISSUER` | `INVOICEISSUERNAME` |
+| 20 | `LISTCOST` | `NUMBER` | `LISTCOST` | `LISTCOST` |
+| 21 | `LISTUNITPRICE` | `NUMBER` | `LISTUNITPRICE` | `LISTUNITPRICE` |
+| 22 | `PRICINGCATEGORY` | `VARCHAR2(100)` | `PRICINGCATEGORY` | `PRICINGCATEGORY` |
+| 23 | `PRICINGQUANTITY` | `NUMBER` | `PRICINGQUANTITY` | `PRICINGQUANTITY` |
+| 24 | `PRICINGUNIT` | `VARCHAR2(100)` | `PRICINGUNIT` | `PRICINGUNIT` |
+| 25 | `PROVIDER` | `VARCHAR2(100)` | `PROVIDER` | `PROVIDERNAME` |
+| 26 | `PUBLISHER` | `VARCHAR2(256)` | `PUBLISHER` | `PUBLISHERNAME` |
+| 27 | `REGION` | `VARCHAR2(100)` | `REGION` | `REGIONID` |
+| 28 | `RESOURCEID` | `VARCHAR2(1500)` | `RESOURCEID` | `RESOURCEID` |
+| 29 | `RESOURCENAME` | `VARCHAR2(1500)` | `RESOURCENAME` | `RESOURCENAME` |
+| 30 | `RESOURCETYPE` | `VARCHAR2(512)` | `RESOURCETYPE` | `RESOURCETYPE` |
+| 31 | `SERVICECATEGORY` | `VARCHAR2(512)` | `SERVICECATEGORY` | `SERVICECATEGORY` |
+| 32 | `SERVICENAME` | `VARCHAR2(512)` | `SERVICENAME` | `SERVICENAME` |
+| 33 | `SKUID` | `VARCHAR2(512)` | `SKUID` | `SKUID` |
+| 34 | `SKUPRICEID` | `VARCHAR2(512)` | `SKUPRICEID` | `SKUPRICEID` |
+| 35 | `SUBACCOUNTID` | `VARCHAR2(512)` | `SUBACCOUNTID` | `SUBACCOUNTID` |
+| 36 | `SUBACCOUNTNAME` | `VARCHAR2(512)` | `SUBACCOUNTNAME` | `SUBACCOUNTNAME` |
+| 37 | `USAGEQUANTITY` | `NUMBER` | `USAGEQUANTITY` | `CONSUMEDQUANTITY` |
+| 38 | `USAGEUNIT` | `VARCHAR2(100)` | `USAGEUNIT` | `CONSUMEDUNIT` |
+| 39 | `OCI_REFERENCENUMBER` | `VARCHAR2(512)` | `OCI_REFERENCENUMBER` | `X_REFERENCENUMBER` |
+| 40 | `OCI_COMPARTMENTID` | `VARCHAR2(1500)` | `OCI_COMPARTMENTID` | `X_COMPARTMENTID` |
+| 41 | `OCI_COMPARTMENTNAME` | `VARCHAR2(512)` | `OCI_COMPARTMENTNAME` | `X_COMPARTMENTNAME` |
+| 42 | `OCI_OVERAGEFLAG` | `VARCHAR2(10)` | `OCI_OVERAGEFLAG` | `X_OVERAGEFLAG` |
+| 43 | `OCI_UNITPRICEOVERAGE` | `NUMBER` | `OCI_UNITPRICEOVERAGE` | `X_UNITPRICEOVERAGE` |
+| 44 | `OCI_BILLEDQUANTITYOVERAGE` | `NUMBER` | `OCI_BILLEDQUANTITYOVERAGE` | `X_BILLEDQUANTITYOVERAGE` |
+| 45 | `OCI_COSTOVERAGE` | `NUMBER` | `OCI_COSTOVERAGE` | `X_COSTOVERAGE` |
+| 46 | `OCI_ATTRIBUTEDUSAGE` | `NUMBER` | `OCI_ATTRIBUTEDUSAGE` | `X_ATTRIBUTEDUSAGE` |
+| 47 | `OCI_ATTRIBUTEDCOST` | `NUMBER` | `OCI_ATTRIBUTEDCOST` | `X_ATTRIBUTEDCOST` |
+| 48 | `OCI_BACKREFERENCENUMBER` | `VARCHAR2(512)` | `OCI_BACKREFERENCENUMBER` | `X_BACKREFERENCENUMBER` |
+| 49 | `CHARGECLASS` | `VARCHAR2(100)` | typed NULL | `CHARGECLASS` |
+| 50 | `COMMITMENTDISCOUNTSTATUS` | `VARCHAR2(100)` | typed NULL | `COMMITMENTDISCOUNTSTATUS` |
+| 51 | `CONTRACTEDCOST` | `NUMBER` | typed NULL | `CONTRACTEDCOST` |
+| 52 | `CONTRACTEDUNITPRICE` | `NUMBER` | typed NULL | `CONTRACTEDUNITPRICE` |
+| 53 | `REGIONNAME` | `VARCHAR2(256)` | typed NULL | `REGIONNAME` |
+
+The fixed field count is independent of the tag selection mode (`NAMESPACE` or `TAG_LIST`). For N reserved profile slots, the MV has 53 + N columns: six slots produce 59 columns, four produce 57. Retired slots remain typed `VARCHAR2(4000)` NULL columns in their reserved positions. Changing the namespace or tag list uses the existing candidate build, validation and explicit/automatic publication workflow; the stable synonym changes only when the candidate is published.
+
+The defining SELECT differs between native layouts; partitioning, the primary-key MV log, initial COMPLETE population, subsequent FAST refresh, and the initial-load gate retain their existing behavior. The verifier checks the fixed column names, order and types, then the ordered tag slots and total count. This contract applies equally to initial installation and later profile-driven rebuilds.
 
 ### Published tag labels
 
@@ -156,7 +222,7 @@ The Oracle-maintained log captures primary key, ROWID, SEQUENCE and new values f
 
 ### `OAC_OCI_FOCUS_COST_DETAIL_API`
 
-Prepares and populates the first MV, monitors first pipeline catch-up, builds profile candidates, explicitly publishes a reviewed candidate, and refreshes the published MV. `BUILD_ACTIVE`, `PUBLISH_READY`, `POPULATE_INITIAL`, `CHECK_INITIAL_LOAD`, `STOP_INITIAL_LOAD_GATE`, `REFRESH_CURRENT`.
+Prepares and populates the first MV, monitors first pipeline catch-up, builds profile candidates, explicitly publishes a reviewed candidate, and refreshes the published MV. `BASE_SELECT(P_SOURCE_TABLE DEFAULT 'OCI_FOCUS_REPORTS') RETURN VARCHAR2` generates the shared fixed-field SELECT for the installed native layout; both build paths append profile tags to it. `BUILD_ACTIVE`, `PUBLISH_READY`, `POPULATE_INITIAL`, `CHECK_INITIAL_LOAD`, `STOP_INITIAL_LOAD_GATE`, `REFRESH_CURRENT`.
 
 ### `OAC_OCI_FOCUS_COST_DETAIL_REBUILD`
 

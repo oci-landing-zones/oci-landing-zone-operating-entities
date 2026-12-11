@@ -33,11 +33,9 @@ same format. Auxiliary remediation ledgers and their duplicate/retry rules are
 unchanged. Internal audit and tag-value keys retain their existing canonical
 names even when the native reference is `X_REFERENCENUMBER`.
 
-This first phase leaves the existing 49-column full installation path unchanged.
-For 53 columns it installs ingestion and the selected supporting modules, leaving
-pipelines stopped and the OAC step pending. The common OAC projection and complete
-53-column startup belong to the separate visualization phase; a full installation
-version is not recorded for this intermediate phase.
+Both native formats use the same installation sequence, including the selected
+OAC module and pipeline startup. The [OAC module](03-oac-oci-focus-cost-detail.md#common-source-projection)
+defines the common reporting projection over either native landing structure.
 
 The installer selects native PL/SQL branches using `finops_focus_columns` in
 `PLSQL_CCFLAGS`, which Oracle stores with each compiled unit. Explicit recompilation

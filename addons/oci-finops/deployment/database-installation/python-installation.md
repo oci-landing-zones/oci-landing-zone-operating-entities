@@ -161,9 +161,9 @@ integer `settings.focus_column_count`, and validated again before installation.
 The SQL input is `focus_column_count`.
 
 Use the [module's native table definitions](../../design/02-oci-ingestion.md#supported-source-structures)
-to compare the formats. During the first 53-column ingestion phase, OAC creation,
-pipeline startup and full installation-version recording remain pending. The
-49-column path retains its existing full-installation sequence.
+to compare the formats. Both choices use the full installation sequence, including
+the selected OAC module, pipeline startup and installation-version recording after
+successful verification.
 
 ### Configure, validate and install
 

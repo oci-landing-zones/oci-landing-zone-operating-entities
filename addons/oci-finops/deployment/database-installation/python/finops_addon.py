@@ -1812,8 +1812,7 @@ def install_database(config: dict, child_demo_skip_commercial: bool = False) -> 
     print("Installing mandatory database modules and the optional modules selected in the wizard.")
     run_sqlplus(runtime, "focusplatform", "FOCUSPLATFORM", focus_password, steps,
                 tns_admin=Path(db["tns_admin"]), verify_completion=True)
-    source_columns = runtime['deployment']['focus_column_count']
-    if not omit_commercial and source_columns == 49:
+    if not omit_commercial:
         # Record the full installation only after all selected module verifiers
         # and SQLPlus completion checks succeeded. Optional-module commands do
         # not repeat this insert; the version PK rejects duplicate registration.
@@ -1842,10 +1841,7 @@ def install_database(config: dict, child_demo_skip_commercial: bool = False) -> 
                 "SELECT SOLUTION_VERSION,COMPLETED_AT FROM FINOPS_CORE_INSTALLATION WHERE SOLUTION_VERSION='2.0';",
             ],
         )
-    if source_columns == 53:
-        print('53-column ingestion phase complete. OAC installation and pipeline startup are pending the common-MV phase. Pipelines remain STOPPED; full solution installation version was not recorded.')
-    else:
-        print('Child demo installation finished WITHOUT the commercial module; parent validation is still required.' if omit_commercial else 'Database installation finished. OAC workbook import and connection setup remain a separate operator step.')
+    print('Child demo installation finished WITHOUT the commercial module; parent validation is still required.' if omit_commercial else 'Database installation finished. OAC workbook import and connection setup remain a separate operator step.')
 
 
 def run_tag_operation(config: dict, command: str, spec_path: Path | None = None, run_id: int | None = None) -> None:

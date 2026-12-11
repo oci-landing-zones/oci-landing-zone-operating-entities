@@ -309,10 +309,9 @@ def selected_database_scripts(config: dict) -> list[tuple[str, list[str]]]:
     for name, installer, _dependencies in OPTIONAL_INSTALLERS:
         if modules.get(name, False):
             steps.append((installer, []))
-    if modules.get("oac_cost_detail", False) and params["focus_column_count"] == 49:
+    if modules.get("oac_cost_detail", False):
         steps.append(("03_visualization/OAC/00_install_oac_oci_focus_cost_detail.sql", []))
-    if params["focus_column_count"] == 49:
-        steps.append(("02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql", []))
+    steps.append(("02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql", []))
     return steps
 
 

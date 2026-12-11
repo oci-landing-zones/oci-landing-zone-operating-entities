@@ -43,19 +43,20 @@ def preprocess(text, count):
 
 
 class SourceFormatTests(unittest.TestCase):
-    def test_native_53_phase_does_not_run_oac_start_or_full_version_recording(self):
+    def test_native_53_runs_oac_start_and_full_version_recording(self):
         harness = lifecycle.InstallationVersionTests()
         harness.setUp()
         self.addCleanup(harness.doCleanups)
         harness.config['settings']['focus_column_count'] = 53
-        harness.run_install([('FINOPS_SQLPLUS_STEPS_COMPLETE\n', 0)])
-        self.assertEqual(len(harness.processes), 1)
+        harness.run_install([('FINOPS_SQLPLUS_STEPS_COMPLETE\n', 0)] * 2)
+        self.assertEqual(len(harness.processes), 2)
         commands = harness.processes[0].stdin.saved
         self.assertIn('@02_providers/OCI/00_ingestion/00_install_oci_ingestion.sql', commands)
-        self.assertNotIn('@03_visualization/OAC/', commands)
-        self.assertNotIn('@02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql', commands)
+        self.assertIn('@03_visualization/OAC/', commands)
+        self.assertIn('@02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql', commands)
         self.assertNotIn('INSERT INTO FINOPS_CORE_INSTALLATION', commands)
-        self.assertIn('Pipelines remain STOPPED', harness.output.getvalue())
+        self.assertIn('INSERT INTO FINOPS_CORE_INSTALLATION', harness.processes[1].stdin.saved)
+        self.assertNotIn('Pipelines remain STOPPED', harness.output.getvalue())
 
     def test_invalid_or_empty_format_cancels_before_oci_access(self):
         with tempfile.TemporaryDirectory() as directory:

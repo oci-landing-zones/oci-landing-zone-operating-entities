@@ -70,7 +70,7 @@
 <line x1="990" y1="880" x2="1690" y2="880" stroke="#476987" stroke-width="2"/>
 <text class="entity" x="1007" y="863">OAC_OCI_FOCUS_COST_DETAIL_MV_V&lt;n&gt;</text>
 <text class="attribute" x="1008" y="908">DERIVED MATERIALIZED VIEW</text>
-<text class="attribute" x="1008" y="937">48 FOCUS FIELDS + TAG_1..TAG_N</text>
+<text class="attribute" x="1008" y="937">53 COMMON FIELDS + TAG_1..TAG_N</text>
 <text class="attribute" x="1008" y="966">TAGS JSON KEY = namespace.tag</text>
 <rect class="card" x="50" y="1190" width="700" height="118" rx="8"/>
 <path class="header" d="M 52 1238 L 748 1238 L 748 1193 L 53 1193 Z"/>

@@ -194,7 +194,7 @@ The [tag-value design](../../design/02-oci-tag-values.md#how-it-works) defines b
 
 ## Rebuild and publish the OAC cost-detail MV
 
-For ordinary profile changes, follow [change a profile and publish an MV candidate with Python](python-installation.md#change-a-tag-profile). To choose another local landing table or changed scalar structure, run [`rebuild_oci_focus_cost_detail_from_landing.sql`](sql/install/03_visualization/OAC/maintenance/rebuild_oci_focus_cost_detail_from_landing.sql) from `deployment/database-installation/sql/install`, with initialized [session inputs](#sql-maintenance-session-inputs) and optional `source_table` in `fp_install_config` (default `OCI_FOCUS_REPORTS`). It does not prompt for a table name.
+For ordinary profile changes, follow [change a profile and publish an MV candidate with Python](python-installation.md#change-a-tag-profile). To choose another local landing table with a supported native 49- or 53-column layout, run [`rebuild_oci_focus_cost_detail_from_landing.sql`](sql/install/03_visualization/OAC/maintenance/rebuild_oci_focus_cost_detail_from_landing.sql) from `deployment/database-installation/sql/install`, with initialized [session inputs](#sql-maintenance-session-inputs) and optional `source_table` in `fp_install_config` (default `OCI_FOCUS_REPORTS`). It does not prompt for a table name.
 
 The helper builds and validates a separate candidate and records it as `READY` without moving the published synonym. Inspect the build audit and candidate, then use the [explicit Python publication operation](python-installation.md#change-a-tag-profile) with that run ID. Check the source columns, FAST-refresh eligibility and OAC dataset compatibility against the [source-table requirements](../../design/03-oac-oci-focus-cost-detail.md#scope-and-dependencies). A successful Scheduler invocation alone does not prove a valid candidate, publication or fresh reporting data.
 
@@ -226,7 +226,7 @@ FROM user_synonyms s JOIN user_mviews m ON m.mview_name=s.table_name
 WHERE s.synonym_name='OAC_OCI_FOCUS_COST_DETAIL';
 ```
 
-The `COMPLETE` build must match the synonym target. A finished Scheduler job alone is insufficient. A different landing structure can change OAC column names and types; review and adjust OAC datasets and workbooks before using the new contract. FAST eligibility is an Oracle capability test, so a table with unsupported columns or transformations is rejected without publishing it. The original `OAC_OCI_FOCUS_COST_DETAIL_API.BUILD_ACTIVE` still builds from `OCI_FOCUS_REPORTS`; use this rebuild helper when the source table or its structure must be chosen explicitly.
+The `COMPLETE` build must match the synonym target. A finished Scheduler job alone is insufficient. Both supported native layouts preserve the same 53 fixed output names and types; the selected profile determines the additional tag slots. Arbitrary scalar layouts are rejected. Review profile changes in OAC before publishing a different tag contract. FAST eligibility is an Oracle capability test, so a table with unsupported columns or transformations is rejected without publishing it. The original `OAC_OCI_FOCUS_COST_DETAIL_API.BUILD_ACTIVE` still builds from `OCI_FOCUS_REPORTS`; use this rebuild helper when the source table or its structure must be chosen explicitly.
 
 ## Configure and run rolling retention
 
