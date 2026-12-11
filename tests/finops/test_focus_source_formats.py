@@ -121,17 +121,16 @@ class SourceFormatTests(unittest.TestCase):
 
     def test_legacy_conversions_and_worker_flow_are_preserved(self):
         fixture = json.loads((Path(__file__).parent / 'fixtures/focus_source_formats.json').read_text())
-        for filename, digest in fixture['legacy_runtime_sha256'].items():
-            source = preprocess((INTERNAL / filename).read_text(), 49)
-            if filename == '02a_install_remediation_api.sql':
-                # The shared duplicate decision intentionally changes; conversion,
-                # admission and file-state code before INSERT_ROW stays identical.
-                source = source.rsplit('  PROCEDURE INSERT_ROW(', 1)[0]
-                digest = fixture['legacy_row_api_before_insert_sha256']
-            else:
-                # Both workers only add the new identical-duplicate manual code.
-                source = source.replace('-20873,-20877)', '-20873)')
-            self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), digest, filename)
+        # Waiting changes admission/checkpoint code, but preserves all native
+        # landing conversions, the shared duplicate policy and row transactions.
+        source = preprocess((INTERNAL / '02a_install_remediation_api.sql').read_text(), 49)
+        landing = source[source.index('  PROCEDURE LAND_ROW('):]
+        self.assertEqual(hashlib.sha256(landing.encode()).hexdigest(),
+                         fixture['pre_wait_landing_and_insert_sha256'])
+        for name, digest in fixture['pre_wait_row_transaction_sha256'].items():
+            source = preprocess((INTERNAL / name).read_text(), 49)
+            transaction = source.split('      SAVEPOINT REMED_ROW;', 1)[1]
+            self.assertEqual(hashlib.sha256(transaction.encode()).hexdigest(), digest, name)
         path = SQL / '02_providers/OCI/01_tags/01_tag_values/internal/02_create_oci_tag_value_api.sql'
         source = preprocess(path.read_text(), 49)
         self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), fixture['legacy_tag_api_sha256'])

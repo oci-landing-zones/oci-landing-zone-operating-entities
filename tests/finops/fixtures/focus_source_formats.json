@@ -527,5 +527,10 @@
     "04_install_recovery.sql": "3060e1a036be63f58d2c59093403377dce990480131a5a06f4dc73703d411251"
   },
   "legacy_tag_api_sha256": "1cb50ec8eb5a879b7783a49d1a40133d2516e002420f7e99a4fefd81f62faec9",
-  "legacy_row_api_before_insert_sha256": "016ef513979a76f475ee6c5b37b7b4e744b837ac6d3ec0089c9ee9ad81968609"
+  "legacy_row_api_before_insert_sha256": "016ef513979a76f475ee6c5b37b7b4e744b837ac6d3ec0089c9ee9ad81968609",
+  "pre_wait_landing_and_insert_sha256": "e3f4e649a292f187182288819e72071163a96f9650a665281a40c1bf4bc91b50",
+  "pre_wait_row_transaction_sha256": {
+    "03_install_row_remediation.sql": "9bb23668c8347e8e4985899d8985d783825949c7ca039e359d4ae573b5f2dace",
+    "04_install_recovery.sql": "87dfad574d5277205759a4d275f9087beea3ced3c572bdac665dbe3bb207590f"
+  }
 }

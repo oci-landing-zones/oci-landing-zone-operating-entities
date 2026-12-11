@@ -30,7 +30,6 @@ class SameFileDuplicateTests(unittest.TestCase):
         for filename in ('03_install_row_remediation.sql', '04_install_recovery.sql'):
             text = (INTERNAL / filename).read_text()
             self.assertIn('L_ERROR_CODE NOT IN (-20810,-20872,-20873,-20877)', text)
-            self.assertNotIn('CHECK_FILE_WITH_WAIT', text)
         verifier = (SQL / '02_providers/OCI/00_ingestion/verify/00_verify_oci_ingestion.sql').read_text()
         self.assertIn("C.POSITION=6 AND C.COLUMN_NAME='FINAL_REFERENCE'", verifier)
         self.assertIn('L_ROW_KEYS <> 9', verifier)
