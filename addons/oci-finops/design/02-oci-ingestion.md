@@ -29,8 +29,8 @@ The 16 renamed fields are `INVOICEISSUER`/`INVOICEISSUERNAME`,
 across formats. `CHARGESUBCATEGORY` and `CHARGECLASS` are distinct concepts.
 
 Storage, pipeline field lists, row insertion, recovery and tag reading select the
-same format. Auxiliary remediation ledgers and their duplicate/retry rules are
-unchanged. Internal audit and tag-value keys retain their existing canonical
+same format. Both layouts use the shared remediation ledgers and the same
+duplicate policy described below. Internal audit and tag-value keys retain their existing canonical
 names even when the native reference is `X_REFERENCENUMBER`.
 
 Both native formats use the same installation sequence, including the selected
@@ -73,7 +73,9 @@ flowchart TD
     O -- No --> P["Record COPY ERROR; requeue only with proven inactive empty attempt"]
     P --> M
     O -- Yes --> J
-    J --> R["Convert and insert one remaining stage row"]
+    J --> RD{"Complete raw row already recorded for this file and original PK?"}
+    RD -- Identical --> U
+    RD -- Distinct or not recorded --> R["Convert and insert one remaining stage row"]
     R --> S{"Landing INSERT succeeds?"}
     S -- Yes --> T["Commit landing row, provenance ledger, counter, and stage deletion"]
     S -- "Exact landing PK only" --> SP["Retry original reference + ~ + full source-name hash; validate length"]
@@ -85,7 +87,7 @@ flowchart TD
     S -- "Other deterministic data error" --> U["Commit manual row, counter, and stage deletion"]
     T --> W{"Stage rows remain?"}
     U --> W
-    W -- Yes --> R
+    W -- Yes --> RD
     W -- No --> X{"Stage empty and counts reconcile?"}
     X -- No --> Z
     X -- Yes --> Y["Mark file FULL or PARTIAL"]
@@ -435,7 +437,7 @@ PK/file FK on the three-part identity. `STATE`: `NEW`, `COPYING`, `STAGED`, `PRO
 
 ### `OCI_FOCUS_REMED_ROW`
 
-The PK is the three-part file identity plus original charge period and reference. The file FK references `OCI_FOCUS_REMED_FILE`. Original source evidence is retained for every inserted row, including automatically modified references. This ledger is durable and is not purged by rolling landing retention. A missing landing row for an existing ledger is diagnosed rather than reinserted; authorized retention does not authorize replay.
+The six-column PK is `(PIPELINE_NAME, GENERATION_NO, SOURCE_NAME_HASH, ORIGINAL_CHARGEPERIODSTART, ORIGINAL_REFERENCE, FINAL_REFERENCE)`. It records the original and file-qualified insert separately for the same source-file key. The file FK references `OCI_FOCUS_REMED_FILE`. Original source evidence is retained for every inserted row, including automatically modified references. This ledger is durable and is not purged by rolling landing retention. A missing landing row for an existing ledger is diagnosed rather than reinserted; authorized retention does not authorize replay.
 
 | Column | Type |
 | --- | --- |
@@ -594,7 +596,7 @@ Internal `AUTHID DEFINER` package. Callers hold `OCI_FOCUS_REMED_MUTEX` and own 
 
 The first attempt uses the original reference. Only `ORA-00001` naming the exact owner-qualified `OCI_FOCUS_REPORTS_PK` permits a second insert with `original_reference || '~' || RAWTOHEX(SOURCE_NAME_HASH)`. The suffix is always the same complete 64-character SHA256 of `SOURCE_NAME`, never a content hash or retry counter. The result must fit both 512 characters and 512 bytes; otherwise the original row goes to manual review without truncation. The retry repeats the complete conversion/insert, so resolving the PK cannot conceal another format, JSON, length or constraint failure. Another unique constraint never enables this rewrite.
 
-A row already recorded for this file/original PK is accepted only if the original JSON matches and the final landing key is present. An occupied qualified key without this provenance is retained for manual diagnosis; no additional suffix is invented. A provenance write failure retains the stage and defers the attempt after rolling back the landing insert. The operator's existing manual procedure remains the audit for manual outcomes; this API does not automatically replay pending manual rows.
+The same decision applies to both native source formats. The complete raw staged row (all 49 or 53 fields, including the original tags text) is compared with every successful provenance row for the same file identity and original PK. An identical staged occurrence is sent to manual review (`-20877`). If the content differs, insertion is attempted with the original key, then with the deterministic file-qualified reference on an exact landing-PK conflict. A third distinct occurrence is sent to manual review when that qualified key is occupied (`-20873`); no extra suffix is invented. Rows from different files retain the existing file-qualified behavior. A recorded provenance row whose landing key is missing remains a diagnostic error, not permission to replay source data. A committed success removes its staged row in the same transaction as landing, provenance and counters. Recovery therefore processes only remaining staged occurrences: a failed transaction rolls back all four changes and can be retried without manufacturing a second row. Identical pending occurrences are real source duplicates, not successful-row retries. A provenance write failure retains the stage and defers the attempt after rolling back the landing insert. The operator's existing manual procedure remains the audit for manual outcomes; this API does not automatically replay pending manual rows.
 
 #### Admission and diagnostic states
 

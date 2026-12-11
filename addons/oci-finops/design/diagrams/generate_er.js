@@ -33,8 +33,10 @@ const diagrams = {
       ['remedRun', 'OCI_FOCUS_REMED_RUN', 650, 680, ['PK  RUN_ID', 'PIPELINE_NAME', 'FILES_FULL / PARTIAL / ERROR']],
       ['landing', 'OCI_FOCUS_REPORTS', 1260, 680, ['PK  CHARGEPERIODSTART', 'PK  OCI_REFERENCENUMBER (49)', 'PK  X_REFERENCENUMBER (53)', '49 OR 53 TYPED CSV COLUMNS']],
       ['target', 'OCI_FOCUS_REMED_TARGET_CONFIG', 40, 955, ['PK  TARGET_TABLE', 'ENABLED']],
+      ['row', 'OCI_FOCUS_REMED_ROW', 650, 955, ['PK/FK  PIPELINE_NAME', 'PK/FK  GENERATION_NO', 'PK/FK  SOURCE_NAME_HASH', 'PK  ORIGINAL_CHARGEPERIODSTART', 'PK  ORIGINAL_REFERENCE', 'PK  FINAL_REFERENCE', 'OUTCOME / RAW_ROW_JSON / CREATED_AT']],
     ],
-    edges: [['fail', 'remed', 'FK', 'bottom', 'top', '1', '0..1']],
+    edges: [['fail', 'remed', 'FK', 'bottom', 'top', '1', '0..1'],
+      ['remed', 'row', 'FK', 'right', 'right', '1', '0..*']],
   },
   '02-oci-tags': {
     width: 1600, height: 1100,

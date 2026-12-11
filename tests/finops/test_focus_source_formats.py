@@ -119,10 +119,18 @@ class SourceFormatTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(fields.encode()).hexdigest(),
                              fixture['formats'][str(count)]['pipeline_field_list_sha256'])
 
-    def test_legacy_runtime_logic_is_byte_equivalent_after_selection(self):
+    def test_legacy_conversions_and_worker_flow_are_preserved(self):
         fixture = json.loads((Path(__file__).parent / 'fixtures/focus_source_formats.json').read_text())
         for filename, digest in fixture['legacy_runtime_sha256'].items():
             source = preprocess((INTERNAL / filename).read_text(), 49)
+            if filename == '02a_install_remediation_api.sql':
+                # The shared duplicate decision intentionally changes; conversion,
+                # admission and file-state code before INSERT_ROW stays identical.
+                source = source.rsplit('  PROCEDURE INSERT_ROW(', 1)[0]
+                digest = fixture['legacy_row_api_before_insert_sha256']
+            else:
+                # Both workers only add the new identical-duplicate manual code.
+                source = source.replace('-20873,-20877)', '-20873)')
             self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), digest, filename)
         path = SQL / '02_providers/OCI/01_tags/01_tag_values/internal/02_create_oci_tag_value_api.sql'
         source = preprocess(path.read_text(), 49)

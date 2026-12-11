@@ -526,5 +526,6 @@
     "03_install_row_remediation.sql": "33fe6b89d2a6e872d784f123b4ecc52a9528dd37e3785f91da357955be50d06a",
     "04_install_recovery.sql": "3060e1a036be63f58d2c59093403377dce990480131a5a06f4dc73703d411251"
   },
-  "legacy_tag_api_sha256": "1cb50ec8eb5a879b7783a49d1a40133d2516e002420f7e99a4fefd81f62faec9"
+  "legacy_tag_api_sha256": "1cb50ec8eb5a879b7783a49d1a40133d2516e002420f7e99a4fefd81f62faec9",
+  "legacy_row_api_before_insert_sha256": "016ef513979a76f475ee6c5b37b7b4e744b837ac6d3ec0089c9ee9ad81968609"
 }

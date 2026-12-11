@@ -92,6 +92,6 @@
 <text class="attribute" x="668" y="1091">PK/FK  SOURCE_NAME_HASH</text>
 <text class="attribute" x="668" y="1120">PK  ORIGINAL_CHARGEPERIODSTART</text>
 <text class="attribute" x="668" y="1149">PK  ORIGINAL_REFERENCE</text>
-<text class="attribute" x="668" y="1178">FINAL_REFERENCE / OUTCOME</text>
-<text class="attribute" x="668" y="1207">RAW_ROW_JSON / CREATED_AT</text>
+<text class="attribute" x="668" y="1178">PK  FINAL_REFERENCE</text>
+<text class="attribute" x="668" y="1207">OUTCOME / RAW_ROW_JSON / CREATED_AT</text>
 </svg>
