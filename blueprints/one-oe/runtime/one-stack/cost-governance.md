@@ -24,7 +24,7 @@ If your organization requires tags, check that workloads also tag the resources 
 <details>
 <summary>Deployment notes for specific modules</summary>
 
-- **Orchestrator:** Use v2.4.1 or later to set [tag defaults](https://docs.oracle.com/en-us/iaas/Content/Tagging/Tasks/managingtagdefaults.htm) on compartments created in the same deployment.
+- **Orchestrator:** Use v2.4.2 to set [tag defaults](https://docs.oracle.com/en-us/iaas/Content/Tagging/Tasks/managingtagdefaults.htm) on compartments created in the same deployment.
 - **Workloads:** OCVS v1.1.0 skips cost tags on SDDCs and VLANs. Compute/Storage v0.2.9 relies on OCI to propagate instance tags. If your deployment requires tags, verify them on the primary network interface and boot volume.
 - **IAM groups:** In a combined deployment, Blueprint Factory skips cost tags on classic IAM groups. New project-admin groups receive environment and project tags. With default membership settings, IAM v0.3.5 preserves existing tags on previously managed identity-domain groups.
 

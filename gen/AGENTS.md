@@ -428,7 +428,7 @@ Config mode validates required fields during normalization. `config.environments
 
 ## 11. Platform Topology Rules
 
-Hybrid connectivity is a top-level add-on, not a platform or workload extension. Its contract lives in `gen/addons/oci-hybrid-connectivity/AGENTS.md`. The composition combines its route entries/overlays with RPC before hub, spoke and platform integration. Both automatic VPN tunnel attachments and private FastConnect attachments receive custom ingress tables via Networking v0.9.0 selectors. Inline values pass through to network outputs; do not log them or introduce a separate secret-file workflow.
+Hybrid connectivity is a top-level add-on. Its contract lives in `gen/addons/oci-hybrid-connectivity/AGENTS.md`. The composition combines its route entries/overlays with RPC before hub, spoke and platform integration. The generator assigns the ingress table with `drg_route_table_id` on each VPN tunnel and provisioned private FastConnect circuit. Inline values pass through to network outputs and must stay out of logs.
 
 - `topology.libsonnet` is the single source of truth for environment labels, DNS short codes, platform placement, and security-target eligibility.
 - `topology.libsonnet` owns both raw environment metadata and semantic ordering helpers such as preferred environment precedence.
