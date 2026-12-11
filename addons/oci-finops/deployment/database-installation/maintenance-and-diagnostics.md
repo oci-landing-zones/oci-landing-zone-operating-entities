@@ -135,6 +135,14 @@ WHERE JOB_NAME = 'FINOPS_CORE_DAILY';
 
 ## OCI failed files and automatic PK remediation
 
+For a single detailed read-only report, connect as the ingestion schema owner (`FOCUSPLATFORM`) and run from `sql/install`:
+
+```sql
+@../monitoring/10_oci_remediation_diagnostic.sql
+```
+
+The standalone report covers Scheduler and coordinator runs, pipeline file states, remediation attempts and file totals, remaining stage rows, manual review, underlying errors, generation identity, and landing/MV row counts. It requires no parameters or external scripts and works with either native source format. It saves `finops_remediation_diagnostic_<UTC timestamp>.log` in the current client directory. Exact counts and tracking-table scans can take time on large datasets. It does not start recovery, jobs or pipelines or change database data; inspect any reported SQL errors before treating the output as complete.
+
 `OCI_FOCUS_REMED_TIMESTAMP` accepts ten timestamp format families independently
 of the current pipeline masks: date only (`YYYY-MM-DD`); UTC timestamps ending
 in `Z` with minutes, seconds, or fractional seconds; and timestamps with an
