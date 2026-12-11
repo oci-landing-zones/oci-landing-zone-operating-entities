@@ -17,6 +17,8 @@ Because some of these new features, some variables has been updated.
 
 This document is intended to guide any user with existing configurations of previous versions of the OCI LZ orchestrator to update their configs and orchestrator code. In this way you will be able to keep receiving orchestrator updates that might fix previous bugs and will unlock the capabilities to unlock the management of the services of your interest for the LZ withing the same configuration approach.
 
+For CLI and Resource Manager upgrades, review the release notes for every version between your current pin and v2.4.2. If the stack manages VPN or private FastConnect attachments, migrate the DRG route table assignments in the same plan as the Orchestrator upgrade. Check that the plan keeps the existing OCI attachments. [Orchestrator release notes](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/blob/v2.4.2/RELEASE-NOTES.md)
+
 &nbsp; 
 
 ## **2. Upgrading configuration.**
@@ -94,23 +96,14 @@ Once you've updated your JSON configuration files, you need to update the config
 
 Clone the new version of the repository, initialize the configuration to download the dependent Terraform core modules and you're ready to run your plan/apply.
 
-To clone the repository do:
+Use the same Terraform entry point and state as the existing deployment. The `-var-file` examples below are for a legacy root-module deployment. For an existing `rms-facade` deployment, keep the facade's configuration and dependency file inputs. VPN planning requires the facade. Review state migration separately if an existing root deployment needs to move to it. [Orchestrator CLI examples](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.4.2#deploying-with-terraform-cli)
 
+Clone the pinned release.
 ```
-git clone git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
-```
-
-Cloning the pinned release:
-```
-git clone --branch v2.2.0 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
+git clone --branch v2.4.2 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
 ```
 
-For cloning a specific release, use `--branch <version>`. In a Terraform module source URL, use `?ref=<version>` instead.
-
-E.g.:
-```
-git clone --branch v2.2.0 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
-```
+For a Terraform module source URL, use `?ref=v2.4.2`.
 
 Initialize:
 
@@ -123,19 +116,18 @@ terraform plan \
 -var-file ../examples/oci-open-lz/op01_manage_shared_services/oci-credentials.tfvars.json \
 -var-file ../examples/oci-open-lz/op01_manage_shared_services/open_lz_shared_identity.auto.tfvars.json \
 -var-file ../examples/oci-open-lz/op01_manage_shared_services/open_lz_shared_network.auto.tfvars.json \
--state ../examples/oci-open-lz/op01_manage_shared_services/terraform.tfstate
+-state ../examples/oci-open-lz/op01_manage_shared_services/terraform.tfstate \
+-out=upgrade.tfplan
 ```
 
-***NOTE: Pay attention to the plan output to check that none resources are going to be destroyed and re-created, as it should not.***
+Review the saved plan and resolve unexpected replacements or deletes. The v2.4.2 hybrid migration can recreate Terraform attachment-management entries while retaining the existing OCI attachments. Keep plans and state backups in private storage because they can contain sensitive values.
 
-Run ```terraform apply``` with the IAM and Network configuration.
+Apply the saved plan against the existing state.
 
 ```
 terraform apply \
--var-file <location to your credentials file>/oci-credentials.tfvars.json \
--var-file <location to your identity JSON file>/<identity>.auto.tfvars.json \
--var-file <location to your identity JSON file>/<network>.auto.tfvars.json \
--state <location to your identity JSON file>/terraform.tfstate
+-state ../examples/oci-open-lz/op01_manage_shared_services/terraform.tfstate \
+upgrade.tfplan
 ```
 
 &nbsp; 
@@ -172,12 +164,12 @@ Here you have the details to backup the different elements:
 
 To update the configuration, follow these steps:
 
-1. **Download the new orchestrator**. Access [this](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.2.0.zip) link and download in the new repository contents in your computer.
+1. **Download the new orchestrator**. Access [this](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip) link and download in the new repository contents in your computer.
    
 2. **Edit the stack**. On your stack, click on the *Edit* button and click on *Edit stack*. 
    * ***Stack information section***:
      * Drop the zip file that you've just downloaded in the *Drop a .zip file* rectangle.
-     * In the *Working directory*, select the *terraform-oci-landing-zones-orchestrator-main/rms-facade*.
+     * In the *Working directory*, select the *terraform-oci-modules-orchestrator-2.4.2/rms-facade*.
      * In the *Terraform version* dropdown list, select the "1.5.x" version. Confirm clicking in *Yes* button the Terraform version change dialog box when appears. This step should look like this:
     ![ORM-Stack-information](/commons/images/ORM-Stack-information.jpg)
      * Click *Next*.
@@ -193,11 +185,11 @@ To update the configuration, follow these steps:
     ![ORM-Review](/commons/images/ORM-Review.jpg)
      * Click *Next*.
 
-3. **Update the configuration files**. Ensure that you followed the section [2. Upgrading configuration](#2-upgrading-configuration) in this document and you uploaded the updated configuration files in the location configured in the stack (GitHub, OSS, other.).
+3. **Update the configuration files**. Apply the configuration changes for the versions you are upgrading from, including the v2.4.2 attachment migration for any existing VPN or private FastConnect connections. Upload the updated files to the stack's configuration source. [Orchestrator v2.4.2 release notes](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/releases/tag/v2.4.2)
    
-4. **Run the plan**. Just click on the *Plan* button in the stack. ***Pay LOT of attention to the output of the plan***. You should just see some changes in some freeform_tags that are being introduced with the version of the Terraform code module used (not any destruction/creation of resources). You also would be able to see the modules renaming mentioned in the section 2.4.
+4. **Run the plan**. Select *Plan* in the stack. Review resource moves, replacements and changes against the release notes and your intended configuration. Resolve any unexpected changes before applying.
 
-5. **Run the apply**. Just click on the *Apply* button in the stack. You should just see some changes in some freeform_tags that are being introduced with the version of the Terraform code module used (not any destruction/creation of resources). You also would be able to see the modules renaming mentioned in the section 2.4. Once performed this step, you'll be running the new code and updated configuration. Modify any other stack/operation using old orchestrator version, to have full coherence in your infrastructure.
+5. **Run the apply**. In **Apply job plan resolution**, select the latest plan job by name after confirming it is the plan you reviewed. Repeat the plan and review for each stack that you upgrade. [Resource Manager apply jobs](https://docs.oracle.com/en-us/iaas/Content/ResourceManager/Tasks/create-job-apply.htm)
 
 
 &nbsp; 

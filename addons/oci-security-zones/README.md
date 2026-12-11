@@ -39,7 +39,7 @@ Blueprint Factory users can set `security_targets` in the complete source config
 |---|---|---|---|
 | Production | [Configuration](./security_zones_environment_cis1.json) | [Configuration](./security_zones_environment_cis2.json) | `cmp_lz_prod` |
 
-Use **one configuration file per add-on stack**, containing all selected environments under one `security_zones_configuration` root. Do not load both CIS alternatives into the same stack. The files use the [OCI Landing Zone Orchestrator v2.2.0](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.2.0).
+Use **one configuration file per add-on stack**, containing all selected environments under one `security_zones_configuration` root. Do not load both CIS alternatives into the same stack. The files use the [OCI Landing Zone Orchestrator v2.4.2](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.4.2).
 
 **To add another environment**, such as preproduction, test or development:
 
@@ -126,9 +126,9 @@ Oracle lists Security Zones and recipes as [regional resources](https://docs.ora
 
 ### 4.1. OCI Resource Manager
 
-Configuration contract checked against **Orchestrator v2.2.0**.
+Configuration contract checked against **Orchestrator v2.4.2**.
 
-Use a dedicated Resource Manager stack with the pinned Orchestrator [rms-facade](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.2.0/rms-facade) source. Stage the reviewed configuration and dependency file in a customer-controlled **private OCI Object Storage bucket**, accessible from the stack. Keep that bucket's location consistent with the facade's Object Storage provider configuration.
+Use a dedicated Resource Manager stack with the pinned Orchestrator [rms-facade](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.4.2/rms-facade) source. Stage the reviewed configuration and dependency file in a customer-controlled **private OCI Object Storage bucket**, accessible from the stack. Keep that bucket's location consistent with the facade's Object Storage provider configuration.
 
 Set the tenancy, deployment region and authorized execution identity for that stack. For a private bucket source, configure:
 

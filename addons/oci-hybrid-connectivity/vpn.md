@@ -159,7 +159,7 @@ Both tunnels reference the custom DRG route table (`DRGRT-FRA-LZ-HUB-HC-KEY`) de
 },
 ```
 
-The configuration values shown above are examples based on the reference architecture. Update the CPE public IP address, BGP parameters, network CIDR blocks, and resource references to match your environment. The configuration blocks must be included in their corresponding sections of the `network.json` file before being used for Terraform deployment.
+The configuration values shown above are examples based on the reference architecture. Update the CPE public IP address, BGP parameters, network CIDR blocks, and resource references to match your environment. Include the blocks in their corresponding sections of `network.json`. For both Terraform CLI and Resource Manager, deploy VPN configurations through the Orchestrator v2.4.2 `rms-facade`. [Hybrid connectivity deployment and upgrade instructions](../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#97-routing-keys-and-deployment)
 
 &nbsp;
 
