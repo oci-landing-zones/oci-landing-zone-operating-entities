@@ -327,6 +327,16 @@ suite "one_oe_hub_e" {
       command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
     }
 
+    assert "lz_security_admin_cannot_update_prod_app_nsg" {
+      type              = "permission"
+      depends_on        = ["lz_security_admin_can_read_prod_app_nsg", "lz_security_admin_can_list_prod_app_nsg_rules", "network_admin_can_update_prod_app_nsg"]
+      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
+      group             = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
+      readiness_command = "oci network nsg get --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
+      command           = "oci network nsg update --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id} --display-name permission-probe-prod-app-${suffix} --force"
+      expect            = "fail"
+    }
+
     assert "prod_web_reaches_prod_app_tcp_80" {
       type = "tcp"
       source_endpoint = {
