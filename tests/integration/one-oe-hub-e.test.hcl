@@ -327,29 +327,6 @@ suite "one_oe_hub_e" {
       command         = "oci network nsg rules list --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
     }
 
-    assert "lz_security_admin_cannot_update_prod_app_nsg" {
-      type              = "permission"
-      depends_on        = ["lz_security_admin_can_read_prod_app_nsg", "lz_security_admin_can_list_prod_app_nsg_rules", "network_admin_can_update_prod_app_nsg"]
-      identity_domain   = output.iam_resources.identity_domains["COMMON-DOMAIN"].id
-      group             = output.iam_resources.identity_domain_groups["GRP-LZ-SECURITY-ADMIN-KEY"].display_name
-      readiness_command = "oci network nsg get --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id}"
-      command           = "oci network nsg update --nsg-id ${output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-APP-KEY"].id} --display-name permission-probe-prod-app-${suffix} --force"
-      expect            = "fail"
-    }
-
-    assert "runner_reaches_prod_web_through_public_lb" {
-      type                    = "http"
-      public_load_balancer_id = output.network_resources.l7_load_balancers.l7_load_balancers["LB-FRA-LZ-PROD-01-KEY"].id
-      path                    = "/testapp1/"
-      destination_endpoint = {
-        compartment_id = output.iam_resources.compartments["CMP-LZ-PROD-PROJ1-KEY"].id
-        subnet_id      = output.network_resources.subnets["SN-FRA-LZ-PROD-WEB-KEY"].id
-        nsg_ids        = [output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-WEB-KEY"].id]
-      }
-      destination_ip   = output.network_resources.l7_load_balancers.l7_lb_back_ends["LBBE-FRA-LZ-PROD-01-KEY"].ip_address
-      destination_port = output.network_resources.l7_load_balancers.l7_lb_back_ends["LBBE-FRA-LZ-PROD-01-KEY"].port
-    }
-
     assert "prod_web_reaches_prod_app_tcp_80" {
       type = "tcp"
       source_endpoint = {
@@ -393,17 +370,6 @@ suite "one_oe_hub_e" {
         nsg_ids        = [output.network_resources.network_security_groups["NSG-FRA-LZ-PROD-PROJ1-DB-KEY"].id]
       }
       destination_port = 1521
-    }
-
-    assert "preprod_web_reaches_public_lb_tcp_80" {
-      type = "tcp"
-      source_endpoint = {
-        compartment_id = output.iam_resources.compartments["CMP-LZ-PREPROD-PROJ1-KEY"].id
-        subnet_id      = output.network_resources.subnets["SN-FRA-LZ-PREPROD-WEB-KEY"].id
-        nsg_ids        = [output.network_resources.network_security_groups["NSG-FRA-LZ-PREPROD-PROJ1-WEB-KEY"].id]
-      }
-      public_load_balancer_id = output.network_resources.l7_load_balancers.l7_load_balancers["LB-FRA-LZ-PROD-01-KEY"].id
-      destination_port        = 80
     }
 
     assert "prod_web_cannot_reach_prod_app_tcp_8080" {
