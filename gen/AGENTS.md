@@ -54,7 +54,8 @@ gen/
 │   │   ├── project_policies.libsonnet
 │   │   └── tenancy_policies.libsonnet
 │   ├── security.libsonnet
-│   ├── observability.libsonnet
+│   ├── observability.libsonnet  # Select scopes and compose the CIS variants
+│   ├── observability/           # Alarms, events and topics, audit connectors, and flow logs
 │   └── governance.libsonnet
 │
 ├── workload-extensions/         # Pluggable extensions (extension-specific docs may have AGENTS.md)
@@ -412,7 +413,7 @@ Evaluates `landing_zone_multi.jsonnet` with a user-supplied config file. Produce
 
 Regional DR uses ordinary config mode twice. The complete home source defines the X-RPC acceptor and `dr_region` for the DR Object Storage key-use grant. The regional DR source defines the requester and uses `stack_scope: 'regional'`. Generate each source independently into a different output directory and deploy it with a separate stack or state. Regional scope supports platforms and registered extensions and retains their extra outputs and regional security contributions. The CIS2 security file creates DR-local Vaults and keys; Vault grant blocks are removed because their downstream module creates home-region IAM policies. The complete home stack owns all matching compartment, governance, and extension IAM prerequisites. IAM, governance, Cloud Guard, Security Zones, home-region events, and cross-tenancy RPCs remain excluded from regional output.
 
-Regional base observability filtering belongs in `builders/observability.libsonnet` before extension contributions are merged, so extension-owned alarms, topics, and other observability resources are retained. `stack_outputs.libsonnet`, called by `landing_zone_multi.jsonnet`, owns scope-aware output selection and removes home-owned security fields after extension security contributions are merged.
+The base observability builder composes regional alarms, topics, events and audit resources before assembly merges extension contributions. The corresponding resource modules live in `builders/observability/`. Both the base builder and the ExaCS multi-stack publisher supply their logging scopes to `flow_logs.libsonnet`. After contributions merge, `lib/explicit_flow_logs.libsonnet` resolves the declarations against each stack's final network. `stack_outputs.libsonnet`, called by `landing_zone_multi.jsonnet`, owns scope-aware file selection and removes home-owned security fields after extension security contributions merge.
 
 For customer-use artifact placement and deployment defaults, follow root `AGENTS.md`. This generator guide defines emitted files and generator behavior only.
 

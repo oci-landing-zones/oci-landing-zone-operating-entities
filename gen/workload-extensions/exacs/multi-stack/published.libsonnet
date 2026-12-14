@@ -1,5 +1,5 @@
 local assemble = import '../../../assemble.libsonnet';
-local cost_tags = import '../../../lib/cost_tags.libsonnet';
+local flow_logs = import '../../../builders/observability/flow_logs.libsonnet';
 local explicit_flow_logs = import '../../../lib/explicit_flow_logs.libsonnet';
 local publication_network = import '../../../lib/publication_network.libsonnet';
 local render_context = import '../../../render_context.libsonnet';
@@ -18,12 +18,9 @@ local network(categories) = {
     local n = ctx.n;
     local common = publication(ctx, products.exacs, exacs, descriptions, 'EXACS multi-stack');
     local networked = [
-      local scope = result.render_params.topology;
-      local key = publication_network.category_key(scope);
       {
-        scope: scope,
-        key: key,
-        category: result.contributions.network.network_configuration.network_configuration_categories[key],
+        scope: result.render_params.topology,
+        categories: result.contributions.network.network_configuration.network_configuration_categories,
       }
       for result in common.networked_results
     ];
@@ -36,51 +33,36 @@ local network(categories) = {
       if std.get(table.route_rules[route_key], 'network_entity_key', inc_hidden=false) == drg_key
     ];
     local stage(drop_drg_routes=false) = network({
-      [entry.key]: publication_network.network_category(
-        entry.category,
-        n,
-        route_keys_to_drop=if drop_drg_routes then drg_route_keys(entry.category) else [],
-        strip_nat_gateways=false
-      )
+      [key]:
+        local category = entry.categories[key];
+        publication_network.network_category(
+          category,
+          n,
+          route_keys_to_drop=if drop_drg_routes then drg_route_keys(category) else [],
+          strip_nat_gateways=false
+        )
       for entry in networked
+      for key in std.objectFields(entry.categories)
     });
-    local extension_keys = [entry.key for entry in networked];
+    local extension_keys = [key for entry in networked for key in std.objectFields(entry.categories)];
     local final_network = stage();
     local full_network = assemble(ctx).network;
     local full_categories = full_network.network_configuration.network_configuration_categories;
 
-    local security_compartment = n.key_global('CMP', ['SECURITY']);
-    local flow_logging = std.foldl(
-      function(logging, entry)
-        local scope = entry.scope;
-        local segments = scope.key_segments + ['PLATFORM', scope.platform_name];
-        local group_key = n.key_global('LGRP', segments + ['VCN', 'FLOW']);
-        local tags = cost_tags.field(ctx.config, 'observability', scope.scope_name);
-        logging + {
-          flow_logs+: {
-            [n.key_global('LOG', segments + [resource, 'FLOW'])]: tags + {
-              log_group_id: group_key,
-              target_compartment_ids: [scope.network_compartment_key],
-              target_resource_type: resource,
-            }
-            for resource in ['subnet', 'vcn']
-          },
-          log_groups+: {
-            [group_key]: tags + {
-              name: n.display_global('lgrp', scope.name_segments + [scope.platform_name, 'vcn', 'flow']),
-              compartment_id:
-                if scope.scope_type == 'shared' then security_compartment
-                else n.key_global('CMP', scope.key_segments + ['SECURITY']),
-            },
-          },
-        },
-      networked,
-      {}
-    );
-    local logging_overlay = if std.length(networked) == 0 then {} else {
-      logging_configuration+: cost_tags.field(ctx.config, 'observability', field='default_defined_tags') + {
-        default_compartment_id: security_compartment,
-      } + flow_logging,
+    local logging_scopes = [
+      local scope = entry.scope;
+      {
+        key_segments: scope.key_segments + ['PLATFORM', scope.platform_name],
+        name_segments: scope.name_segments + [scope.platform_name],
+        environment: scope.scope_name,
+        compartment_id: scope.network_compartment_key,
+        security_compartment_id:
+          n.key_global('CMP', (if scope.scope_type == 'shared' then [] else scope.key_segments) + ['SECURITY']),
+      }
+      for entry in networked
+    ];
+    local logging_overlay = if std.length(logging_scopes) == 0 then {} else {
+      logging_configuration+: flow_logs(ctx.config, n, logging_scopes),
     };
 
     {

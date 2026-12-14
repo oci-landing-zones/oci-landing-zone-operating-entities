@@ -40,6 +40,12 @@ flowchart TD
 
 The hub definitions supply ordered subnet defaults, option validation, DRG transit and spoke internet egress. Each hub renderer selects subnet access, firewall resources and route rules. `hub/hub_network.libsonnet` applies those choices to the shared VCN and DRG structure. RPC owns remote peering, and the hybrid builder owns VPN and FastConnect resources and their connection-level route-table assignments.
 
+## Observability
+
+`builders/observability.libsonnet` selects the shared and environment scopes and composes the CIS variants. In its `observability/` directory, `alarms.libsonnet` owns metric thresholds and monitored compartments, `notifications.libsonnet` pairs event rules with topics and recipients, and `audit.libsonnet` builds the audit bucket and service connector for the selected region scope and CIS level.
+
+Flow logging has two steps. First, `builders/observability/flow_logs.libsonnet` builds log groups and declares which network compartments to monitor. The base builder supplies environment and shared scopes. The ExaCS multi-stack publisher supplies the networked platforms in its extension stack. Then `lib/explicit_flow_logs.libsonnet` matches those declarations to VCN and subnet keys in the network that stack deploys. This keeps the ExaCS logs tied to the extension network even when Hub Post includes additional routes.
+
 ## Stack and publication ownership
 
 `stack_outputs.libsonnet(domains)` selects filenames and produces deployable views according to CIS level and stack scope. Regional projection keeps local Vaults and keys and removes home-owned grant fields after extension security contributions merge. Regional base observability selects its buckets, alarms and topics before extensions merge. Selecting regional output leaves IAM and governance unevaluated.
@@ -60,6 +66,8 @@ The DR network entrypoints select the assembled network. DR security and observa
 | Private platform VCNs and shared spoke route rules | `builders/workload_network.libsonnet` |
 | Network merge order, attachment and spoke rendering | `builders/network.libsonnet`, `builders/hub_integration.libsonnet`, `builders/network_spokes.libsonnet` |
 | Domain merge order and extension registration | `assemble.libsonnet` |
-| IAM, security, observability or governance resources | The corresponding module in `builders/`. IAM subdomains live in `builders/iam/` |
+| IAM, security or governance resources | The corresponding module in `builders/`. IAM subdomains live in `builders/iam/` |
+| Alarm thresholds, event rules and recipients, audit collection | `builders/observability/alarms.libsonnet`, `notifications.libsonnet` and `audit.libsonnet`, respectively |
+| Flow log declarations and resolution against deployed networks | `builders/observability/flow_logs.libsonnet` and `lib/explicit_flow_logs.libsonnet` |
 | Complete/regional filename selection and post-merge projection | `stack_outputs.libsonnet` |
 | Published artifact shape | The family's entrypoint or output adapter |
