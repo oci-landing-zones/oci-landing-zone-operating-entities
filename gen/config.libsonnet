@@ -7,18 +7,13 @@ local subnet_utils = import 'lib/subnets.libsonnet';
 local validation = import 'lib/validation.libsonnet';
 local cost_governance = import 'lib/cost_governance.libsonnet';
 local identity_domain = import 'lib/identity_domain.libsonnet';
+local scope_inventory = import 'lib/scope_inventory.libsonnet';
+local hub_definitions = import 'hub/definitions.libsonnet';
 local hybrid_contract = import 'addons/oci-hybrid-connectivity/config.libsonnet';
 local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
 
 {
-  local hub_subnet_order = {
-    hub_e: ['lb', 'mgmt', 'mon', 'dns'],
-    hub_b: ['lb', 'fw', 'mgmt', 'mon', 'dns'],
-    hub_a: ['fw-dmz', 'lb', 'fw-int', 'mgmt', 'mon', 'dns'],
-    hub_c: ['untrust', 'trust', 'lb', 'mgmt', 'mon', 'dns'],
-    hub_d: ['untrust', 'trust', 'lb', 'mgmt', 'mon', 'dns', 'ha'],
-  },
-  local supported_hub_kinds = std.objectFields(hub_subnet_order),
+  local supported_hub_kinds = std.objectFields(hub_definitions),
   local supported_realms = std.objectFields(constants),
   local supported_stack_scopes = ['complete', 'regional'],
 
@@ -138,17 +133,10 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
       for connection_name in std.objectFields(values)
     },
 
-  local normalize_auto_subnet_network(network, label, subnet_names) =
-    local vcn = required_vcn(network, label);
-    network {
-      vcn: vcn,
-      subnets:
-        if std.objectHas(network, 'subnets') then
-          subnet_utils.validate_named_subnets(network.subnets, '%s.subnets' % label, vcn)
-        else subnet_utils.auto_subnets_24(vcn, subnet_names),
-    },
+  normalize(config):: $.prepare(config).config,
 
-  normalize(config)::
+  // Returns the normalized config and its addressable environment and platform scopes.
+  prepare(config)::
     local hub = validation.required_object(config, 'hub', 'config.hub');
     local identity_domains = identity_domain.normalize(std.get(config, 'identity_domains', {}));
     // Validate the domain settings even when a regional stack skips IAM.
@@ -156,6 +144,7 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
     local hub_kind = validation.required(hub, 'kind', 'config.hub.kind');
     assert std.member(supported_hub_kinds, hub_kind) :
            'config.hub.kind must be one of: %s' % std.join(', ', supported_hub_kinds);
+    local hub_model = hub_definitions[hub_kind];
     local hub_network = validation.required_object(hub, 'network', 'config.hub.network');
     local environments =
       if std.objectHas(config, 'environments') then
@@ -243,32 +232,13 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
         }
       else null;
 
-    local hub_subnet_keys = hub_subnet_order[hub_kind];
+    local hub_subnet_keys = [subnet.name for subnet in hub_model.subnets];
     local hub_subnet_label = 'config.hub.network.subnets for %s' % hub_kind;
     local hub_vcn = required_vcn(hub_network, 'config.hub.network');
     local hub_subnets =
       if std.objectHas(hub_network, 'subnets') then
         subnet_utils.validate_subnet_map(hub_network.subnets, hub_subnet_keys, hub_subnet_label, hub_vcn)
-      else subnet_utils.auto_subnets(hub_vcn, [
-        { name: name, size: if hub_kind == 'hub_d' && name == 'ha' then '/28' else '/24' }
-        for name in hub_subnet_keys
-      ]);
-    local floating_ip_targets =
-      if !std.objectHas(hub, 'floating_ip_targets') || hub.floating_ip_targets == null then null
-      else
-        assert hub_kind == 'hub_d' : 'config.hub.floating_ip_targets is only supported with hub_d';
-        local values = validation.allowed_keys(
-          validation.object(hub.floating_ip_targets, 'config.hub.floating_ip_targets'),
-          'config.hub.floating_ip_targets', ['trust', 'untrust']
-        );
-        {
-          [zone]:
-            local value = validation.required(values, zone, 'config.hub.floating_ip_targets.%s' % zone);
-            assert std.type(value) == 'string' && value != '' :
-              'config.hub.floating_ip_targets.%s must be a non-empty string' % zone;
-            value
-          for zone in ['trust', 'untrust']
-        };
+      else subnet_utils.auto_subnets(hub_vcn, hub_model.subnets);
     local remote_peering_connections =
       if std.objectHas(config, 'remote_peering_connections') &&
          config.remote_peering_connections != null then
@@ -357,8 +327,8 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
         else 'vcn';
       assert routing == 'vcn' || routing == 'hub' :
         'Environment %s.project_network.subnet_routing must be one of: vcn, hub' % env_name;
-      assert !(routing == 'hub' && hub_kind == 'hub_e') :
-        'Environment %s.project_network.subnet_routing hub is not supported with hub_e' % env_name;
+      assert !(routing == 'hub' && hub_model.direct_drg_routing) :
+        'Environment %s.project_network.subnet_routing hub is not supported with %s' % [env_name, hub_kind];
       project_network {
         subnet_routing: routing,
         network+: {
@@ -367,7 +337,7 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
         },
       };
 
-    local norm_envs = {
+    local environment_scopes = {
       [env_name]:
         local env = validation.object(environments[env_name], 'Environment %s' % env_name);
         assert !std.objectHas(env, 'shared_project_network') :
@@ -382,100 +352,72 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
           if std.objectHas(env, 'projects') then
             validation.object(env.projects, 'Environment %s.projects' % env_name)
           else {};
+        local project_names = std.objectFields(raw_projects);
+        local projects = {
+          [name]: validation.object(raw_projects[name], 'Environment %s.projects.%s' % [env_name, name])
+          for name in project_names
+        };
         local projects_with_subnets = [
           project_name
-          for project_name in std.objectFields(raw_projects)
-          if std.objectHas(
-            validation.object(
-              raw_projects[project_name],
-              'Environment %s.projects.%s' % [env_name, project_name]
-            ),
-            'subnets'
-          )
+          for project_name in project_names
+          if std.objectHas(projects[project_name], 'subnets')
         ];
         assert raw_project_network != null || std.length(projects_with_subnets) == 0 :
           'Environment %s.projects.%s.subnets requires project_network' % [
             env_name,
             projects_with_subnets[0],
           ];
-        local normalized_projects =
-          if std.objectHas(env, 'projects') then
-            {
-              [project_name]:
-                local project = validation.object(
-                  raw_projects[project_name],
-                  'Environment %s.projects.%s' % [env_name, project_name]
-                );
-                project + if std.objectHas(project, 'subnets') then {
-                  subnets: subnet_utils.validate_named_subnets(
-                    project.subnets,
-                    'Environment %s.projects.%s.subnets' % [env_name, project_name],
-                    normalized_project_network.network.vcn
-                  ),
-                } else {}
-              for project_name in std.objectFields(raw_projects)
-            }
-          else {};
-        local all_project_subnets =
-          if normalized_project_network == null then []
-          else [
-            { label: 'Environment %s shared subnet %s' % [env_name, subnet_name], cidr: normalized_project_network.network.subnets[subnet_name] }
-            for subnet_name in std.objectFields(normalized_project_network.network.subnets)
-          ] + std.flattenArrays([
-            [
-              { label: 'Environment %s project %s subnet %s' % [env_name, project_name, subnet_name], cidr: normalized_projects[project_name].subnets[subnet_name] }
-              for subnet_name in std.objectFields(normalized_projects[project_name].subnets)
-            ]
-            for project_name in std.objectFields(normalized_projects)
-            if std.objectHas(normalized_projects[project_name], 'subnets')
-          ]);
-        assert normalized_project_network == null || cidrs.assert_non_overlapping(
-          all_project_subnets,
+        local normalized_env = {
+          [key]: env[key]
+          for key in std.objectFields(env)
+          if key != 'project_network' && key != 'projects'
+        } + {
+          [if normalized_project_network != null then 'project_network']: normalized_project_network,
+          [if std.objectHas(env, 'projects') then 'projects']: {
+            [project_name]:
+              local project = projects[project_name];
+              project + if std.objectHas(project, 'subnets') then {
+                subnets: subnet_utils.validate_named_subnets(
+                  project.subnets,
+                  'Environment %s.projects.%s.subnets' % [env_name, project_name],
+                  normalized_project_network.network.vcn
+                ),
+              } else {}
+            for project_name in project_names
+          },
+          [if std.objectHas(env, 'platforms') then 'platforms']: {
+            [p_name]: norm_platform(env.platforms[p_name], p_name)
+            for p_name in std.objectFields(env.platforms)
+          },
+        };
+        local scope = scope_inventory.environment(env_name, normalized_env);
+        assert scope.vcn == null || cidrs.assert_non_overlapping(
+          scope.subnets,
           'Environment %s project network subnets' % env_name
         );
-        { [key]: env[key] for key in std.objectFields(env) if key != 'project_network' && key != 'projects' } {
-        [if normalized_project_network != null then 'project_network']:
-          normalized_project_network,
-
-        [if std.objectHas(env, 'projects') then 'projects']: normalized_projects,
-
-        [if std.objectHas(env, 'platforms') then 'platforms']: {
-          [p_name]: norm_platform(env.platforms[p_name], p_name)
-          for p_name in std.objectFields(env.platforms)
-        },
-      }
-      for env_name in std.objectFields(environments)
+        scope
+      for env_name in env_names
     };
-
+    local norm_envs = {
+      [name]: environment_scopes[name].config
+      for name in env_names
+    };
     local norm_shared = if std.objectHas(config, 'shared_platforms') then {
       [p_name]: norm_platform(config.shared_platforms[p_name], p_name)
       for p_name in std.objectFields(config.shared_platforms)
     } else {};
+    local shared_platforms = scope_inventory.platforms(norm_shared);
+    // Keep input field order for overlap diagnostics. Topology orders the same scopes for rendering.
     local env_vcn_entries = std.flattenArrays([
-      local env = norm_envs[env_name];
-      (if std.objectHas(env, 'project_network') then [
-        {
-          label: 'Environment %s shared project network' % env_name,
-          cidr: env.project_network.network.vcn,
-        },
-      ] else [])
-      + (if std.objectHas(env, 'platforms') then [
-           {
-             label: 'Platform %s/%s' % [env_name, p_name],
-             cidr: env.platforms[p_name].network.vcn,
-           }
-           for p_name in std.objectFields(env.platforms)
-           if std.objectHas(env.platforms[p_name], 'network') && env.platforms[p_name].network != null
-         ] else [])
-      for env_name in std.objectFields(norm_envs)
+      local scope = environment_scopes[env_name];
+      (if scope.vcn == null then [] else [scope.vcn])
+      + [platform.vcn for platform in scope.platforms if platform.vcn != null]
+      for env_name in env_names
     ]);
     local shared_vcn_entries = [
-      {
-        label: 'Shared platform %s' % p_name,
-        cidr: norm_shared[p_name].network.vcn,
-      }
-      for p_name in std.objectFields(norm_shared)
-      if std.objectHas(norm_shared[p_name], 'network') && norm_shared[p_name].network != null
+      platform.vcn
+      for platform in shared_platforms
+      if platform.vcn != null
     ];
     local remote_vcn_entries = std.flattenArrays([
       [
@@ -504,27 +446,30 @@ local bastion_contract = import 'addons/oci-bastion/config.libsonnet';
       'Local and remote routed VCN CIDRs'
     );
 
-    config {
-      [if std.objectHas(config, 'identity_domains') then 'identity_domains']: identity_domains,
-      [if std.objectHas(config, 'cost_governance') then 'cost_governance']:
-        cost_governance.normalize(config.cost_governance, projects=cost_governance.project_names({ environments: norm_envs })),
-      bastion: bastion_contract.normalize(if std.objectHas(config, 'bastion') then config.bastion else null),
-      [if std.objectHas(config, 'hybrid_connectivity') then 'hybrid_connectivity']: hybrid,
-      region: region,
-      region_short_name: region_short_name,
-      realm: realm,
-      cis_level: cis_level,
-      stack_scope: stack_scope,
-      dr_region: dr_region,
-      [if notification_emails != null then 'notification_emails']: notification_emails,
-      hub+: {
-        [if floating_ip_targets != null then 'floating_ip_targets']: floating_ip_targets,
-        network+: { subnets: hub_subnets },
+    {
+      environment_scopes: environment_scopes,
+      shared_platforms: shared_platforms,
+      config: config + {
+        [if std.objectHas(config, 'identity_domains') then 'identity_domains']: identity_domains,
+        [if std.objectHas(config, 'cost_governance') then 'cost_governance']:
+          cost_governance.normalize(config.cost_governance, projects=cost_governance.project_names({ environments: norm_envs })),
+        bastion: bastion_contract.normalize(if std.objectHas(config, 'bastion') then config.bastion else null),
+        [if std.objectHas(config, 'hybrid_connectivity') then 'hybrid_connectivity']: hybrid,
+        region: region,
+        region_short_name: region_short_name,
+        realm: realm,
+        cis_level: cis_level,
+        stack_scope: stack_scope,
+        dr_region: dr_region,
+        [if notification_emails != null then 'notification_emails']: notification_emails,
+        hub+: hub_model.normalize_options(hub) + {
+          network+: { subnets: hub_subnets },
+        },
+        [if std.length(std.objectFields(remote_peering_connections)) > 0 then 'remote_peering_connections']:
+          remote_peering_connections,
+        environments: norm_envs,
+        [if security_target_names != null then 'security_targets']: security_target_names,
+        [if std.length(std.objectFields(norm_shared)) > 0 then 'shared_platforms']: norm_shared,
       },
-      [if std.length(std.objectFields(remote_peering_connections)) > 0 then 'remote_peering_connections']:
-        remote_peering_connections,
-      environments: norm_envs,
-      [if security_target_names != null then 'security_targets']: security_target_names,
-      [if std.length(std.objectFields(norm_shared)) > 0 then 'shared_platforms']: norm_shared,
     },
 }

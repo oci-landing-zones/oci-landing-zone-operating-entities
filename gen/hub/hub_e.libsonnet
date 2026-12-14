@@ -128,7 +128,7 @@ function(hub_ctx)
     ],
     post_route_tables: [],
     fw_nsg_key: null,
-    has_spoke_natgw: true,
+    has_spoke_natgw: (import 'definitions.libsonnet').hub_e.spoke_nat_gateway,
     post_route_entity_id: null,
     post_route_entity_desc: null,
   })

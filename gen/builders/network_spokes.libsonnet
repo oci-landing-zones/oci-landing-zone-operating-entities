@@ -18,16 +18,16 @@ function(inputs)
   local lb_cidr = hub_network.subnets.lb;
 
   // Builds a complete VCN category for one environment's project network.
-  local spoke_category(entry, env_config, direct_spoke_peers=[]) =
+  local spoke_category(entry, direct_spoke_peers=[]) =
     local tags(project='notapplicable') = cost_tags.field(inputs.config, 'network', environment=entry.env_name, project=project);
     local environment_tags = tags();
     local key_segments = entry.key_segments;
     local name_segments = entry.name_segments;
     local dns_segments = entry.dns_segments;
     local has_natgw = hub_has_spoke_natgw;
-    local project_network = env_config.project_network;
-    local vcn_cidr = project_network.network.vcn;
-    local subnets = project_network.network.subnets;
+    local scope = entry.inventory;
+    local project_network = scope.config.project_network;
+    local vcn_cidr = scope.vcn.cidr;
     local rt_key = n.key('RT', key_segments + ['PROJ', 'GENERIC']);
     local sl_key = n.key('SL', key_segments + ['PROJ', 'GENERIC']);
     local vcn_key = n.key('VCN', key_segments + ['PROJECTS']);
@@ -36,44 +36,6 @@ function(inputs)
     local default_shared_subnet_names = ['web', 'app', 'db', 'infra'];
     local subnet_dns_suffix(suffix) = if is_qualified then suffix[0:2] else suffix;
 
-    local shared_sn(subnet_name, subnet_index, cidr) = {
-      [n.key('SN', key_segments + [subnet_name])]: environment_tags + {
-        display_name: n.display('sn', name_segments + [subnet_name]),
-        cidr_block: cidr,
-        // Preserve descriptive labels for the four defaults. Other shared
-        // subnet names are customer-authored and may exceed OCI's 15-character
-        // DNS label limit, so use a stable sorted index for those names.
-        dns_label: n.dns_label(
-          ['sn', n.region, 'lz'] + dns_segments + [
-            if std.member(default_shared_subnet_names, subnet_name) then subnet_dns_suffix(subnet_name)
-            else 's%02d' % subnet_index,
-          ]
-        ),
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: rt_key,
-        security_list_keys: [sl_key],
-      },
-    };
-
-    local dedicated_sn(proj_name, project_index, subnet_name, subnet_index, cidr) = {
-      [n.key('SN', key_segments + [proj_name, subnet_name])]: tags(project=proj_name) + {
-        display_name: n.display('sn', name_segments + [proj_name, subnet_name]),
-        cidr_block: cidr,
-        // OCI DNS labels are limited to 15 characters. Stable sorted indexes
-        // avoid coupling that limit to customer-authored project/subnet names.
-        dns_label: n.dns_label(
-          ['sn', n.region, 'lz'] + dns_segments + ['%02d%02d' % [project_index, subnet_index]]
-        ),
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: rt_key,
-        security_list_keys: [sl_key],
-      },
-    };
-
     local hub_tcp_ingress_rule(description, src_cidr, port) =
       common._tcp_ingress_rule(description, src_cidr, port);
 
@@ -81,23 +43,14 @@ function(inputs)
       common._tcp_ingress_rule(description, src_nsg_key, port, src_type='NETWORK_SECURITY_GROUP');
 
     local project_names = topo.project_names(entry);
-    local shared_subnet_names = std.objectFields(subnets);
     local subnet_resource_entries = [
-      {
-        key: n.key('SN', key_segments + [subnet_name]),
-        path: 'project_network.network.subnets.%s' % subnet_name,
+      local segments = if subnet.project == null then [subnet.name] else [subnet.project, subnet.name];
+      subnet + {
+        key: n.key('SN', key_segments + segments),
+        display_name: n.display('sn', name_segments + segments),
       }
-      for subnet_name in shared_subnet_names
-    ] + std.flattenArrays([
-      [
-        {
-          key: n.key('SN', key_segments + [proj_name, subnet_name]),
-          path: 'projects.%s.subnets.%s' % [proj_name, subnet_name],
-        }
-        for subnet_name in std.objectFields(topo.project_subnets(entry, proj_name))
-      ]
-      for proj_name in project_names
-    ]);
+      for subnet in scope.subnets
+    ];
     local subnet_paths_by_resource_key = std.foldl(
       function(acc, candidate)
         if std.objectHas(acc, candidate.key) then
@@ -118,39 +71,35 @@ function(inputs)
         duplicate_key,
         std.join(', ', subnet_paths_by_resource_key[duplicate_key]),
       ];
-    assert std.length(shared_subnet_names) <= 99 :
+    assert std.length(scope.shared_subnets) <= 99 :
       'Environment %s supports at most 99 shared subnets in one project network' % entry.env_name;
-    local shared_subnets = std.foldl(
-      function(acc, subnet_index)
-        local subnet_name = shared_subnet_names[subnet_index];
-        acc + shared_sn(subnet_name, subnet_index + 1, subnets[subnet_name]),
-      if std.length(shared_subnet_names) == 0 then [] else std.range(0, std.length(shared_subnet_names) - 1),
-      {}
-    );
     assert std.length(project_names) <= 99 :
       'Environment %s supports at most 99 projects in one project network' % entry.env_name;
-    local dedicated_subnets = std.foldl(
-      function(acc, project_index)
-        local proj_name = project_names[project_index];
-        local subnet_names = std.objectFields(topo.project_subnets(entry, proj_name));
-        assert std.length(subnet_names) <= 99 :
-          'Environment %s project %s supports at most 99 dedicated subnets' % [entry.env_name, proj_name];
-        acc + std.foldl(
-          function(sacc, subnet_index)
-            local subnet_name = subnet_names[subnet_index];
-            sacc + dedicated_sn(
-              proj_name,
-              project_index + 1,
-              subnet_name,
-              subnet_index + 1,
-              topo.project_subnets(entry, proj_name)[subnet_name]
-            ),
-          if std.length(subnet_names) == 0 then [] else std.range(0, std.length(subnet_names) - 1),
-          {}
-        ),
-      if std.length(project_names) == 0 then [] else std.range(0, std.length(project_names) - 1),
-      {}
-    );
+    local rendered_subnets =
+      local oversized_projects = [project.name for project in scope.projects if std.length(project.subnets) > 99];
+      assert std.length(oversized_projects) == 0 :
+        'Environment %s project %s supports at most 99 dedicated subnets' % [entry.env_name, oversized_projects[0]];
+      {
+        [subnet.key]:
+          local dedicated = subnet.project != null;
+          local subnet_tags = if dedicated then tags(project=subnet.project) else environment_tags;
+          // Keep the standard labels and use sorted indexes to bound the length of custom labels.
+          local dns_suffix =
+            if dedicated then '%02d%02d' % [subnet.project_index, subnet.index]
+            else if std.member(default_shared_subnet_names, subnet.name) then subnet_dns_suffix(subnet.name)
+            else 's%02d' % subnet.index;
+          subnet_tags + {
+            display_name: subnet.display_name,
+            cidr_block: subnet.cidr,
+            dns_label: n.dns_label(['sn', n.region, 'lz'] + dns_segments + [dns_suffix]),
+            dhcp_options_key: 'default_dhcp_options',
+            prohibit_internet_ingress: true,
+            prohibit_public_ip_on_vnic: true,
+            route_table_key: rt_key,
+            security_list_keys: [sl_key],
+          }
+        for subnet in subnet_resource_entries
+      };
 
     local project_nsgs = std.foldl(
       function(acc, proj_name)
@@ -316,7 +265,7 @@ function(inputs)
               ingress_rules: common._icmp_ingress_rules(vcn_cidr, management_cidr=hub_vcn_cidr),
             },
           },
-          subnets: shared_subnets + dedicated_subnets,
+          subnets: rendered_subnets,
           vcn_specific_gateways: {
             service_gateways: {
               [n.key('SGW', key_segments + ['PROJ'])]: environment_tags + {
@@ -338,13 +287,14 @@ function(inputs)
   local categories = {
     ['%d-%s' % [s.index, s.entry.qualified_name]]: spoke_category(
       s.entry,
-      s.env,
-      local current_spoke_vcn_key = n.key('VCN', s.entry.key_segments + ['PROJECTS']);
-      if hub_has_spoke_natgw then [
-        p
-        for p in all_peer_vcn_entries
-        if p.vcn_key != current_spoke_vcn_key
-      ] else []
+      direct_spoke_peers=(
+        local current_spoke_vcn_key = n.key('VCN', s.entry.key_segments + ['PROJECTS']);
+        if hub_has_spoke_natgw then [
+          p
+          for p in all_peer_vcn_entries
+          if p.vcn_key != current_spoke_vcn_key
+        ] else []
+      )
     )
     for s in spoke_env_indexed
   };

@@ -1,7 +1,7 @@
 local cost_tags = import '../../../lib/cost_tags.libsonnet';
 local explicit_flow_logs = import '../../../lib/explicit_flow_logs.libsonnet';
 local extensions = import '../../../extensions.libsonnet';
-local lz = import '../../../landing_zone.libsonnet';
+local assemble = import '../../../assemble.libsonnet';
 local publication_network = import '../../../lib/publication_network.libsonnet';
 local render_context = import '../../../render_context.libsonnet';
 local exacs = import '../exacs.libsonnet';
@@ -19,7 +19,7 @@ local products = import '../../exadb/products.libsonnet';
         extension_type: 'exacs',
         extension_definition: exacs,
         publication_label: 'EXACS multi-stack',
-      } + ctx.extension_routing_context(config.hub.kind == 'hub_e')
+      } + ctx.extension_routing_context()
     );
     local exacs_entries = resolved.entries;
     local extension_state = resolved.state;
@@ -104,7 +104,7 @@ local products = import '../../exadb/products.libsonnet';
       [publication_network.category_key(spec.entry.scope)]: multi_stack_category(spec, true)
       for spec in networked_specs
     };
-    local full_network = lz(config).network;
+    local full_network = assemble(ctx).network;
     local full_network_categories =
       full_network.network_configuration.network_configuration_categories;
     local extension_category_keys = [

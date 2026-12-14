@@ -1,12 +1,12 @@
 // gen/builders/remote_peering.libsonnet
-// Builds config-driven hub remote peering connection overlays.
+// Builds remote peering resources and route contributions.
 //
-// function(params) -> { route_entries, network_overlay }
+// function(params) -> { route_entries, drg_overlay }
 //
 // params.naming: naming object
 // params.connections: normalized top-level remote_peering_connections map
 // params.local_vcn_entries: routed local VCN entries from platforms.libsonnet
-// params.hub_has_spoke_natgw: true for Hub E direct routing, false for firewall hubs
+// params.direct_drg_routing: whether the hub DRG routes directly between attachments
 
 local cost_tags = import '../lib/cost_tags.libsonnet';
 
@@ -19,11 +19,8 @@ function(params)
   local local_vcn_entries =
     if std.objectHas(params, 'local_vcn_entries') then params.local_vcn_entries
     else [];
-  local hub_has_spoke_natgw =
-    if std.objectHas(params, 'hub_has_spoke_natgw') then params.hub_has_spoke_natgw
-    else false;
+  local direct_drg_routing = params.direct_drg_routing;
   local connection_names = std.objectFields(connections);
-  local drg_key = n.key('DRG', ['HUB']);
   local hub_vcn_attachment_key = n.key('DRGATT', ['HUB', 'VCN']);
 
   local has_prefix(value, prefix) =
@@ -154,7 +151,7 @@ function(params)
     };
 
   local rpc_route_distributions =
-    if hub_has_spoke_natgw then {
+    if direct_drg_routing then {
       [entry.drg_route_distribution_key]: tag_fields + {
         display_name: entry.drg_route_distribution_display_name,
         distribution_type: 'IMPORT',
@@ -165,7 +162,7 @@ function(params)
 
   local rpc_route_tables = {
     [entry.drg_route_table_key]:
-      if hub_has_spoke_natgw then tag_fields + {
+      if direct_drg_routing then tag_fields + {
         display_name: entry.drg_route_table_display_name,
         import_drg_route_distribution_key: entry.drg_route_distribution_key,
         is_ecmp_enabled: false,
@@ -187,36 +184,20 @@ function(params)
     for entry in entries
   };
 
-  local routing_overlay =
-    if std.length(entries) == 0 then {}
-    else {
-      network_configuration+: {
-        network_configuration_categories+: {
-          '0-shared'+: {
-            non_vcn_specific_gateways+: {
-              dynamic_routing_gateways+: {
-                [drg_key]+: {
-                  remote_peering_connections: remote_peering_connections,
-                  drg_attachments+: drg_attachments,
-                  drg_route_distributions+: {
-                    [n.key('DRGRD', ['HUB'])]+: {
-                      statements+: hub_rpc_distribution_statements,
-                    },
-                  } + (if hub_has_spoke_natgw then {
-                         [n.key('DRGRD', ['SPOKE'])]+: {
-                           statements+: spoke_rpc_distribution_statements,
-                         },
-                       } else {}) + rpc_route_distributions,
-                  drg_route_tables+: rpc_route_tables,
-                },
-              },
-            },
-          },
-        },
-      },
-    };
-
   {
     route_entries: route_entries,
-    network_overlay: routing_overlay,
+    drg_overlay: if std.length(entries) == 0 then {} else {
+      remote_peering_connections: remote_peering_connections,
+      drg_attachments+: drg_attachments,
+      drg_route_distributions+: {
+        [n.key('DRGRD', ['HUB'])]+: {
+          statements+: hub_rpc_distribution_statements,
+        },
+      } + (if direct_drg_routing then {
+             [n.key('DRGRD', ['SPOKE'])]+: {
+               statements+: spoke_rpc_distribution_statements,
+             },
+           } else {}) + rpc_route_distributions,
+      drg_route_tables+: rpc_route_tables,
+    },
   }

@@ -252,7 +252,7 @@ function(hub_ctx)
     fw_nsg_key: trust_key,
     spoke_ingress_nsg_keys: [trust_key],
     lb_return_nsg_key: n.key('NSG', ['HUB', 'LB']),
-    has_spoke_natgw: false,
+    has_spoke_natgw: (import 'definitions.libsonnet').hub_d.spoke_nat_gateway,
     post_route_entity_id: if targets == null then null else targets.trust,
     post_route_entity_desc: 'the trust floating IP and active firewall',
   })

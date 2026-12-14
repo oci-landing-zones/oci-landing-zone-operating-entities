@@ -318,7 +318,7 @@ function(hub_ctx)
     spoke_ingress_nsg_keys: [n.key('NSG', ['HUB', 'FW', 'INT'])],
     lb_return_nsg_key: n.key('NSG', ['HUB', 'LB']),
 
-    has_spoke_natgw: false,
+    has_spoke_natgw: (import 'definitions.libsonnet').hub_a.spoke_nat_gateway,
 
     post_route_entity_id: nfw_int_key,
     post_route_entity_desc: 'Internal OCI Network Firewall',

@@ -342,7 +342,7 @@ function(hub_ctx)
     ],
     lb_return_nsg_key: n.key('NSG', ['HUB', 'LB']),
 
-    has_spoke_natgw: false,
+    has_spoke_natgw: (import 'definitions.libsonnet').hub_c.spoke_nat_gateway,
 
     post_route_entity_id: trust_nlb_key,
     post_route_entity_desc: 'Trust NLB and Firewalls',

@@ -1,10 +1,13 @@
 local cost_tags = import 'lib/cost_tags.libsonnet';
 local common = import 'hub/hub_common.libsonnet';
+local inventory = import 'lib/scope_inventory.libsonnet';
 
 {
-  has_network(pe):: std.objectHas(pe.platform_config, 'network') && pe.platform_config.network != null,
+  has_network(pe)::
+    if std.objectHasAll(pe, 'network_vcn') then pe.network_vcn != null
+    else std.objectHas(pe.platform_config, 'network') && pe.platform_config.network != null,
 
-  collect_entries(config, topo)::
+  collect_entries(config, topo, shared_platforms=null)::
     local ordered_env_entries = topo.ordered_env_entries();
     local environment_projects = {
       [entry.qualified_name]: topo.project_names(entry)
@@ -24,13 +27,8 @@ local common = import 'hub/hub_common.libsonnet';
       ]) == 1
     };
     local environment_projects_by_env_name = {
-      [entry.env_name]: topo.project_names(entry)
-      for entry in ordered_env_entries
-      if std.length([
-        other
-        for other in ordered_env_entries
-        if other.env_name == entry.env_name
-      ]) == 1
+      [name]: environment_projects[environment_entries_by_env_name[name].qualified_name]
+      for name in std.objectFields(environment_entries_by_env_name)
     };
     local environment_labels = {
       [entry.qualified_name]: {
@@ -43,45 +41,35 @@ local common = import 'hub/hub_common.libsonnet';
       }
       for entry in ordered_env_entries
     };
-    local env_platform_entries = std.flatMap(
-      function(entry)
-        if std.objectHas(entry.env, 'platforms') then
-          [
-            {
-              scope: topo.env_platform(entry, p_name),
-              scope_config: {
-                projects: topo.project_names(entry),
-                environment_entries: environment_entries,
-                environment_entries_by_env_name: environment_entries_by_env_name,
-                environment_projects: environment_projects,
-                environment_projects_by_env_name: environment_projects_by_env_name,
-                environment_labels: environment_labels,
-              },
-              platform_config: entry.env.platforms[p_name],
-            }
-            for p_name in std.objectFields(entry.env.platforms)
-          ]
-        else [],
-      ordered_env_entries
+    local scope_config = {
+      environment_entries: environment_entries,
+      environment_entries_by_env_name: environment_entries_by_env_name,
+      environment_projects: environment_projects,
+      environment_projects_by_env_name: environment_projects_by_env_name,
+      environment_labels: environment_labels,
+    };
+    local env_platform_entries = [
+      {
+        scope: topo.env_platform(entry, platform.name),
+        scope_config: scope_config + { projects: environment_projects[entry.qualified_name] },
+        platform_config: platform.config,
+        network_vcn:: platform.vcn,
+      }
+      for entry in ordered_env_entries
+      for platform in entry.inventory.platforms
+    ];
+    local shared_scopes = if shared_platforms != null then shared_platforms else inventory.platforms(
+      if std.objectHas(config, 'shared_platforms') then config.shared_platforms else {}
     );
-    local shared_platform_entries =
-      if std.objectHas(config, 'shared_platforms') then
-        [
-          {
-            scope: topo.shared_platform(p_name),
-            scope_config: {
-              projects: [],
-              environment_entries: environment_entries,
-              environment_entries_by_env_name: environment_entries_by_env_name,
-              environment_projects: environment_projects,
-              environment_projects_by_env_name: environment_projects_by_env_name,
-              environment_labels: environment_labels,
-            },
-            platform_config: config.shared_platforms[p_name],
-          }
-          for p_name in std.objectFields(config.shared_platforms)
-        ]
-      else [];
+    local shared_platform_entries = [
+      {
+        scope: topo.shared_platform(platform.name),
+        scope_config: scope_config + { projects: [] },
+        platform_config: platform.config,
+        network_vcn:: platform.vcn,
+      }
+      for platform in shared_scopes
+    ];
     local all_platform_entries = env_platform_entries + shared_platform_entries;
     {
       all_platform_entries: all_platform_entries,
@@ -103,29 +91,24 @@ local common = import 'hub/hub_common.libsonnet';
     name_segments: pe.scope.name_segments + [pe.scope.platform_name],
   },
 
-  build_routed_vcn_entries(config, all_platform_entries, topo, n)::
-    local spoke_env_entries = topo.ordered_spoke_env_entries();
-    local spoke_envs = [
-      { entry: entry, name: entry.qualified_name, env: entry.env }
-      for entry in spoke_env_entries
-    ];
+  build_routed_vcn_entries(spoke_env_entries, all_platform_entries, n)::
     local spoke_vcn_entries = std.mapWithIndex(
-      function(i, s)
-        local route_desc = 'Route to VCN %s Projects' % std.join(' ', s.entry.display_segments);
+      function(i, entry)
+        local route_desc = 'Route to VCN %s Projects' % std.join(' ', entry.display_segments);
         {
-          environment: s.entry.env_name,
-          name: s.entry.qualified_name,
-          display: std.join(' ', s.entry.display_segments),
-          vcn: s.env.project_network.network.vcn,
+          environment: entry.env_name,
+          name: entry.qualified_name,
+          display: std.join(' ', entry.display_segments),
+          vcn: entry.inventory.vcn.cidr,
           priority: (i + 1) * 10,
           kind: 'spoke',
-          drg_att_key: n.key('DRGATT', s.entry.key_segments + ['PROJ']),
-          vcn_key: n.key('VCN', s.entry.key_segments + ['PROJECTS']),
-          drg_att_display: n.display('drgatt', s.entry.name_segments + ['proj']),
-          route_key: n.route_rule([n.region] + s.entry.key_segments + ['projects']),
+          drg_att_key: n.key('DRGATT', entry.key_segments + ['PROJ']),
+          vcn_key: n.key('VCN', entry.key_segments + ['PROJECTS']),
+          drg_att_display: n.display('drgatt', entry.name_segments + ['proj']),
+          route_key: n.route_rule([n.region] + entry.key_segments + ['projects']),
           route_desc: route_desc,
         },
-      spoke_envs
+      spoke_env_entries
     );
     local network_platform_entries = [
       pe
@@ -141,8 +124,8 @@ local common = import 'hub/hub_common.libsonnet';
           environment: pe.scope.scope_name,
           name: label.raw_name,
           display: label.display,
-          vcn: pe.platform_config.network.vcn,
-          priority: (std.length(spoke_envs) + i + 1) * 10,
+          vcn: if std.objectHasAll(pe, 'network_vcn') then pe.network_vcn.cidr else pe.platform_config.network.vcn,
+          priority: (std.length(spoke_env_entries) + i + 1) * 10,
           kind: 'platform',
           drg_att_key: n.key('DRGATT', route_segments),
           vcn_key: n.key('VCN', route_segments),
@@ -152,9 +135,7 @@ local common = import 'hub/hub_common.libsonnet';
         },
       network_platform_entries
     );
-    {
-      all_vcn_entries: spoke_vcn_entries + platform_vcn_entries,
-    },
+    spoke_vcn_entries + platform_vcn_entries,
 
   build_extension_route_targets(inputs)::
     local pe = inputs.platform_entry;

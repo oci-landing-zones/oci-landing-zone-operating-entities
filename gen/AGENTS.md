@@ -6,7 +6,9 @@ The `gen/` Jsonnet implementation powers the [Blueprint Factory](../addons/oci-l
 
 ```
 gen/
-├── landing_zone.libsonnet       # Main orchestrator: config -> all outputs
+├── landing_zone.libsonnet       # Raw config -> assembled domain documents
+├── assemble.libsonnet           # Prepared context -> assembled domain documents
+├── stack_outputs.libsonnet      # Domain documents -> files owned by this stack
 ├── landing_zone_multi.jsonnet   # --multi wrapper for config mode
 ├── config.libsonnet             # Config normalization & auto-subnet calculation
 ├── render_context.libsonnet     # Shared normalized render context for orchestration/adapters
@@ -16,6 +18,7 @@ gen/
 ├── topology.libsonnet           # Shared topology semantics (env labels, platform scope, targeting)
 ├── generate.sh                  # Entry point: default mode or --config mode
 ├── lib/
+│   ├── scope_inventory.libsonnet    # Normalized project, subnet and platform membership
 │   ├── extension_components.libsonnet # Cross-entry extension component summary
 │   ├── environment_names.libsonnet # Shared environment labels and compact identifiers
 │   ├── network_scope_names.libsonnet # Compact identifiers for known network scopes
@@ -23,6 +26,8 @@ gen/
 │   └── publication_network.libsonnet  # Publication-only network projection helpers
 │
 ├── hub/                         # Hub builders (one per hub type)
+│   ├── definitions.libsonnet    # Subnet defaults, supported options and routing behavior
+│   ├── models.libsonnet         # Hub definitions and renderers indexed by kind
 │   ├── hub_common.libsonnet     # Shared building blocks (subnets, gateways, ICMP, NSGs)
 │   ├── hub_lb.libsonnet         # Load balancer components (SL, NSG, L7 LB)
 │   ├── hub_nfw.libsonnet        # OCI Network Firewall policy builder
@@ -33,6 +38,7 @@ gen/
 │   └── hub_e.libsonnet          # No-firewall hub (DRG-only routing)
 │
 ├── builders/                    # Domain and network-assembly builders
+│   ├── network.libsonnet        # Integrated network routing and assembly
 │   ├── hub_integration.libsonnet
 │   ├── network_spokes.libsonnet
 │   ├── iam.libsonnet            # IAM facade; subdomains live under builders/iam/
@@ -86,23 +92,12 @@ flowchart TD
     B -->|default| C["Scan checked-in .jsonnet entrypoints under gen/"]
     B -->|--config| D["Load user config with --tla-code-file"]
 
-    C --> E["Entrypoint imports defaults.libsonnet or local profiles.libsonnet"]
-    E --> F["Entrypoint calls landing_zone.libsonnet"]
-    F --> G["Select one result field<br/>network, iam, security variants, observability variants, governance"]
-
-    D --> H["landing_zone_multi.jsonnet wrapper"]
-    H --> I["Normalize config via config.libsonnet<br/>and auto-fill subnets when omitted"]
-    I --> J["Compose full landing zone via landing_zone.libsonnet"]
-    J --> K["Fan out named files<br/>network.json, iam.json, ...<br/>selected CIS security and observability files"]
-
-    F --> L["Shared composition core"]
-    J --> L
-
-    L --> M["Helpers<br/>naming.libsonnet<br/>topology.libsonnet<br/>constants.libsonnet"]
-    L --> N["Hub builders<br/>files under hub/"]
-    L --> O["Domain builders<br/>files under builders/"]
-    L --> P["Extensions<br/>files under workload-extensions/"]
-
+    C --> F["Select profile and publication view"]
+    D --> H["landing_zone_multi.jsonnet"]
+    F --> L["Prepare render context and assemble domains"]
+    H --> L
+    L --> G["Domain or family-specific publication"]
+    L --> K["stack_outputs.libsonnet selects scoped files"]
     G --> Q["Jsonnet emits raw JSON"]
     K --> Q
     Q --> R["format_json.py"]
@@ -114,20 +109,20 @@ flowchart TD
 
 - Default mode starts from many checked-in entrypoints.
 - Config mode starts from one user-supplied config object.
-- Both paths reuse `landing_zone.libsonnet` as the shared composition engine.
+- Both modes can reuse domain assembly through `landing_zone.libsonnet(raw_config)` or `assemble.libsonnet(ctx)`. Family-specific publication can also select its own subset of prepared inputs.
 
 ### Core Patterns
 
 - `generate.sh` handles mode selection, file discovery, Jsonnet invocation, and formatting orchestration (it invokes `format_json.py`).
 - `config.libsonnet` handles normalization and auto-subnet calculation.
 - `render_context.libsonnet` centralizes normalized config, topology, spoke ordering, VCN lists, shared-only config, and example LB backend derivation for render-time consumers.
-- `landing_zone.libsonnet` is the shared composition engine, merge owner, and output assembler.
+- `landing_zone.libsonnet` prepares a raw config. `assemble.libsonnet` takes the prepared context, resolves extensions and merges domain contributions. `builders/network.libsonnet` owns the integrated network merge order.
 - `gen/builders/iam.libsonnet` is a facade. IAM subdomain ownership lives under `gen/builders/iam/`: compartments, identity domain objects, project policies, and tenancy/shared policies.
 - Builders that need environment identity, resource key segments, display segments, DNS segments, or compartment paths should use topology entries from `topology.libsonnet` instead of passing raw environment-name strings across builder boundaries.
 - Detailed spoke rendering is delegated to `gen/builders/network_spokes.libsonnet`.
 - DRG and hub integration overlays are delegated to `gen/builders/hub_integration.libsonnet`.
 - `extensions.libsonnet` owns extension metadata/render contract resolution. An extension builder may also expose `aggregate(results)` to contribute shared artifacts across all instances of its type; the composition core merges those contributions without importing extension-specific code. Cross-entry extension component summary lives in `gen/lib/extension_components.libsonnet`.
-- `landing_zone_multi.jsonnet` is the config-mode wrapper that maps result fields to filenames.
+- `landing_zone_multi.jsonnet` is the config-mode entrypoint. `stack_outputs.libsonnet` projects its assembled result to stack-owned files.
 - `format_json.py` is the final presentation formatting step invoked after Jsonnet evaluation.
 
 ### Maintenance Rule
@@ -277,6 +272,8 @@ Examples:
 
 ## 5. Hub Builder Pattern
 
+Hub definitions own subnet defaults, option validation, DRG transit and spoke internet egress. Integrated and hub-only publication select the same renderer with different VCN inputs.
+
 Each hub builder in `hub/` is a function with this signature:
 
 ```
@@ -288,7 +285,7 @@ function(hub_ctx) -> {
   fw_nsg_key:          string|null, // NSG key for firewall ingress rules (null if no FW)
   spoke_ingress_nsg_keys: [string], // NSGs that receive generated ingress rules for every routed VCN
   lb_return_nsg_key:   string|null, // stateless LB NSG that receives generated backend return-flow rules
-  has_spoke_natgw:     bool,        // true only for Hub E: spoke NAT GW + direct peer routes
+  has_spoke_natgw:     bool,        // whether spokes use local NAT gateways
   post_route_entity_id:   string,   // (if firewall) naming-derived NFW/NLB resource key
   post_route_entity_desc: string,   // human description of the routing target
 }
@@ -300,7 +297,7 @@ function(hub_ctx) -> {
 - `hub_ctx.lb_backends`: `{ backend1_ip, backend2_ip }` -- example LB backend IPs supplied by the orchestrator
 - `hub_ctx.lb_env_name`: first ordered workload spoke name used for example LB naming
 
-The orchestrator (`landing_zone.libsonnet`) dispatches to the correct hub builder, delegates spoke category rendering to `gen/builders/network_spokes.libsonnet`, and delegates DRG and hub overlays to `gen/builders/hub_integration.libsonnet`. The integration builder uses `spoke_ingress_nsg_keys` and `lb_return_nsg_key` to generate stateless forward and return rules from normalized routed-VCN entries; hub builders must not hardcode environment names or spoke CIDRs.
+The network assembler (`builders/network.libsonnet`) uses the hub model selected in the render context, delegates spoke category rendering to `gen/builders/network_spokes.libsonnet`, and delegates DRG and hub overlays to `gen/builders/hub_integration.libsonnet`. The integration builder uses `spoke_ingress_nsg_keys` and `lb_return_nsg_key` to generate stateless forward and return rules from normalized routed-VCN entries; hub builders must not hardcode environment names or spoke CIDRs.
 
 LB example backend term definitions:
 
@@ -314,7 +311,7 @@ Hub D accepts optional `hub.floating_ip_targets: { trust: '...', untrust: '...' 
 
 ## 6. Extension Contract
 
-Extensions live in `workload-extensions/` and are registered in `landing_zone.libsonnet`'s `extension_registry`. Each extension exports an explicit contract object:
+Extensions live in `workload-extensions/` and are registered in `assemble.libsonnet`'s `extension_registry`. Each extension exports an explicit contract object:
 
 ```
 {
@@ -379,17 +376,15 @@ Current extension ownership:
 ## 7. How to Add a New Hub Type
 
 1. Create `hub/hub_x.libsonnet` following the builder signature above.
-2. Add subnet order to `config.libsonnet`'s `hub_subnet_order` map.
-3. Register in `landing_zone.libsonnet`'s `hub_builders` dispatch table.
-4. Update `config.libsonnet`'s `normalize()` assertion to include the new kind.
-5. Add a generic hub default config entry in `defaults.libsonnet`.
-6. Create entry-point `.jsonnet` files in `blueprints/.../one-stack/`.
-7. Run `generate.sh` and diff output against expected.
+2. Define the ordered subnet sizes, optional hub settings, DRG transit and spoke egress in `hub/definitions.libsonnet`.
+3. Register the renderer in `hub/models.libsonnet`. Generic defaults use the registered hub kinds.
+4. Add a local profile and entrypoints to each family that publishes the model.
+5. Run `generate.sh` and compare the generated artifacts.
 
 ## 8. How to Add a New Extension
 
 1. Create `workload-extensions/<name>/<name>.libsonnet` following the extension contract above.
-2. Register in `landing_zone.libsonnet`'s `extension_registry`.
+2. Register in `assemble.libsonnet`'s `extension_registry`.
 3. Set `metadata.network_mode` to `required`, `forbidden`, or `optional`. Define `metadata.default_subnets` for auto-subnet calculation when the extension can create a platform VCN.
 4. Return `contributions` with the relevant domain keys.
 5. Create entry-point `.jsonnet` files if needed for multi-stack mode.
@@ -404,14 +399,14 @@ Keep extension-specific placement and parameter semantics in the extension's own
 The core security outputs apply Recipe 01 to the landing-zone compartment and include Cloud Guard, scanning and CIS2 Vault resources. The Factory composes selected Recipe 02 environments through `gen/addons/oci-security-zones/combined.libsonnet` in a separate file.
 
 **Default mode** (`bash gen/generate.sh`):
-Walks all `.jsonnet` entry points under `gen/`, evaluates each one, and writes formatted JSON output to the repo root (mirroring the directory structure). Generic entry points may import `defaults.libsonnet` for reusable baselines, while published entry points import their local `profiles.libsonnet`. Published entry points either call `landing_zone.libsonnet` directly or select a single result field from a local profile output builder.
+Walks the published `.jsonnet` entry points under `gen/`, evaluates each one, and writes formatted JSON to the corresponding repository path. Each entry point uses its local profile to select a domain from `landing_zone.libsonnet`, a scoped file from `landing_zone_multi.jsonnet`, or an output from a family-specific builder.
 
 **Config mode** (`bash gen/generate.sh --config my_config.libsonnet [output_dir]`):
 Evaluates `landing_zone_multi.jsonnet` with a user-supplied config file. Produces `network.json` and the selected CIS security and observability files file. Complete scope also emits `iam.json` and `governance.json`. `cis_level` defaults to `2`, so omitted `cis_level` emits `security_cis2.json` and `observability_cis2.json`; `cis_level: 1` emits the corresponding CIS1 files instead. A complete config with selected environment zones also emits one `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` for the add-on stack. Regional outputs omit the add-on. Hub C may also emit `network_backends.json`, and extensions may emit additional extra-derived outputs in either scope.
 
 Regional DR uses ordinary config mode twice. The complete home source defines the X-RPC acceptor and `dr_region` for the DR Object Storage key-use grant. The regional DR source defines the requester and uses `stack_scope: 'regional'`. Generate each source independently into a different output directory and deploy it with a separate stack or state. Regional scope supports platforms and registered extensions and retains their extra outputs and regional security contributions. The CIS2 security file creates DR-local Vaults and keys; Vault grant blocks are removed because their downstream module creates home-region IAM policies. The complete home stack owns all matching compartment, governance, and extension IAM prerequisites. IAM, governance, Cloud Guard, Security Zones, home-region events, and cross-tenancy RPCs remain excluded from regional output.
 
-Regional base observability filtering belongs in `builders/observability.libsonnet` before extension contributions are merged, so extension-owned alarms, topics, and other observability resources are retained. `landing_zone_multi.jsonnet` owns scope-aware output selection and removes home-owned security fields after extension security contributions are merged.
+Regional base observability filtering belongs in `builders/observability.libsonnet` before extension contributions are merged, so extension-owned alarms, topics, and other observability resources are retained. `stack_outputs.libsonnet`, called by `landing_zone_multi.jsonnet`, owns scope-aware output selection and removes home-owned security fields after extension security contributions are merged.
 
 For customer-use artifact placement and deployment defaults, follow root `AGENTS.md`. This generator guide defines emitted files and generator behavior only.
 
