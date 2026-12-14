@@ -1,6 +1,4 @@
 suite "one_oe_hub_e" {
-  skip = true
-
   defaults {
     fixture_execution_timeout = "90m"
     cleanup_attempts          = 5
