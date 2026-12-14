@@ -106,7 +106,7 @@ allow group 'id_lz_common'/'grp-str-security-admins' to manage bastion-family in
 
 ## 3. Quota Policies
 
-The tenancy administrator can apply the [regional quota policy](./examples/regional-quota-statements.json) separately from the One-OE deployment. This optional policy sets quotas to zero outside Germany Central (`eu-frankfurt-2`) for five service families: Compute cores, Database, Virtual Cloud Network, File Storage, and Object Storage. It applies across the entire tenancy, including compartments outside `cmp-landingzone`.
+The tenancy administrator can apply the [regional quota statements](./examples/regional-quota-statements.cli.json) through OCI CLI or the Console. Exclude this CLI input file from the One-OE stack’s `oci_configuration_objects`. This optional policy sets quotas to zero outside Germany Central (`eu-frankfurt-2`) for five service families: Compute cores, Database, Virtual Cloud Network, File Storage, and Object Storage. It applies across the entire tenancy, including compartments outside `cmp-landingzone`.
 
 1. Review the [available quotas for each service family](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Available_Quotas_by_Service.htm) and check whether any workload or disaster recovery environment needs capacity outside Germany Central.
 2. Keep each pair of statements in the same policy, with `zero` first and `unset` second. `zero` sets the service family’s quotas to zero across the tenancy. For requests in `eu-frankfurt-2`, the later `unset` statement lifts that restriction. Other applicable quotas and OCI service limits still apply in Frankfurt. See [OCI quota policy syntax](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/quota_policy_syntax.htm).
@@ -121,7 +121,7 @@ The tenancy administrator can apply the [regional quota policy](./examples/regio
        --compartment-id "$TENANCY_OCID" \
        --name frankfurt-regional-quotas \
        --description "Limit provisioning outside Germany Central for five service families" \
-       --statements file://examples/regional-quota-statements.json
+       --statements file://examples/regional-quota-statements.cli.json
      ```
 
    For details on both methods, see [Creating a Quota](https://docs.oracle.com/en-us/iaas/Content/Quotas/Tasks/create-quota.htm).
