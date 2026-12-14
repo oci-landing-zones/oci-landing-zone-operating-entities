@@ -4,7 +4,7 @@ Scope: this file covers `gen/workload-extensions/exacc/**` and the published Exa
 
 ## Source Of Truth
 
-- `gen/workload-extensions/exacc/exacc_builder.libsonnet` owns reusable ExaDB-C@C IAM and observability rendering.
+- `gen/workload-extensions/exacc/exacc_builder.libsonnet` delegates IAM and observability to the shared ExaDB renderers. `gen/workload-extensions/exadb/project_db.libsonnet` owns placement, `compartments.libsonnet` owns compartment resources, and `iam.libsonnet` owns groups and policies.
 - `gen/workload-extensions/exacc/exacc.libsonnet` is the generic extension wrapper used by config mode and integrated landing-zone assembly.
 - `gen/workload-extensions/exacc/published_profiles.libsonnet` owns repo-published ExaDB-C@C use-case config defaults.
 - `gen/workload-extensions/exacc/single-stack/published.libsonnet` owns the single-stack no-network publication projection used by repo entrypoints.

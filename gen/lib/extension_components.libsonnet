@@ -1,110 +1,82 @@
 local collections = import 'collections.libsonnet';
+local component_defaults = import '../workload-extensions/component_defaults.libsonnet';
 
-// Summarizes cross-entry component state passed to extension renderers.
-//
-// This is intentionally separate from extension contract resolution: the
-// resolver validates metadata and render outputs, while this helper derives the
-// component matrix needed by extensions such as ExaCS.
+local default_components = { infrastructure: true, database: true };
+local extension_type(entry) = entry.platform_config.extension.type;
+local has_network(entry) =
+  std.objectHas(entry.platform_config, 'network') && entry.platform_config.network != null;
+
+local publication_components(entry) =
+  if std.objectHas(entry.platform_config, 'publication_components') then
+    local components = entry.platform_config.publication_components;
+    local label = 'Platform %s/%s publication_components' % [entry.scope.scope_name, entry.scope.platform_name];
+    assert std.type(components) == 'object' : '%s must be an object' % label;
+    assert std.objectHas(components, 'infrastructure') && std.objectHas(components, 'database') :
+           '%s must define infrastructure and database' % label;
+    assert std.type(components.infrastructure) == 'boolean' && std.type(components.database) == 'boolean' :
+           '%s values must be boolean' % label;
+    components
+  else null;
+
+// Inspect every matching entry so an earlier positive result cannot hide invalid component values.
+local has_match(entries, matches) = std.length([entry for entry in entries if matches(entry)]) > 0;
+
 {
-  summarize(extension_entries):: {
-    local component_defaults = { infrastructure: true, database: true },
-    local has_network(entry) =
-      std.objectHas(entry.platform_config, 'network') && entry.platform_config.network != null,
-    local has_project_db(entry) =
-      local cfg = entry.platform_config.extension.params;
-      std.objectHas(cfg, 'project_db_compartments') && cfg.project_db_compartments != null,
-    local has_shared_extension_type(ext_type) =
-      std.length([
-        entry
-        for entry in extension_entries
-        if entry.platform_config.extension.type == ext_type && entry.scope.scope_type == 'shared'
-      ]) > 0,
-    local publication_components(entry) =
-      if std.objectHas(entry.platform_config, 'publication_components') then
-        local components = entry.platform_config.publication_components;
-        assert std.type(components) == 'object' :
-               'Platform %s/%s publication_components must be an object' % [
-                 entry.scope.scope_name,
-                 entry.scope.platform_name,
-               ];
-        assert std.objectHas(components, 'infrastructure') && std.objectHas(components, 'database') :
-               'Platform %s/%s publication_components must define infrastructure and database' % [
-                 entry.scope.scope_name,
-                 entry.scope.platform_name,
-               ];
-        assert std.type(components.infrastructure) == 'boolean' &&
-               std.type(components.database) == 'boolean' :
-               'Platform %s/%s publication_components values must be boolean' % [
-                 entry.scope.scope_name,
-                 entry.scope.platform_name,
-               ];
-        components
-      else null,
-    local entry_components(entry) =
-      local ext_type = entry.platform_config.extension.type;
-      local project_db_only =
-        ext_type == 'exacs' && has_project_db(entry) && !has_network(entry);
-      local explicit_components = publication_components(entry);
-      if explicit_components != null then explicit_components
-      else if ext_type != 'exacs' then component_defaults
-      else {
-        infrastructure:
-          entry.scope.scope_type == 'shared' ||
-          !has_shared_extension_type(ext_type) ||
-          project_db_only,
-        database: has_network(entry) || project_db_only,
+  // Retain a single component decision per platform for entry and type-level scope fields.
+  summarize(extension_entries)::
+    local entry_types = [extension_type(entry) for entry in extension_entries];
+    local types = collections.unique(entry_types);
+    local entries_by_type = {
+      [kind]: [i for i in std.range(0, std.length(entry_types) - 1) if entry_types[i] == kind]
+      for kind in types
+    };
+    local is_shared(i) = extension_entries[i].scope.scope_type == 'shared';
+    local has_shared_platform = {
+      [kind]: has_match(entries_by_type[kind], is_shared)
+      for kind in types
+    };
+    local entry_state(entry) = {
+      type: extension_type(entry),
+      has_network: has_network(entry),
+      publication_components: publication_components(entry),
+      components:
+        local kind = self.type;
+        if self.publication_components != null then self.publication_components
+        else if std.type(kind) == 'string' && std.objectHasAll(component_defaults, kind) then
+          component_defaults[kind](entry, std.get(has_shared_platform, kind, false), self.has_network)
+        else default_components,
+    };
+    local entries = [entry_state(entry) for entry in extension_entries];
+    local rollup(kind, shared_only=false) = {
+      [component]: has_match(
+        entries_by_type[kind],
+        function(i) (!shared_only || is_shared(i)) && entries[i].components[component]
+      )
+      for component in std.objectFields(default_components)
+    };
+    local type_fields = {
+      extension_has_networks: {
+        [kind]: has_match(entries_by_type[kind], function(i) entries[i].has_network)
+        for kind in types
       },
-    local extension_types = collections.unique([
-      entry.platform_config.extension.type
-      for entry in extension_entries
-    ]),
+      extension_components: {
+        [kind]: rollup(kind)
+        for kind in types
+      },
+      extension_shared_components: {
+        [kind]: rollup(kind, shared_only=true)
+        for kind in types
+      },
+    };
 
-    extension_has_networks: {
-      [ext_type]: std.length([
-        entry
-        for entry in extension_entries
-        if entry.platform_config.extension.type == ext_type && has_network(entry)
-      ]) > 0
-      for ext_type in extension_types
+    type_fields + {
+      entry_components(entry):: entry_state(entry).components,
+      entry_uses_publication_components(entry):: publication_components(entry) != null,
+      scope_fields(index)::
+        local entry = entries[index];
+        type_fields + {
+          extension_entry_components: entry.components,
+          extension_entry_uses_publication_components: entry.publication_components != null,
+        },
     },
-
-    extension_components: {
-      [ext_type]: {
-        infrastructure: std.length([
-          entry
-          for entry in extension_entries
-          if entry.platform_config.extension.type == ext_type && entry_components(entry).infrastructure
-        ]) > 0,
-        database: std.length([
-          entry
-          for entry in extension_entries
-          if entry.platform_config.extension.type == ext_type && entry_components(entry).database
-        ]) > 0,
-      }
-      for ext_type in extension_types
-    },
-
-    extension_shared_components: {
-      [ext_type]: {
-        infrastructure: std.length([
-          entry
-          for entry in extension_entries
-          if entry.platform_config.extension.type == ext_type &&
-             entry.scope.scope_type == 'shared' &&
-             entry_components(entry).infrastructure
-        ]) > 0,
-        database: std.length([
-          entry
-          for entry in extension_entries
-          if entry.platform_config.extension.type == ext_type &&
-             entry.scope.scope_type == 'shared' &&
-             entry_components(entry).database
-        ]) > 0,
-      }
-      for ext_type in extension_types
-    },
-
-    entry_components(entry):: entry_components(entry),
-    entry_uses_publication_components(entry):: publication_components(entry) != null,
-  },
 }

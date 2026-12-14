@@ -2,7 +2,7 @@
 // function(ctx) -> { routed_vcn_entries, assemble(extension_network) }
 // ctx is the prepared render context. extension_network is the combined network fragment.
 local hybrid_contract = import '../addons/oci-hybrid-connectivity/config.libsonnet';
-local platforms = import '../platforms.libsonnet';
+local workload_network = import 'workload_network.libsonnet';
 local hub_integration_builder = import 'hub_integration.libsonnet';
 local hybrid_builder = import 'hybrid_connectivity.libsonnet';
 local spoke_builder = import 'network_spokes.libsonnet';
@@ -84,7 +84,7 @@ function(ctx)
       local network_platforms = ctx.network_only_platforms;
       local platform_categories = {
         ['%d-%s-platform-%s' % [std.length(ctx.spoke_envs) + i + 1, entry.scope.scope_name, entry.scope.platform_name]]:
-          platforms.build_network_category({
+          workload_network.platform_category({
             config: config,
             platform_entry: entry,
             naming: n,

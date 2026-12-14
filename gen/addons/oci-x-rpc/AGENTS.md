@@ -6,7 +6,7 @@ This guide owns Blueprint Factory Remote Peering Connection (RPC) behavior under
 
 ## Source Priority
 
-1. `gen/config.libsonnet` for public input validation and normalization
+1. `gen/addons/oci-x-rpc/config.libsonnet` for RPC fields, connection identity, and peer CIDRs. `gen/config.libsonnet` owns the regional restriction and cross-protocol overlap checks.
 2. `gen/builders/remote_peering.libsonnet` for RPC, DRG attachment, route table, distribution, and route-entry overlays
 3. `gen/builders/iam/remote_peering_policies.libsonnet` for cross-tenancy policies
 4. `gen/builders/network.libsonnet` for combining remote destinations with local environment and platform routes

@@ -53,6 +53,7 @@ local constants = import 'constants.libsonnet';
 local extensions = import 'extensions.libsonnet';
 local hub_models = import 'hub/models.libsonnet';
 local naming = import 'naming.libsonnet';
+local routed_vcns = import 'lib/routed_vcns.libsonnet';
 local platforms = import 'platforms.libsonnet';
 local topology = import 'topology.libsonnet';
 local common = import 'hub/hub_common.libsonnet';
@@ -76,7 +77,7 @@ local common = import 'hub/hub_common.libsonnet';
     ];
     local platform_state = platforms.collect_entries(config, topo, shared_platforms=prepared.shared_platforms);
     local all_platform_entries = platform_state.all_platform_entries;
-    local all_vcn_entries = platforms.build_routed_vcn_entries(spoke_env_entries, all_platform_entries, n);
+    local all_vcn_entries = routed_vcns.local_entries(spoke_env_entries, platform_state.networked_platforms, n);
     {
       config: config,
       n: n,

@@ -10,15 +10,18 @@ gen/
 ├── assemble.libsonnet           # Prepared context -> assembled domain documents
 ├── stack_outputs.libsonnet      # Domain documents -> files owned by this stack
 ├── landing_zone_multi.jsonnet   # --multi wrapper for config mode
-├── config.libsonnet             # Config normalization & auto-subnet calculation
+├── config.libsonnet             # Deployment settings and cross-domain validation
+├── config/workload_scopes.libsonnet # Environment, project and platform input normalization
 ├── render_context.libsonnet     # Shared normalized render context for orchestration/adapters
 ├── constants.libsonnet          # Realm-specific constants (service labels, etc.)
 ├── defaults.libsonnet           # Generic default configs per hub type (for default mode)
 ├── naming.libsonnet             # Single naming template for all resources
-├── topology.libsonnet           # Shared topology semantics (env labels, platform scope, targeting)
+├── topology.libsonnet           # Environment ordering, labels and compartment placement
+├── platforms.libsonnet          # Scoped inventory of shared and environment platforms
 ├── generate.sh                  # Entry point: default mode or --config mode
 ├── lib/
 │   ├── scope_inventory.libsonnet    # Normalized project, subnet and platform membership
+│   ├── routed_vcns.libsonnet         # Local VCN identities, priorities and workload route targets
 │   ├── extension_components.libsonnet # Cross-entry extension component summary
 │   ├── environment_names.libsonnet # Shared environment labels and compact identifiers
 │   ├── network_scope_names.libsonnet # Compact identifiers for known network scopes
@@ -123,7 +126,7 @@ flowchart TD
 - Builders that need environment identity, resource key segments, display segments, DNS segments, or compartment paths should use topology entries from `topology.libsonnet` instead of passing raw environment-name strings across builder boundaries.
 - `gen/builders/network_spokes.libsonnet` renders project subnets and NSGs. Spokes, generic platforms, ExaCS and OCVS consume shared routes from `gen/builders/workload_network.libsonnet`. Each workload supplies its own subnet and security requirements.
 - DRG and hub integration overlays are delegated to `gen/builders/hub_integration.libsonnet`.
-- `extensions.libsonnet` owns extension metadata/render contract resolution. An extension builder may also expose `aggregate(results)` to contribute shared artifacts across all instances of its type; the composition core merges those contributions without importing extension-specific code. Cross-entry extension component summary lives in `gen/lib/extension_components.libsonnet`.
+- `extensions.libsonnet` owns extension metadata/render contract resolution. An extension builder may also expose `aggregate(results)` to contribute shared artifacts across all instances of its type; the composition core merges those contributions without importing extension-specific code. `gen/lib/extension_components.libsonnet` summarizes selections across entries. `gen/workload-extensions/component_defaults.libsonnet` defines the defaults for built-in families.
 - `landing_zone_multi.jsonnet` is the config-mode entrypoint. `stack_outputs.libsonnet` projects its assembled result to stack-owned files.
 - `format_json.py` is the final presentation formatting step invoked after Jsonnet evaluation.
 
@@ -360,7 +363,7 @@ Network contributions require a networked platform; aggregate network contributi
 
 Generic extension contracts must not change emitted artifact sets based on repo publication mode. If a published family needs additional projections, create a dedicated adapter next to the published entrypoints and keep profile-local configs free of publication flags.
 
-Publication-only network reshaping for workload-extension adapters, such as OKE or Exa multi-stack artifacts, belongs in `gen/lib/publication_network.libsonnet`, not in generic platform rendering helpers. Keep `gen/platforms.libsonnet` focused on platform entries, routed VCN metadata, and generic platform network categories.
+Publication-only network reshaping for workload-extension adapters, such as OKE or Exa multi-stack artifacts, belongs in `gen/lib/publication_network.libsonnet`, not in generic platform rendering helpers. `gen/platforms.libsonnet` owns platform collection, `gen/lib/routed_vcns.libsonnet` owns VCN identity and route targets, and `gen/builders/workload_network.libsonnet` renders generic platform network categories.
 
 Extension guides for networked extensions: any extension with `network_mode: required` or `network_mode: optional` must document the sizing inputs and CIDR-relevant ranges that customer guidance needs before customer guidance proposes concrete CIDRs. Keep those extension-specific placement, scale, and address-range questions in the extension's local `AGENTS.md`; root `AGENTS.md` owns the customer discovery ordering.
 

@@ -6,32 +6,35 @@ The config-mode CLI and Landing Zone Studio evaluate `landing_zone_multi.jsonnet
 
 ```mermaid
 flowchart TD
-    R["Raw config"] --> C["render_context.from_raw_config"]
-    C --> A["assemble(ctx)"]
-    C --> N["Network routing and local attachments"]
-    N --> X["Extension resolution with routed destinations"]
-    N --> M["Network assembly"]
-    X --> M
-    X --> A
-    M --> A
-    A --> D["Domain selector"]
-    A --> S["stack_outputs(domains)"]
-    A --> P["Family-specific projection"]
-    S --> F["Stack-owned files"]
+    R["Raw config"] --> C["config.prepare"]
+    W["config/workload_scopes"] -->|validated workload records| C
+    P["Add-on config contracts"] -->|normalized connectivity| C
+    C --> T["render_context.from_raw_config"]
+    T -->|ordered local VCNs| N["builders/network"]
+    N -->|local and remote destinations| X["extensions.resolve"]
+    T -->|platform entries| X
+    X -->|extension networks| M["network.assemble"]
+    N --> M
+    M --> A["assemble: domain documents"]
+    X -->|other contributions| A
+    A --> D["Direct domain selector"]
+    A --> S["stack_outputs: scoped files"]
 ```
 
 `landing_zone.libsonnet(raw_config)` prepares a context and calls `assemble.libsonnet(ctx)`. An adapter that already has that context can pass it directly to assembly. ExaCS multi-stack uses the same context for its selected extension entries and for the integrated network used by its hub publication.
 
 ## Inputs and topology
 
-`config.libsonnet` owns input validation. Its public `normalize(raw)` returns the normalized config. The internal preparation path retains network membership and the source paths used in diagnostics. Omitting `project_network.network.subnets` generates the standard shared subnets. An empty map creates none, and a nonempty map supplies the shared subnets. Individual projects can also define dedicated subnets under `projects.<name>.subnets`.
+`config.libsonnet` is the input entrypoint. It delegates workload and add-on validation, applies deployment defaults, and checks constraints across domains. For example, the RPC add-on owns valid connection names and peer references. Core config checks whether those connections can belong to a regional stack and whether their CIDRs overlap local or hybrid networks. Public `normalize(raw)` returns the normalized config. Internal `prepare(raw)` also returns the workload records needed by renderers.
 
-`topology.libsonnet` assigns semantic environment order and supplies resource-name segments and compartment paths. `render_context.libsonnet` makes those entries, ordered spokes, platform scopes, local VCNs, hub model and example LB backends available to renderers. Networkless platforms still contribute to domains such as IAM.
+`config/workload_scopes.libsonnet` normalizes environments, projects, and platforms. It uses `lib/scope_inventory.libsonnet` to record subnet membership, source paths, and stable indexes. The workload normalizer owns the distinction between an omitted shared subnet map, an empty map, and an explicit map. Generic CIDR and allocation functions live in `lib/cidrs.libsonnet` and `lib/subnets.libsonnet`.
+
+`render_context.libsonnet` composes three views of those records. `topology.libsonnet` orders environments and assigns compartment paths. `platforms.libsonnet` collects platform entries with their scopes, including networkless platforms. `lib/routed_vcns.libsonnet` derives local VCN identities, attachment keys and priorities from the networked entries. It also projects destinations for workload renderers. `builders/workload_network.libsonnet` turns those destinations into route rules and renders private platform VCN resources.
 
 ## Network and extension assembly
 
 1. `builders/network.libsonnet(ctx)` collects contributions from the RPC and hybrid builders. Local VCNs supply attachments and LB return rules. The combined local and remote destinations supply routes and the routing context for extensions.
-2. `assemble.libsonnet` resolves the registered extensions against that context. `extensions.libsonnet` checks network requirements, renders each entry, aggregates contributions by extension type, and collects extra outputs.
+2. `assemble.libsonnet` resolves the registered extensions against that context. `extensions.libsonnet` checks network requirements, renders each entry, aggregates contributions by extension type, and collects extra outputs. `lib/extension_components.libsonnet` computes per-entry and per-type component selections. Family-specific defaults live in `workload-extensions/component_defaults.libsonnet`.
 3. The network builder's `assemble(extension_network)` merges the selected hub, hub integration and remote connectivity, extension networks, and local spoke and platform categories. It then applies the hub and integration routing overlays when applicable. Hub C can additionally produce a network document containing backend placeholders.
 4. Domain assembly merges the IAM, governance, security and observability contributions. Policy limits apply to the assembled IAM document. Flow logs use the keys of VCNs and subnets in the final network.
 
@@ -41,13 +44,16 @@ The hub definitions supply ordered subnet defaults, option validation, DRG trans
 
 `stack_outputs.libsonnet(domains)` selects filenames and produces deployable views according to CIS level and stack scope. Regional projection keeps local Vaults and keys and removes home-owned grant fields after extension security contributions merge. Regional base observability selects its buckets, alarms and topics before extensions merge. Selecting regional output leaves IAM and governance unevaluated.
 
-The DR network entrypoints select the assembled network. DR security and observability entrypoints select scoped files. ExaCS and ExaCC multi-stack use `workload-extensions/exadb/publication.libsonnet` for flat IAM and observability. The ExaCS adapter owns its staged network outputs. Shared publication-only network transformations live in `lib/publication_network.libsonnet`.
+The DR network entrypoints select the assembled network. DR security and observability entrypoints select scoped files. ExaCS and ExaCC multi-stack use `workload-extensions/exadb/publication.libsonnet` for flat IAM and observability. In the shared `exadb/` directory, `project_db.libsonnet` resolves component and project placement, `compartments.libsonnet` renders nested or flat compartment resources, and `iam.libsonnet` builds groups and grants for the resulting scopes. The ExaCS adapter owns its staged network outputs. Shared publication-only network transformations live in `lib/publication_network.libsonnet`.
 
 ## Where to edit
 
 | Change | Owner |
 |---|---|
-| Input shape, subnet validation and overlap diagnostics | `config.libsonnet`, `lib/scope_inventory.libsonnet`, `lib/subnets.libsonnet` |
+| Deployment settings and cross-domain constraints | `config.libsonnet` |
+| Workload input shape and membership | `config/workload_scopes.libsonnet`, `lib/scope_inventory.libsonnet` |
+| RPC connection fields and identity | `addons/oci-x-rpc/config.libsonnet` |
+| Local VCN identity, route priority and peer selection | `lib/routed_vcns.libsonnet` |
 | Environment order, naming and placement | `topology.libsonnet`, `naming.libsonnet`, `platforms.libsonnet` |
 | Hub policy and renderer registration | `hub/definitions.libsonnet`, `hub/models.libsonnet` |
 | Shared hub VCN and DRG resources, model-specific routes | `hub/hub_network.libsonnet` and the corresponding `hub/hub_a.libsonnet` through `hub/hub_e.libsonnet` renderer |

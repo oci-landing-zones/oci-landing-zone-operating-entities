@@ -1,5 +1,4 @@
-local cost_tags = import 'lib/cost_tags.libsonnet';
-local workload = import 'builders/workload_network.libsonnet';
+// Collect environment and shared platforms with their topology and extension scope.
 local inventory = import 'lib/scope_inventory.libsonnet';
 
 {
@@ -73,6 +72,7 @@ local inventory = import 'lib/scope_inventory.libsonnet';
     local all_platform_entries = env_platform_entries + shared_platform_entries;
     {
       all_platform_entries: all_platform_entries,
+      networked_platforms:: [pe for pe in all_platform_entries if $.has_network(pe)],
       extension_entries: [
         pe
         for pe in all_platform_entries
@@ -83,84 +83,5 @@ local inventory = import 'lib/scope_inventory.libsonnet';
         for pe in all_platform_entries
         if !std.objectHas(pe.platform_config, 'extension') && $.has_network(pe)
       ],
-    },
-
-  vcn_label(pe):: {
-    raw_name: '%s-platform-%s' % [pe.scope.qualified_name, pe.scope.platform_name],
-    display: '%s %s' % [pe.scope.scope_title, std.asciiUpper(pe.scope.platform_name)],
-    name_segments: pe.scope.name_segments + [pe.scope.platform_name],
-  },
-
-  build_routed_vcn_entries(spoke_env_entries, all_platform_entries, n)::
-    local spoke_vcn_entries = std.mapWithIndex(
-      function(i, entry)
-        local route_desc = 'Route to VCN %s Projects' % std.join(' ', entry.display_segments);
-        {
-          environment: entry.env_name,
-          name: entry.qualified_name,
-          display: std.join(' ', entry.display_segments),
-          vcn: entry.inventory.vcn.cidr,
-          priority: (i + 1) * 10,
-          kind: 'spoke',
-          drg_att_key: n.key('DRGATT', entry.key_segments + ['PROJ']),
-          vcn_key: n.key('VCN', entry.key_segments + ['PROJECTS']),
-          drg_att_display: n.display('drgatt', entry.name_segments + ['proj']),
-          route_key: n.route_rule([n.region] + entry.key_segments + ['projects']),
-          route_desc: route_desc,
-        },
-      spoke_env_entries
-    );
-    local network_platform_entries = [
-      pe
-      for pe in all_platform_entries
-      if $.has_network(pe)
-    ];
-    local platform_vcn_entries = std.mapWithIndex(
-      function(i, pe)
-        local label = $.vcn_label(pe);
-        local route_desc = 'Route to VCN %s' % label.display;
-        local route_segments = pe.scope.key_segments + ['PLATFORM', pe.scope.platform_name];
-        {
-          environment: pe.scope.scope_name,
-          name: label.raw_name,
-          display: label.display,
-          vcn: if std.objectHasAll(pe, 'network_vcn') then pe.network_vcn.cidr else pe.platform_config.network.vcn,
-          priority: (std.length(spoke_env_entries) + i + 1) * 10,
-          kind: 'platform',
-          drg_att_key: n.key('DRGATT', route_segments),
-          vcn_key: n.key('VCN', route_segments),
-          drg_att_display: n.display('drgatt', pe.scope.name_segments + [pe.scope.platform_name]),
-          route_key: n.route_rule([n.region, 'vcn', label.raw_name]),
-          route_desc: route_desc,
-        },
-      network_platform_entries
-    );
-    spoke_vcn_entries + platform_vcn_entries,
-
-  build_extension_route_targets(inputs)::
-    local scope = inputs.platform_entry.scope;
-    if inputs.hub_vcn_cidr == null then null else workload.targets(
-      inputs.naming, inputs.hub_vcn_cidr, inputs.routed_vcn_entries,
-      inputs.naming.key('VCN', scope.key_segments + ['PLATFORM', scope.platform_name]),
-      std.get(inputs, 'hub_has_spoke_natgw', true, inc_hidden=false)
-    ) + { hub_lb_cidr: std.get(inputs, 'hub_lb_cidr', inc_hidden=false) },
-
-  build_network_category(inputs)::
-    local n = inputs.naming;
-    local scope = inputs.platform_entry.scope;
-    local network = inputs.platform_entry.platform_config.network;
-    local vcn_key = n.key('VCN', scope.key_segments + ['PLATFORM', scope.platform_name]);
-    local routing = workload.targets(
-      n, inputs.hub_vcn_cidr, std.get(inputs, 'routed_vcn_entries', [], inc_hidden=false),
-      vcn_key, std.get(inputs, 'hub_has_spoke_natgw', false, inc_hidden=false)
-    );
-    {
-      category_compartment_id: scope.network_compartment_key,
-      vcns: {
-        [vcn_key]: workload.platform_vcn(
-          n, scope, network.vcn, { [name]: { cidr_block: network.subnets[name] } for name in std.objectFields(network.subnets) },
-          routing, cost_tags.field(inputs.config, 'network', environment=scope.scope_name)
-        ),
-      },
     },
 }

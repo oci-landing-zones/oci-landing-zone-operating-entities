@@ -1,4 +1,5 @@
 // Common IAM and observability outputs for the ExaDB multi-stack publications.
+local compartments = import 'compartments.libsonnet';
 local cost_tags = import '../../lib/cost_tags.libsonnet';
 local extensions = import '../../extensions.libsonnet';
 local project_db = import 'project_db.libsonnet';
@@ -24,14 +25,13 @@ function(ctx, product, definition, descriptions, label)
     for params in [result.render_params]
   ];
   local n = ctx.n;
-  local compartments = {
+  local compartment_inputs = {
     config: ctx.config,
     product: product,
     naming: n,
     descriptions: descriptions,
-    entries: resolved.entries,
+    projects: project_db.publication_specs(resolved.entries, product, ctx.topo),
     tag_key: 'tagns-lz-role.tag-lz-role',
-    topology: ctx.topo,
     platforms: platforms,
   };
   local db_platforms = [platform for platform in platforms if platform.components.database];
@@ -46,7 +46,7 @@ function(ctx, product, definition, descriptions, label)
     identity: state.iam + {
       compartments_configuration: {
         enable_delete: 'true',
-        compartments: project_db.flat_platform_compartments(compartments) + project_db.flat_project_compartments(compartments),
+        compartments: compartments.flat(compartment_inputs),
       },
       identity_domain_groups_configuration+: {
         default_identity_domain_id: 'COMMON-DOMAIN',

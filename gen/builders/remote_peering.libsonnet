@@ -5,10 +5,11 @@
 //
 // params.naming: naming object
 // params.connections: normalized top-level remote_peering_connections map
-// params.local_vcn_entries: routed local VCN entries from platforms.libsonnet
+// params.local_vcn_entries: routed local VCN entries from lib/routed_vcns.libsonnet
 // params.direct_drg_routing: whether the hub DRG routes directly between attachments
 
 local cost_tags = import '../lib/cost_tags.libsonnet';
+local rpc = import '../addons/oci-x-rpc/config.libsonnet';
 
 function(params)
   local tag_fields = cost_tags.field(params.config, 'network');
@@ -22,14 +23,11 @@ function(params)
   local direct_drg_routing = params.direct_drg_routing;
   local connection_names = std.objectFields(connections);
   local hub_vcn_attachment_key = n.key('DRGATT', ['HUB', 'VCN']);
-
-  local has_prefix(value, prefix) =
-    std.substr(value, 0, std.length(prefix)) == prefix;
-  local name_segment(value) = std.strReplace(value, '_', '-');
+  local connection_priority(index) = (std.length(local_vcn_entries) + index + 1) * 10;
 
   local enrich_connection(name, index) =
     local entry = connections[name];
-    local segment = name_segment(name);
+    local segment = rpc.connection_name_segment(name);
     entry + {
       index: index,
       name_segment: segment,
@@ -50,30 +48,28 @@ function(params)
 
   local peer_fields(entry) =
     if entry.peer_id == null then {}
-    else if has_prefix(entry.peer_id, 'ocid1.remotepeeringconnection') then {
+    else if rpc.is_rpc_ocid(entry.peer_id) then {
       peer_id: entry.peer_id,
     } else {
       peer_key: entry.peer_id,
     };
 
-  local route_entries = std.flattenArrays([
-    [
-      {
-        name: '%s-%d' % [entry.name_segment, i + 1],
-        display: 'RPC %s' % entry.name,
-        vcn: entry.remote_cidrs[i],
-        priority: (std.length(local_vcn_entries) + entry.index + 1) * 10,
-        kind: 'remote',
-        connection_name: entry.name,
-        vcn_key: null,
-        drg_att_key: entry.drg_att_key,
-        route_key: n.route_rule([n.region, 'rpc', entry.name_segment, '%d' % (i + 1)]),
-        route_desc: 'Route to RPC %s CIDR %s' % [entry.name, entry.remote_cidrs[i]],
-      }
-      for i in std.range(0, std.length(entry.remote_cidrs) - 1)
-    ]
+  local route_entries = [
+    {
+      name: '%s-%d' % [entry.name_segment, destination.number],
+      display: 'RPC %s' % entry.name,
+      vcn: destination.cidr,
+      priority: connection_priority(entry.index),
+      kind: 'remote',
+      connection_name: entry.name,
+      vcn_key: null,
+      drg_att_key: entry.drg_att_key,
+      route_key: n.route_rule([n.region, 'rpc', entry.name_segment, '%d' % destination.number]),
+      route_desc: 'Route to RPC %s CIDR %s' % [entry.name, destination.cidr],
+    }
     for entry in entries
-  ]);
+    for destination in rpc.destinations(entry)
+  ];
 
   local remote_peering_connections = {
     [entry.rpc_key]: tag_fields + {
@@ -95,58 +91,32 @@ function(params)
     for entry in entries
   };
 
-  local rpc_import_statement(entry, key_suffix, priority) = {
-    [n.key_global('ROUTE-TO-RPC', [entry.name_segment] + key_suffix)]: {
-      priority: priority,
-      action: 'ACCEPT',
-      match_criteria: {
-        match_type: 'DRG_ATTACHMENT_ID',
-        drg_attachment_key: entry.drg_att_key,
-      },
+  local accept_attachment(key, priority) = {
+    priority: priority,
+    action: 'ACCEPT',
+    match_criteria: {
+      match_type: 'DRG_ATTACHMENT_ID',
+      drg_attachment_key: key,
     },
   };
 
-  local hub_rpc_distribution_statements = std.foldl(
+  local rpc_import_statements(key_suffix, priority_offset) = std.foldl(
     function(acc, entry)
-      acc + rpc_import_statement(
-        entry,
-        [],
-        (std.length(local_vcn_entries) + entry.index + 1) * 10
-      ),
-    entries,
-    {}
-  );
-
-  local spoke_rpc_distribution_statements = std.foldl(
-    function(acc, entry)
-      acc + rpc_import_statement(
-        entry,
-        ['S'],
-        (std.length(local_vcn_entries) + entry.index + 2) * 10
-      ),
+      acc + {
+        [n.key_global('ROUTE-TO-RPC', [entry.name_segment] + key_suffix)]:
+          accept_attachment(entry.drg_att_key, connection_priority(entry.index) + priority_offset),
+      },
     entries,
     {}
   );
 
   local rpc_route_distribution_statements(entry) =
     {
-      [n.key_global('ROUTE-TO-RPC', [entry.name_segment, 'VCN', 'HUB'])]: {
-        priority: 10,
-        action: 'ACCEPT',
-        match_criteria: {
-          match_type: 'DRG_ATTACHMENT_ID',
-          drg_attachment_key: hub_vcn_attachment_key,
-        },
-      },
+      [n.key_global('ROUTE-TO-RPC', [entry.name_segment, 'VCN', 'HUB'])]:
+        accept_attachment(hub_vcn_attachment_key, 10),
     } + {
-      [n.key_global('ROUTE-TO-RPC', [entry.name_segment, 'VCN', vcn_entry.name])]: {
-        priority: vcn_entry.priority + 10,
-        action: 'ACCEPT',
-        match_criteria: {
-          match_type: 'DRG_ATTACHMENT_ID',
-          drg_attachment_key: vcn_entry.drg_att_key,
-        },
-      }
+      [n.key_global('ROUTE-TO-RPC', [entry.name_segment, 'VCN', vcn_entry.name])]:
+        accept_attachment(vcn_entry.drg_att_key, vcn_entry.priority + 10)
       for vcn_entry in local_vcn_entries
     };
 
@@ -161,26 +131,21 @@ function(params)
     } else {};
 
   local rpc_route_tables = {
-    [entry.drg_route_table_key]:
-      if direct_drg_routing then tag_fields + {
-        display_name: entry.drg_route_table_display_name,
-        import_drg_route_distribution_key: entry.drg_route_distribution_key,
-        is_ecmp_enabled: false,
-        route_rules: {},
-      } else tag_fields + {
-        display_name: entry.drg_route_table_display_name,
-        is_ecmp_enabled: false,
-        route_rules: {
-          ['DRGRT-%s-LZ-RPC-%s-STATIC-ROUTE' % [
-            std.asciiUpper(n.region),
-            std.asciiUpper(entry.name_segment),
-          ]]: {
-            destination: '0.0.0.0/0',
-            destination_type: 'CIDR_BLOCK',
-            next_hop_drg_attachment_key: hub_vcn_attachment_key,
-          },
+    [entry.drg_route_table_key]: tag_fields + {
+      display_name: entry.drg_route_table_display_name,
+      [if direct_drg_routing then 'import_drg_route_distribution_key']: entry.drg_route_distribution_key,
+      is_ecmp_enabled: false,
+      route_rules: if direct_drg_routing then {} else {
+        ['DRGRT-%s-LZ-RPC-%s-STATIC-ROUTE' % [
+          std.asciiUpper(n.region),
+          std.asciiUpper(entry.name_segment),
+        ]]: {
+          destination: '0.0.0.0/0',
+          destination_type: 'CIDR_BLOCK',
+          next_hop_drg_attachment_key: hub_vcn_attachment_key,
         },
-      }
+      },
+    }
     for entry in entries
   };
 
@@ -191,11 +156,11 @@ function(params)
       drg_attachments+: drg_attachments,
       drg_route_distributions+: {
         [n.key('DRGRD', ['HUB'])]+: {
-          statements+: hub_rpc_distribution_statements,
+          statements+: rpc_import_statements([], 0),
         },
       } + (if direct_drg_routing then {
              [n.key('DRGRD', ['SPOKE'])]+: {
-               statements+: spoke_rpc_distribution_statements,
+               statements+: rpc_import_statements(['S'], 10),
              },
            } else {}) + rpc_route_distributions,
       drg_route_tables+: rpc_route_tables,

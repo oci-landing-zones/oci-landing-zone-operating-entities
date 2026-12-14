@@ -1,3 +1,5 @@
+// render(inputs) returns ExaDB administrator groups and policies for one platform.
+// Shared policies target role tags. Environment and project policies target compartment paths.
 local cost_tags = import '../../lib/cost_tags.libsonnet';
 local identity_domain = import '../../lib/identity_domain.libsonnet';
 local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
@@ -21,65 +23,54 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
       if std.objectHas(inputs, 'shared_components') then inputs.shared_components
       else { infrastructure: false, database: false };
     local is_shared_scope = scope.scope_type == 'shared';
-    local has_global_infra_group =
-      is_shared_scope && (components.infrastructure || components.database);
-    local has_global_db_group = is_shared_scope && components.database;
-    local has_environment_infra_group =
-      !is_shared_scope && (components.infrastructure || components.database);
-    local has_environment_db_group = !is_shared_scope && components.database;
+    local has_infra_admin = components.infrastructure || components.database;
     local product_upper = std.asciiUpper(product.code);
     local domain_display = identity_domain.common_name(inputs.config);
     local domain_grp(grp_name) = identity_domain.group(domain_display, grp_name);
-    local tag_allow(grp_name, verb, resource, tag_value) =
-      "allow group %s to %s %s in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [
-        domain_grp(grp_name),
-        verb,
-        resource,
-        tag_key,
-        tag_value,
-      ];
+
     local exclusions(attribute, values) = std.join(', ', [
       "%s !='%s'" % [attribute, value]
       for value in values
     ]);
-    local tag_allow_excluding(grp_name, verb, resource, tag_value, attribute, values) =
-      "allow group %s to %s %s in compartment cmp-landingzone where all{sets-intersect(target.resource.compartment.tag.%s, ('%s')), %s}" % [
-        domain_grp(grp_name),
-        verb,
-        resource,
-        tag_key,
-        tag_value,
-        exclusions(attribute, values),
-      ];
-    local compartment_allow(grp_name, verb, resource, compartment_path) =
-      'allow group %s to %s %s in compartment %s' % [
-        domain_grp(grp_name),
-        verb,
-        resource,
-        compartment_path,
-      ];
-    local compartment_allow_excluding(grp_name, verb, resource, compartment_path, attribute, values) =
-      'allow group %s to %s %s in compartment %s where all{%s}' % [
-        domain_grp(grp_name),
-        verb,
-        resource,
-        compartment_path,
-        exclusions(attribute, values),
-      ];
-    local global_group_key_segments(role) =
-      if product.code == 'exacc' then ['GLOBAL', role, 'ADMIN']
-      else ['GLOBAL', product_upper, role, 'ADMIN'];
-    local group_name(role) =
-      'grp-lz-global-%s-%s-admin' % [product.code, std.asciiLower(role)];
+    local allow(groups, verb, resource, compartment, condition=null) =
+      'allow group %s to %s %s in compartment %s' % [groups, verb, resource, compartment]
+      + (if condition == null then '' else ' where ' + condition);
+    local in_compartment(groups, compartment) =
+      function(verb, resource, except=null)
+        allow(groups, verb, resource, compartment, condition=if except == null then null else 'all{%s}' % except);
+    local with_role_tag(groups, tag_value) =
+      local condition = "sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [tag_key, tag_value];
+      function(verb, resource, except=null)
+        allow(
+          groups, verb, resource, 'cmp-landingzone',
+          condition=if except == null then condition else 'all{%s, %s}' % [condition, except]
+        );
+    local grants(grant, verb, resources) = [grant(verb, resource) for resource in resources];
+    local platform_access(workloads, notifications) = [
+      workloads('read', 'all-resources'),
+      workloads('manage', 'alarms'),
+      workloads('manage', 'metrics'),
+      workloads('read', 'audit-events'),
+      workloads('read', 'work-requests'),
+      workloads('manage', 'cloudevents-rules'),
+      notifications('manage', 'ons-family'),
+    ];
+
     local scope_name(spec) =
       std.join('-', [std.asciiLower(s) for s in spec.scope.name_segments]);
     local environment_name = std.join('-', [std.asciiLower(s) for s in scope.name_segments]);
-    local environment_group_name(role) =
-      'grp-lz-%s-%s-%s-admin' % [
-        environment_name,
-        product.code,
-        std.asciiLower(role),
-      ];
+    local platform_scope_name = if is_shared_scope then 'global' else environment_name;
+    local platform_scope_segments = if is_shared_scope then ['GLOBAL'] else scope.key_segments;
+    local platform_group_name(role) = 'grp-lz-%s-%s-%s-admin' % [
+      platform_scope_name, product.code, std.asciiLower(role),
+    ];
+    local admin_segments(role) = [product_upper, role, 'ADMIN'];
+    // ExaDB-C@C shared group keys predate product-qualified keys.
+    local group_segments(role) =
+      if is_shared_scope && product.code == 'exacc' then [role, 'ADMIN'] else admin_segments(role);
+    local scope_tags = if is_shared_scope then tags() else tags(scope.scope_name);
+    local platform_policy_compartment =
+      if is_shared_scope then 'CMP-LANDINGZONE-KEY' else n.key_global('CMP', scope.key_segments);
     local project_group_name(spec) =
       'grp-lz-%s-%s-%s-admin' % [
         scope_name(spec),
@@ -104,32 +95,19 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
     local environment_network_path = 'cmp-lz-%s-network' % environment_name;
     local environment_security_path = 'cmp-lz-%s-security' % environment_name;
 
-    local global_groups =
-    (if has_global_db_group then {
-      [n.key_global('GRP', global_group_key_segments('DB'))]: tags() + {
-        name: group_name('DB'),
-        description: descriptions.global_db_group,
+    local admin_group(role, description) = {
+      [n.key_global('GRP', platform_scope_segments + group_segments(role))]: scope_tags + {
+        name: platform_group_name(role),
+        description: description,
       },
-    } else {}) +
-    (if has_global_infra_group then {
-      [n.key_global('GRP', global_group_key_segments('INFRA'))]: tags() + {
-        name: group_name('INFRA'),
-        description: descriptions.global_infra_group,
-      },
-    } else {});
-    local environment_groups =
-    (if has_environment_db_group then {
-      [n.key_global('GRP', scope.key_segments + [product_upper, 'DB', 'ADMIN'])]: tags(scope.scope_name) + {
-        name: environment_group_name('DB'),
-        description: descriptions.environment_db_group(scope),
-      },
-    } else {}) +
-    (if has_environment_infra_group then {
-      [n.key_global('GRP', scope.key_segments + [product_upper, 'INFRA', 'ADMIN'])]: tags(scope.scope_name) + {
-        name: environment_group_name('INFRA'),
-        description: descriptions.environment_infra_group(scope),
-      },
-    } else {});
+    };
+    local platform_groups =
+      (if components.database then admin_group(
+        'DB', if is_shared_scope then descriptions.global_db_group else descriptions.environment_db_group(scope)
+      ) else {})
+      + (if has_infra_admin then admin_group(
+        'INFRA', if is_shared_scope then descriptions.global_infra_group else descriptions.environment_infra_group(scope)
+      ) else {});
     local project_groups = {
       [n.key_global('GRP', spec.scope.key_segments + [product_upper, spec.project_name, 'ADMIN'])]: tags(spec.scope.scope_name, spec.project_name) + {
         name: project_group_name(spec),
@@ -138,218 +116,100 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
       for spec in model.specs
     };
 
-    local infra_base_statements(grp) = [
-      tag_allow(grp, 'manage', infra_resource, product.tags.infra),
-      tag_allow(grp, 'manage', 'scheduling-policies', product.tags.infra),
-      tag_allow(grp, 'manage', 'scheduling-windows', product.tags.infra),
-      tag_allow(grp, 'manage', 'execution-windows', product.tags.infra),
-      tag_allow(grp, 'manage', 'orm-stacks', product.tags.infra),
-      tag_allow(grp, 'manage', 'orm-jobs', product.tags.infra),
-      tag_allow(grp, 'manage', 'orm-config-source-providers', product.tags.infra),
+    local infra_setup(infra) = grants(infra, 'manage', [
+      infra_resource, 'scheduling-policies', 'scheduling-windows', 'execution-windows',
+      'orm-stacks', 'orm-jobs', 'orm-config-source-providers',
+    ]);
+    local manage_vmcluster(db) = db(
+      'manage', vmcluster_resource,
+      except=exclusions('request.permission', product.iam.infra_vmcluster_excluded_permissions)
+    );
+    local administer_vmclusters(db, network) =
+      grants(db, 'manage', ['dbnode-console-connection', 'dbnode-console-history', autonomous_vmcluster_resource])
+      + grants(network, 'use', ['subnets', 'vnics', 'dns'])
+      + [db('manage', 'db-nodes')];
+    local db_setup(db) = grants(db, 'manage', ['orm-stacks', 'orm-jobs', 'data-safe-family']);
+    local use_infrastructure(infra) = infra(
+      'use', infra_resource,
+      except=exclusions('request.operation', product.iam.db_infrastructure_excluded_operations)
+    );
+    local administer_databases(db, network) = [
+      db('use', vmcluster_resource, except=exclusions('request.permission', product.iam.db_vmcluster_excluded_permissions)),
+    ] + grants(db, 'manage', [
+      'backups', 'database-software-image', 'db-homes', 'databases', 'pluggable-databases',
+      'autonomous-databases', 'autonomous-backups', 'autonomous-container-databases',
+    ]) + [
+      db('use', autonomous_vmcluster_resource),
+      network('read', 'virtual-network-family'),
     ];
-    local infra_database_statements(grp) = [
-      tag_allow_excluding(
-        grp,
-        'manage',
-        vmcluster_resource,
-        product.tags.db,
-        'request.permission',
-        product.iam.infra_vmcluster_excluded_permissions
-      ),
-      tag_allow(grp, 'use', 'dbservers', product.tags.infra),
-      tag_allow(grp, 'manage', 'dbnode-console-connection', product.tags.db),
-      tag_allow(grp, 'manage', 'dbnode-console-history', product.tags.db),
-      tag_allow(grp, 'manage', autonomous_vmcluster_resource, product.tags.db),
-      tag_allow(grp, 'use', 'subnets', 'lz-network-admin'),
-      tag_allow(grp, 'use', 'vnics', 'lz-network-admin'),
-      tag_allow(grp, 'use', 'dns', 'lz-network-admin'),
-      tag_allow(grp, 'manage', 'db-nodes', product.tags.db),
-    ];
-    local global_infra_policy = if has_global_infra_group then {
-      [n.key_global('PCY', ['GLOBAL', product_upper, 'INFRA', 'ADMIN'])]: tags() + {
-        name: 'pcy-lz-global-%s-infra-admin' % product.code,
-        description: descriptions.global_infra_policy,
-        compartment_id: 'CMP-LANDINGZONE-KEY',
-        local grp = group_name('INFRA'),
+
+    local platform_grants(role) =
+      local group = domain_grp(platform_group_name(role));
+      {
+        infra: if is_shared_scope then with_role_tag(group, product.tags.infra) else in_compartment(group, environment_infra_path),
+        db: if is_shared_scope then with_role_tag(group, product.tags.db) else in_compartment(group, environment_db_path),
+        network: if is_shared_scope then with_role_tag(group, 'lz-network-admin') else in_compartment(group, environment_network_path),
+      };
+    local infrastructure_statements =
+      local grant = platform_grants('INFRA');
+      // Shared policy grants DB server access with VM cluster administration.
+      if is_shared_scope then
+        (if aggregate_components.infrastructure then infra_setup(grant.infra) else [])
+        + (if aggregate_components.database then
+             [manage_vmcluster(grant.db), grant.infra('use', 'dbservers')] + administer_vmclusters(grant.db, grant.network)
+           else [])
+      else
+        (if components.infrastructure then infra_setup(grant.infra) + [grant.infra('use', 'dbservers')] else [])
+        + (if components.database then [manage_vmcluster(grant.db)] + administer_vmclusters(grant.db, grant.network) else []);
+    local database_statements =
+      local grant = platform_grants('DB');
+      if is_shared_scope then
+        db_setup(grant.db) + [use_infrastructure(grant.infra)] + administer_databases(grant.db, grant.network)
+      else
+        (if components.infrastructure then [use_infrastructure(grant.infra)] else [])
+        + db_setup(grant.db) + administer_databases(grant.db, grant.network);
+
+    local admin_policy(role, description, statements) = {
+      [n.key_global('PCY', platform_scope_segments + admin_segments(role))]: scope_tags + {
+        name: 'pcy-lz-%s-%s-%s-admin' % [platform_scope_name, product.code, std.asciiLower(role)],
+        description: description,
+        compartment_id: platform_policy_compartment,
+        statements: statements,
+      },
+    };
+    local infrastructure_policy = if has_infra_admin then admin_policy(
+      'INFRA',
+      if is_shared_scope then descriptions.global_infra_policy else descriptions.environment_infra_policy(scope),
+      infrastructure_statements
+    ) else {};
+    local database_policy = if components.database then admin_policy(
+      'DB',
+      if is_shared_scope then descriptions.global_db_policy else descriptions.environment_db_policy(scope),
+      database_statements
+    ) else {};
+    local generic_policy = if has_infra_admin then {
+      [n.key_global('PCY', platform_scope_segments + admin_segments('GENERIC'))]: scope_tags + {
+        name: 'pcy-lz-%s-%s-generic' % [platform_scope_name, product.code],
+        description: if is_shared_scope then descriptions.global_generic_policy else descriptions.environment_generic_policy(scope),
+        compartment_id: if is_shared_scope then 'TENANCY-ROOT' else platform_policy_compartment,
+        local groups = std.join(',',
+          (if has_infra_admin then [domain_grp(platform_group_name('INFRA'))] else [])
+          + (if components.database then [domain_grp(platform_group_name('DB'))] else [])
+        ),
         statements:
-          (if aggregate_components.infrastructure then infra_base_statements(grp) else [])
-          + (if aggregate_components.database then infra_database_statements(grp) else []),
+          if is_shared_scope then
+            local grant = with_role_tag(groups, product.tags.admin);
+            [
+              'allow group %s to use cloud-shell in tenancy' % groups,
+              'allow group %s to read compartments in tenancy' % groups,
+            ] + platform_access(grant, grant)
+          else
+            platform_access(in_compartment(groups, environment_platform_path), in_compartment(groups, environment_security_path)),
       },
     } else {};
-
-    local global_db_policy = if has_global_db_group then {
-      [n.key_global('PCY', ['GLOBAL', product_upper, 'DB', 'ADMIN'])]: tags() + {
-        name: 'pcy-lz-global-%s-db-admin' % product.code,
-        description: descriptions.global_db_policy,
-        compartment_id: 'CMP-LANDINGZONE-KEY',
-        local grp = group_name('DB'),
-        statements: [
-          tag_allow(grp, 'manage', 'orm-stacks', product.tags.db),
-          tag_allow(grp, 'manage', 'orm-jobs', product.tags.db),
-          tag_allow(grp, 'manage', 'data-safe-family', product.tags.db),
-          tag_allow_excluding(
-            grp,
-            'use',
-            infra_resource,
-            product.tags.infra,
-            'request.operation',
-            product.iam.db_infrastructure_excluded_operations
-          ),
-          tag_allow_excluding(
-            grp,
-            'use',
-            vmcluster_resource,
-            product.tags.db,
-            'request.permission',
-            product.iam.db_vmcluster_excluded_permissions
-          ),
-          tag_allow(grp, 'manage', 'backups', product.tags.db),
-          tag_allow(grp, 'manage', 'database-software-image', product.tags.db),
-          tag_allow(grp, 'manage', 'db-homes', product.tags.db),
-          tag_allow(grp, 'manage', 'databases', product.tags.db),
-          tag_allow(grp, 'manage', 'pluggable-databases', product.tags.db),
-          tag_allow(grp, 'manage', 'autonomous-databases', product.tags.db),
-          tag_allow(grp, 'manage', 'autonomous-backups', product.tags.db),
-          tag_allow(grp, 'manage', 'autonomous-container-databases', product.tags.db),
-          tag_allow(grp, 'use', autonomous_vmcluster_resource, product.tags.db),
-          tag_allow(grp, 'read', 'virtual-network-family', 'lz-network-admin'),
-        ],
-      },
-    } else {};
-
-    local global_generic_policy = if has_global_infra_group || has_global_db_group then {
-      [n.key_global('PCY', ['GLOBAL', product_upper, 'GENERIC', 'ADMIN'])]: tags() + {
-        name: 'pcy-lz-global-%s-generic' % product.code,
-        description: descriptions.global_generic_policy,
-        compartment_id: 'TENANCY-ROOT',
-        local groups = std.join(',', (
-          if has_global_infra_group then [domain_grp(group_name('INFRA'))] else []
-        ) + (
-          if has_global_db_group then [domain_grp(group_name('DB'))] else []
-        )),
-        statements: [
-          'allow group %s to use cloud-shell in tenancy' % groups,
-          'allow group %s to read compartments in tenancy' % groups,
-          "allow group %s to read all-resources in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-          "allow group %s to manage alarms in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-          "allow group %s to manage metrics in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-          "allow group %s to read audit-events in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-          "allow group %s to read work-requests in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-          "allow group %s to manage cloudevents-rules in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-          "allow group %s to manage ons-family in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.%s, ('%s'))" % [groups, tag_key, product.tags.admin],
-        ],
-      },
-    } else {};
-
-    local environment_infra_policy = if has_environment_infra_group then {
-      [n.key_global('PCY', scope.key_segments + [product_upper, 'INFRA', 'ADMIN'])]: tags(scope.scope_name) + {
-        name: 'pcy-lz-%s-%s-infra-admin' % [environment_name, product.code],
-        description: descriptions.environment_infra_policy(scope),
-        compartment_id: n.key_global('CMP', scope.key_segments),
-        local grp = environment_group_name('INFRA'),
-        statements:
-          (if components.infrastructure then [
-            compartment_allow(grp, 'manage', infra_resource, environment_infra_path),
-            compartment_allow(grp, 'manage', 'scheduling-policies', environment_infra_path),
-            compartment_allow(grp, 'manage', 'scheduling-windows', environment_infra_path),
-            compartment_allow(grp, 'manage', 'execution-windows', environment_infra_path),
-            compartment_allow(grp, 'manage', 'orm-stacks', environment_infra_path),
-            compartment_allow(grp, 'manage', 'orm-jobs', environment_infra_path),
-            compartment_allow(grp, 'manage', 'orm-config-source-providers', environment_infra_path),
-            compartment_allow(grp, 'use', 'dbservers', environment_infra_path),
-          ] else [])
-          + (if components.database then [
-            compartment_allow_excluding(
-              grp,
-              'manage',
-              vmcluster_resource,
-              environment_db_path,
-              'request.permission',
-              product.iam.infra_vmcluster_excluded_permissions
-            ),
-            compartment_allow(grp, 'manage', 'dbnode-console-connection', environment_db_path),
-            compartment_allow(grp, 'manage', 'dbnode-console-history', environment_db_path),
-            compartment_allow(grp, 'manage', autonomous_vmcluster_resource, environment_db_path),
-            compartment_allow(grp, 'use', 'subnets', environment_network_path),
-            compartment_allow(grp, 'use', 'vnics', environment_network_path),
-            compartment_allow(grp, 'use', 'dns', environment_network_path),
-            compartment_allow(grp, 'manage', 'db-nodes', environment_db_path),
-          ] else []),
-      },
-    } else {};
-
-    local environment_db_policy = if has_environment_db_group then {
-      [n.key_global('PCY', scope.key_segments + [product_upper, 'DB', 'ADMIN'])]: tags(scope.scope_name) + {
-        name: 'pcy-lz-%s-%s-db-admin' % [environment_name, product.code],
-        description: descriptions.environment_db_policy(scope),
-        compartment_id: n.key_global('CMP', scope.key_segments),
-        local grp = environment_group_name('DB'),
-        statements:
-          (if components.infrastructure then [
-            compartment_allow_excluding(
-              grp,
-              'use',
-              infra_resource,
-              environment_infra_path,
-              'request.operation',
-              product.iam.db_infrastructure_excluded_operations
-            ),
-          ] else [])
-          + [
-            compartment_allow(grp, 'manage', 'orm-stacks', environment_db_path),
-            compartment_allow(grp, 'manage', 'orm-jobs', environment_db_path),
-            compartment_allow(grp, 'manage', 'data-safe-family', environment_db_path),
-            compartment_allow_excluding(
-              grp,
-              'use',
-              vmcluster_resource,
-              environment_db_path,
-              'request.permission',
-              product.iam.db_vmcluster_excluded_permissions
-            ),
-            compartment_allow(grp, 'manage', 'backups', environment_db_path),
-            compartment_allow(grp, 'manage', 'database-software-image', environment_db_path),
-            compartment_allow(grp, 'manage', 'db-homes', environment_db_path),
-            compartment_allow(grp, 'manage', 'databases', environment_db_path),
-            compartment_allow(grp, 'manage', 'pluggable-databases', environment_db_path),
-            compartment_allow(grp, 'manage', 'autonomous-databases', environment_db_path),
-            compartment_allow(grp, 'manage', 'autonomous-backups', environment_db_path),
-            compartment_allow(grp, 'manage', 'autonomous-container-databases', environment_db_path),
-            compartment_allow(grp, 'use', autonomous_vmcluster_resource, environment_db_path),
-            compartment_allow(grp, 'read', 'virtual-network-family', environment_network_path),
-          ],
-      },
-    } else {};
-
-    local environment_generic_policy =
-      if has_environment_infra_group || has_environment_db_group then {
-        [n.key_global('PCY', scope.key_segments + [product_upper, 'GENERIC', 'ADMIN'])]: tags(scope.scope_name) + {
-          name: 'pcy-lz-%s-%s-generic' % [environment_name, product.code],
-          description: descriptions.environment_generic_policy(scope),
-          compartment_id: n.key_global('CMP', scope.key_segments),
-          local groups = std.join(',', (
-            if has_environment_infra_group then
-              [domain_grp(environment_group_name('INFRA'))]
-            else []
-          ) + (
-            if has_environment_db_group then
-              [domain_grp(environment_group_name('DB'))]
-            else []
-          )),
-          statements: [
-            'allow group %s to read all-resources in compartment %s' % [groups, environment_platform_path],
-            'allow group %s to manage alarms in compartment %s' % [groups, environment_platform_path],
-            'allow group %s to manage metrics in compartment %s' % [groups, environment_platform_path],
-            'allow group %s to read audit-events in compartment %s' % [groups, environment_platform_path],
-            'allow group %s to read work-requests in compartment %s' % [groups, environment_platform_path],
-            'allow group %s to manage cloudevents-rules in compartment %s' % [groups, environment_platform_path],
-            'allow group %s to manage ons-family in compartment %s' % [groups, environment_security_path],
-          ],
-        },
-      } else {};
 
     local shared_infrastructure_use_policy =
-      if has_environment_infra_group && components.database && shared_components.infrastructure then {
+      if !is_shared_scope && has_infra_admin && components.database && shared_components.infrastructure then {
         [n.key_global('PCY', scope.key_segments + [product_upper, 'SHARED', 'INFRA', 'USE'])]: tags(scope.scope_name) + {
 
           name: 'pcy-lz-%s-%s-shared-infra-use' % [environment_name, product.code],
@@ -360,19 +220,11 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
             ],
           compartment_id: n.key_global('CMP', ['SHARED', scope.platform_name]),
           local groups = std.join(',', [
-            domain_grp(environment_group_name('INFRA')),
-            domain_grp(environment_group_name('DB')),
+            domain_grp(platform_group_name('INFRA')),
+            domain_grp(platform_group_name('DB')),
           ]),
-          local shared_infra_name = 'cmp-lz-shared-%s-infra' % product.code,
-          statements: [
-            'allow group %s to use %s in compartment %s where all{%s}' % [
-              groups,
-              infra_resource,
-              shared_infra_name,
-              exclusions('request.operation', product.iam.db_infrastructure_excluded_operations),
-            ],
-            'allow group %s to use dbservers in compartment %s' % [groups, shared_infra_name],
-          ],
+          local grant = in_compartment(groups, 'cmp-lz-shared-%s-infra' % product.code),
+          statements: [use_infrastructure(grant), grant('use', 'dbservers')],
         },
       } else {};
 
@@ -383,18 +235,8 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
         description: descriptions.project_policy(spec.scope, spec.project_name),
         compartment_id: inputs.project_db_key(spec.scope, spec.project_name),
         local grp_name = project_group_name(spec),
-        local cmp_name = inputs.project_db_name(spec.scope, spec.project_name),
-        statements: [
-          'allow group %s to read all-resources in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to manage alarms in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to manage metrics in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to read audit-events in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to read work-requests in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to manage cloudevents-rules in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to manage ons-family in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to manage autonomous-databases in compartment %s' % [domain_grp(grp_name), cmp_name],
-          'allow group %s to manage autonomous-backups in compartment %s' % [domain_grp(grp_name), cmp_name],
-        ],
+        local grant = in_compartment(domain_grp(grp_name), inputs.project_db_name(spec.scope, spec.project_name)),
+        statements: platform_access(grant, grant) + grants(grant, 'manage', ['autonomous-databases', 'autonomous-backups']),
       }
       for spec in model.specs
     };
@@ -414,16 +256,13 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
       },
     } else {};
 
-    local groups = global_groups + environment_groups + project_groups;
+    local groups = platform_groups + project_groups;
     {
       groups: groups,
       policies:
-        global_infra_policy
-        + global_db_policy
-        + global_generic_policy
-        + environment_infra_policy
-        + environment_db_policy
-        + environment_generic_policy
+        infrastructure_policy
+        + database_policy
+        + generic_policy
         + shared_infrastructure_use_policy
         + project_policies
         + platform_acd_read_policy

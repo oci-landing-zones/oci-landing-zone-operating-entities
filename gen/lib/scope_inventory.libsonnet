@@ -1,9 +1,11 @@
 // Network facts shared by config validation, topology, and rendering.
+local project_subnet_names = ['web', 'app', 'db', 'infra'];
 local subnet_entries(env_name, subnets, project=null, project_index=null) =
   std.mapWithIndex(
     function(i, name) {
       name: name,
       cidr: subnets[name],
+      standard_shared:: project == null && std.member(project_subnet_names, name),
       index: i + 1,
       project: project,
       project_index: project_index,
@@ -18,6 +20,8 @@ local subnet_entries(env_name, subnets, project=null, project_index=null) =
   );
 
 {
+  project_subnet_names:: project_subnet_names,
+
   platforms(configs, env_name=null):: [
     local config = configs[name];
     {

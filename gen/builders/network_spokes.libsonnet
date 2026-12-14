@@ -3,6 +3,7 @@
 //
 // function(inputs) -> { categories }
 
+local routed_vcns = import '../lib/routed_vcns.libsonnet';
 local workload = import 'workload_network.libsonnet';
 local common = import '../hub/hub_common.libsonnet';
 local cost_tags = import '../lib/cost_tags.libsonnet';
@@ -33,7 +34,6 @@ function(inputs)
     local vcn_key = n.key('VCN', key_segments + ['PROJECTS']);
     local is_qualified = std.length(dns_segments) > 1;
     local vcn_dns_suffix = if is_qualified then 'pr' else 'proj';
-    local default_shared_subnet_names = ['web', 'app', 'db', 'infra'];
     local subnet_dns_suffix(suffix) = if is_qualified then suffix[0:2] else suffix;
 
     local project_names = topo.project_names(entry);
@@ -80,7 +80,7 @@ function(inputs)
           // Keep the standard labels and use sorted indexes to bound the length of custom labels.
           local dns_suffix =
             if dedicated then '%02d%02d' % [subnet.project_index, subnet.index]
-            else if std.member(default_shared_subnet_names, subnet.name) then subnet_dns_suffix(subnet.name)
+            else if subnet.standard_shared then subnet_dns_suffix(subnet.name)
             else 's%02d' % subnet.index;
           subnet_tags + {
             display_name: subnet.display_name,
@@ -122,7 +122,7 @@ function(inputs)
       }) + group('db', { db_1521: from_tier('app', 'TCP 1521', 1521) });
 
     local segments = key_segments + ['PROJ'];
-    local routing = workload.targets(n, hub_vcn_cidr, all_peer_vcn_entries, vcn_key, hub_has_spoke_natgw, project_spoke=true);
+    local routing = routed_vcns.targets(n, hub_vcn_cidr, all_peer_vcn_entries, vcn_key, hub_has_spoke_natgw, project_spoke=true);
     local route_rules = {
       [if project_network.subnet_routing == 'hub' then n.route_rule([n.region, 'project', 'inspection'])]:
         common._route_via_key('Route inter-subnet project VCN traffic through the hub firewall path', vcn_cidr, n.key('DRG', ['HUB'])),

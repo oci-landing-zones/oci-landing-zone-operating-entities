@@ -1,4 +1,6 @@
 // Routing shared by project spokes and platform VCNs. Workload builders supply their subnet and security policy.
+local routed_vcns = import '../lib/routed_vcns.libsonnet';
+local cost_tags = import '../lib/cost_tags.libsonnet';
 local common = import '../hub/hub_common.libsonnet';
 local hub(routing) = if routing == null then null else std.get(routing, 'hub', inc_hidden=false);
 local has_local_nat(routing) = hub(routing) != null &&
@@ -9,24 +11,6 @@ local peer_routes(n, routing) =
   { [key]: via_hub(n, peers[key]) for key in std.objectFields(peers) };
 
 {
-  targets(n, hub_cidr, entries, vcn_key, local_nat, project_spoke=false):: {
-    hub: {
-      route_key: n.route_rule([n.region, 'hub']),
-      description: 'Route to the Hub VCN through DRG',
-      destination: hub_cidr,
-    },
-    peers: {
-      [peer.route_key]: {
-        description:
-          if project_spoke && peer.kind == 'spoke' then 'Route to the VCN %s Projects through DRG' % peer.display
-          else '%s through DRG' % peer.route_desc,
-        destination: peer.vcn,
-      }
-      for peer in entries if peer.vcn_key != vcn_key
-    },
-    internet_default_target: if local_nat then 'local_natgw' else 'drg',
-  },
-
   service_route(n, sgw_key):: {
     [n.route_rule([n.region, 'sgw'])]: common._route_via_key(
       'Route to Oracle Services Network through Service GW', 'all-services', sgw_key,
@@ -112,6 +96,25 @@ local peer_routes(n, routing) =
         service_gateways: {
           [n.key('SGW', segments)]: tags + { display_name: n.display('sgw', names), services: 'all-services' },
         },
+      },
+    },
+
+  platform_category(inputs)::
+    local n = inputs.naming;
+    local scope = inputs.platform_entry.scope;
+    local network = inputs.platform_entry.platform_config.network;
+    local vcn_key = n.key('VCN', scope.key_segments + ['PLATFORM', scope.platform_name]);
+    local routing = routed_vcns.targets(
+      n, inputs.hub_vcn_cidr, std.get(inputs, 'routed_vcn_entries', [], inc_hidden=false),
+      vcn_key, std.get(inputs, 'hub_has_spoke_natgw', false, inc_hidden=false)
+    );
+    {
+      category_compartment_id: scope.network_compartment_key,
+      vcns: {
+        [vcn_key]: $.platform_vcn(
+          n, scope, network.vcn, { [name]: { cidr_block: network.subnets[name] } for name in std.objectFields(network.subnets) },
+          routing, cost_tags.field(inputs.config, 'network', environment=scope.scope_name)
+        ),
       },
     },
 }
