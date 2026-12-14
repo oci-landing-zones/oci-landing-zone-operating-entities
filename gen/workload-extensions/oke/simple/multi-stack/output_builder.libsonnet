@@ -65,9 +65,8 @@ function(profile, env_name='prod', platform_name='oke') {
         if std.length(std.objectFields(frontend_nsg)) == 0 then {}
         else {
           [n.key('VCN', ['HUB'])]: {
-            // Orchestrator v2.4.1 pins networking v0.9.1, whose
-            // inject_into_existing_vcns contract resolves this key through
-            // network_dependency and creates the supplied NSGs and rules.
+            // The Networking module resolves this VCN key through network_dependency
+            // before creating the frontend NSGs in the existing hub.
             vcn_id: n.key('VCN', ['HUB']),
             network_security_groups: frontend_nsg,
           },

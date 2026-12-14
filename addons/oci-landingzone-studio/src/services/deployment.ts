@@ -1,7 +1,7 @@
 import { deploymentStages, environmentSecurityZonesFile } from '../generator/outputNames';
 import type { LzConfig } from './lzConfig';
 
-export const ORCHESTRATOR_VERSION = 'v2.4.1';
+export const ORCHESTRATOR_VERSION = 'v2.4.2';
 export const ORCHESTRATOR_URL = 'https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator';
 export const ORCHESTRATOR_RELEASE_URL = `${ORCHESTRATOR_URL}/releases/tag/${ORCHESTRATOR_VERSION}`;
 export const ENVIRONMENT_SECURITY_ZONES_GUIDE = 'https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/addons/oci-security-zones/README.md';

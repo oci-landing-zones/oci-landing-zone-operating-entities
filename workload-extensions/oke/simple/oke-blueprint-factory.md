@@ -325,7 +325,7 @@ The generated directory contains the JSON files to use with the OCI Landing Zone
 
 ## **10. Generated Output Contract**
 
-Only released Orchestrator **v2.4.1** with CIS OKE **v0.3.0** is supported.
+Only released Orchestrator **v2.4.2** with CIS OKE **v0.3.0** is supported.
 
 > **Migration warning:** Existing deployments require Terraform state and input migration from the legacy split OKE contract. Do not simply apply the new generated files to existing state; back up state and review the migration and plan first.
 

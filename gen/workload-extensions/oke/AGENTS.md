@@ -30,7 +30,7 @@ For published OKE deployment investigations, inspect the exact orchestrator tag 
 - `config_params.worker_internet_access` and `pod_internet_access` are booleans defaulting to `true`. Disabling either removes its subnet default route and broad ALL-protocol internet egress NSG rule, retaining explicit internal DRG routes and OCI service-gateway access. Pod settings apply only to native CNI; Flannel pods share worker egress. Hub A/B/C use DRG internet routing; Hub E retains local NAT routing.
 
 
-- Only released Orchestrator `v2.4.1` with CIS OKE `v0.3.0` is supported. Do not advise legacy split-module deployment or inspect an unrelated release for this contract.
+- Only released Orchestrator `v2.4.2` with CIS OKE `v0.3.0` is supported. Do not advise legacy split-module deployment or inspect an unrelated release for this contract.
 - Config mode and published single-stack/multi-stack OKE emit one `oke.json`, with `oke_configuration` keyed by cluster configuration key. Each entry contains `cluster_configuration` and `workers_configuration.worker_pools`, keyed by node-pool configuration key. The published sample managed worker pool remains included. The legacy `oke_clusters.json` and `oke_workers.json` outputs are removed.
 - Existing deployments require state and input migration; warn customers not to simply apply the new generated files to existing state.
 - Clusters are enhanced with private API endpoints in the supported contract. Do not emit `is_enhanced`, public-endpoint flags, or `add_ons`. Use `cluster_configuration.networking.service_lb_subnet_ids` (a list), not `services_subnet_id`.

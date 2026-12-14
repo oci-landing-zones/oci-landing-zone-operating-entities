@@ -34,9 +34,9 @@ Input Configuration Files | Input Dependency Files | Generated Output
 
 **Deploying this stack as-is requires [Deployment Bootstrap](../readme.md#bootstrap)**.
 
-[![Deploy_To_OCI](../../design/images/DeployToOCI.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.2.0.zip&zipUrlVariables={"configuration_source":"ocibucket","oci_configuration_bucket":"landing-zone-runtime-bucket","oci_configuration_objects":"mgmt-plane/network/network_initial_config.json,mgmt-plane/network/flow_logs_config.json,mgmt-plane/network/jump_host_config.json","oci_dependency_objects":"mgmt-plane/iam/output/compartments_output.json","save_output":true,"oci_object_prefix":"mgmt-plane/network/output"})
+[![Deploy_To_OCI](../../design/images/DeployToOCI.svg)](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"configuration_source":"ocibucket","oci_configuration_bucket":"landing-zone-runtime-bucket","oci_configuration_objects":"mgmt-plane/network/network_initial_config.json,mgmt-plane/network/flow_logs_config.json,mgmt-plane/network/jump_host_config.json","oci_dependency_objects":"mgmt-plane/iam/output/compartments_output.json","save_output":true,"oci_object_prefix":"mgmt-plane/network/output"})
 
-In the Resource Manager Service (RMS) **Create stack - Stack Information** screen that shows up, check the *I have reviewed and accept the Oracle Terms of Use* box, make sure to select *terraform-oci-modules-orchestrator-main/rms-facade* in the **Working directory** drop down, as shown in the image below. 
+In the Resource Manager Service (RMS) **Create stack - Stack Information** screen that shows up, check the *I have reviewed and accept the Oracle Terms of Use* box, make sure to select *terraform-oci-modules-orchestrator-2.4.2/rms-facade* in the **Working directory** drop down, as shown in the image below.
 
 ![Working_directory](../../design/images/orchestrator-working-dir.png)
 

@@ -29,6 +29,7 @@ gen/
 │   ├── hub_a.libsonnet          # Dual-firewall hub (DMZ + Internal NFW)
 │   ├── hub_b.libsonnet          # Single-firewall hub (one NFW)
 │   ├── hub_c.libsonnet          # Third-party firewall hub (NLB-fronted)
+│   ├── hub_d.libsonnet          # Active/Passive firewall hub (floating private IPs)
 │   └── hub_e.libsonnet          # No-firewall hub (DRG-only routing)
 │
 ├── builders/                    # Domain and network-assembly builders
@@ -214,10 +215,10 @@ A landing zone config is a Jsonnet object passed to `landing_zone.libsonnet`:
   dr_region: 'eu-amsterdam-1',         // optional: DR Object Storage principal in home IAM
   security_targets: ['prod'],          // optional, selects Recipe 02 environments in a separate stack
   hub: {
-    kind: 'hub_a' | 'hub_b' | 'hub_c' | 'hub_e',
+    kind: 'hub_a' | 'hub_b' | 'hub_c' | 'hub_d' | 'hub_e',
     network: {
       vcn: '10.0.0.0/21',
-      subnets: { ... },                  // optional: auto-calculated as /24s if omitted
+      subnets: { ... },                  // optional: defaults to /24s, except Hub D ha uses /28
     },
   },
   environments: {
@@ -308,6 +309,8 @@ LB example backend term definitions:
 - First ordered web spoke: the first workload spoke in that ordered list whose normalized shared-subnet map contains `web`, whether supplied explicitly or generated from an omitted map.
 
 LB example backends are derived centrally from the first ordered web spoke's `project_network.network.subnets.web` CIDR (`.10` and `.20` host IPs). If no normalized workload spoke contains `web`, the example uses deliberately non-working `0.0.0.0` backend placeholders. This does not expose a workload, but the public listener and ingress NSG still exist and must be replaced or removed before production use. The generator never infers a backend subnet from another shared or dedicated subnet.
+
+Hub D accepts optional `hub.floating_ip_targets: { trust: '...', untrust: '...' }` private-IP OCIDs or dependency references. Omit it for the initial network; supplying both targets enables inspection routes in the canonical network output. Its default HA subnet is `/28`, following the six `/24` subnets. The published `hub_d_fw` profile owns the non-deployable example placeholders; the generic builder does not create firewall compute, floating IPs, or HA IAM.
 
 ## 6. Extension Contract
 
@@ -425,7 +428,7 @@ Config mode validates required fields during normalization. `config.environments
 
 ## 11. Platform Topology Rules
 
-Hybrid connectivity is a top-level add-on, not a platform or workload extension. Its contract lives in `gen/addons/oci-hybrid-connectivity/AGENTS.md`. The composition combines its route entries/overlays with RPC before hub, spoke and platform integration. Both automatic VPN tunnel attachments and private FastConnect attachments receive custom ingress tables via Networking v0.9.0 selectors. Inline values pass through to network outputs; do not log them or introduce a separate secret-file workflow.
+Hybrid connectivity is a top-level add-on. Its contract lives in `gen/addons/oci-hybrid-connectivity/AGENTS.md`. The composition combines its route entries/overlays with RPC before hub, spoke and platform integration. The generator assigns the ingress table with `drg_route_table_id` on each VPN tunnel and provisioned private FastConnect circuit. Inline values pass through to network outputs and must stay out of logs.
 
 - `topology.libsonnet` is the single source of truth for environment labels, DNS short codes, platform placement, and security-target eligibility.
 - `topology.libsonnet` owns both raw environment metadata and semantic ordering helpers such as preferred environment precedence.

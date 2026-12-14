@@ -21,40 +21,33 @@ git clone git@github.com:oci-landing-zones/oci-landing-zone-operating-entities.g
 ### **3 Clone the orchestrator Git repo to your Machine**
 Clone the latest released Orchestrator version:
 ```
-git clone --branch v2.2.0 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
+git clone --branch v2.4.2 git@github.com:oci-landing-zones/terraform-oci-modules-orchestrator.git
 ```
 Use Terraform and OCI Terraform Provider versions supported by the selected release.
 ###  **4 Change the Directory to the Terraform Orchestrator Module**
-Change the directory to the *terraform-oci-landing-zones-orchestrator* Terraform orchestrator module.
+Open the Resource Manager facade directory. It also supports Terraform CLI deployments.
+
+```sh
+cd terraform-oci-modules-orchestrator/rms-facade
+```
 ### **5 Run ```terraform init```**
 Run ```terraform init``` to download all the required external terraform providers and Terraform modules.
 ### **6 Run ```terraform plan```**
-Run ```terraform plan``` with the required configuration files specified using `-var-file`.
-```
-terraform plan \
--var-file ../oci-landing-zone-operating-entities/commons/content/oci-credentials.tfvars.json \
--var-file ../oci-landing-zone-operating-entities/... \
--var-file ../oci-landing-zone-operating-entities/... \
--var-file ../oci-landing-zone-operating-entities/... \
+Set `configuration_source = "file"` and list the absolute paths to the selected JSON or YAML configuration files in `local_config_file_paths`. Use `local_dependency_file_paths` for output files from an earlier stack when required. Save these settings with the deployment's region and tenancy in a private variable file. [Orchestrator CLI examples](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.4.2#deploying-with-terraform-cli)
 
+```sh
+terraform plan -var-file=/path/to/inputs.tfvars -out=landing-zone.tfplan
 ```
 
-After the execution please analyze the output of the command above and check if it corresponds to your desired configuration.
-
-Note that the ```terraform.tfstate``` file is generated in the configuration location and not in the terraform code location. This is the expected configuration as the terraform automation can support any number of configurations and the **state file** will belong to the configuration and not to the code.
-  
-The ideal scenario regarding the **state file** will be for each configuration to have a corresponding OCI Object Storage location for the state file. For more details on the Terraform state file recommended configuration please refer to the following [documentation](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/terraformUsingObjectStore.htm).
+Review the saved plan before applying. Keep plans and state in private storage because they can contain sensitive values. Configure separate state for each deployment and retain it across deployment phases. [OCI Object Storage for Terraform state](https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/terraformUsingObjectStore.htm)
 
 &nbsp;
 
 ### **7 Run ```terraform apply```**
-Run terraform plan with the required configuration files specified using `-var-file`. After its execution the configured resources will be provisioned or updated on OCI.
-```
-terraform apply \
--var-file ../oci-landing-zone-operating-entities/commons/content/oci-credentials.tfvars.json \
--var-file ../oci-landing-zone-operating-entities/... \
--var-file ../oci-landing-zone-operating-entities/... \
--var-file ../oci-landing-zone-operating-entities/... \
+Apply the reviewed plan.
+
+```sh
+terraform apply landing-zone.tfplan
 ```
 
 &nbsp;
