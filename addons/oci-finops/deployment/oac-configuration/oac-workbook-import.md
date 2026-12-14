@@ -13,16 +13,22 @@ Import the supplied workbook, configure its destination database connection and 
 
 ## Package contents and prerequisites
 
-Download [FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva](export/FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva). It includes eight canvases, 41 visualizations and their datasets. It contains no exported cost data or connection credentials and requires no import password. Its connection definition, `conn_focus_prd_adb`, must be configured for the destination.
+Download [FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva](export/FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva). It includes one workbook, `FOCUSPLATFORM_FINOPS_DASHBOARD_2.0`, seven canvases and twelve datasets. It contains no exported dataset rows or connection credentials and requires no import password. Its connection definition, `conn_focus_prd_adb`, must be configured for the destination.
 
 Before importing, confirm:
 
 - OAC is at the source update level or later; avoid importing from a newer update into an older one.
 - [OAC-to-ADB connectivity](oac-service-setup.md) is ready, and you can import content and configure connections.
-- The database installation includes the landing, active tag profile, published OAC cost-detail source and Cloud Advisor module required by this package.
-- The reporting account can query these `FOCUSPLATFORM` objects: `OAC_OCI_FOCUS_COST_DETAIL`, `OAC_OCI_FOCUS_TAG_SLOT_V`, `OCI_ADVISOR_ACTIONS_V`, `OCI_ADVISOR_RECOMMENDATIONS_V` and `OCI_ADVISOR_SYNC_RUN`.
+- The database installation includes the landing, active tag profile and published OAC cost-detail source, plus the modules used by the Advisor, Budgets, Forecast and Anomalies canvases.
+- The reporting account can query the published cost-detail source and the destination modules' reporting views and snapshot tables. Module 00 supplies the schema read grant; see the [access contract](../../design/00-schema-bootstrap.md#created-objects-and-access).
+
+The cost-detail dataset queries `FOCUSPLATFORM.OAC_OCI_FOCUS_COST_DETAIL`, not a physical versioned MV name. Its packaged metadata contains the [common 53 scalar fields](../../design/03-oac-oci-focus-cost-detail.md#published-cost-interface) and six tag slots: 59 columns in total, without the raw tags JSON. Both native 49-column and 53-column installations publish this same interface. Refresh dataset metadata after rebinding; do not bind this dataset directly to the native landing table.
 
 The workbook uses six generic columns, `TAG_1` to `TAG_6`. Resolve their meanings through `OAC_OCI_FOCUS_TAG_SLOT_V`. Fewer slots require removing affected charts/formulas; more slots require additional visuals to expose them.
+
+The supplied tag aliases are Cost Center, Application, Environment, Owner, Business Unit and Project, respectively. Check the destination slot mapping before interpreting the charts; update the parameter aliases and tag calculations if that mapping differs.
+
+The **Simulated commitment** chart is an illustration, not commercial contract reporting. Its dedicated example dataset assumes a 500,000 commitment per currency for calendar year 2026 and uses actual billed costs as illustrative consumption. Do not treat those balances as actual contractual amounts. The separate commercial dataset requires the account/contract module and successful synchronization; its presence in the package does not prove that commercial information is available in the destination.
 
 ## Import steps
 
@@ -37,9 +43,12 @@ Use the Data connection referenced by the imported datasets, rather than the sep
 
 ## Acceptance checks
 
-- All eight canvases open: **Overview**, **Month-To-Date Comparison**, **Details Owner Consumption**, **Tag Analysis**, **Forecast**, **Advisor**, **Anomalies** and **Canvas 13**.
+- The workbook opens on **Overview**. All seven canvases open: **Overview**, **Monthly Comparison**, **Tag Analysis**, **Budgets**, **Advisor**, **Forecast** and **Anomalies**.
+- Cost-detail metadata has 59 fields with the supplied six-slot profile, including `CHARGECLASS`, `COMMITMENTDISCOUNTSTATUS`, `CONTRACTEDCOST`, `CONTRACTEDUNITPRICE` and `REGIONNAME`; `TAG_7` and the raw `TAGS` JSON are absent from this dataset.
 - Cost totals agree with the destination database for the same period, currency and filters.
 - Tag slots have the expected meanings and coverage; Advisor queries the destination's views.
+- Forecast currency and the Advisor savings-chart currency initialize from their respective source columns. USD may legitimately appear when the source reports USD. Neither the workbook nor its numeric labels perform currency conversion.
+- The commitment illustration remains visibly labeled **Simulated commitment**. A zero-event Anomalies result is valid when monitors are available but the source returned no events; it is different from a query or connection error.
 - There are no missing-dataset/connection errors. Test the imported datasets against the destination rather than treating import success as proof of fresh data.
 - An intended viewer can use the workbook in their own session after [consumer access setup](oac-user-onboarding.md).
 
