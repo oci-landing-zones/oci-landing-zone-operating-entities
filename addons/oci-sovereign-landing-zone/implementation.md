@@ -2,10 +2,13 @@
 
 ## Table of contents <!-- omit from toc -->
 - [Summary](#summary)
-- [1. Groups](#1-groups)
-- [2. Policies](#2-policies)
+- [1. Requirements](#1-requirements)
+- [2. IAM Layer](#2-iam-layer)
+  - [2.1 Groups](#21-groups)
+  - [2.2 Policies](#22-policies)
 - [3. Quota Policies](#3-quota-policies)
-- [4. Security Zones](#4-security-zones)
+- [4. Security Layer](#4-security-layer)
+  - [4.1 Security Zones](#41-security-zones)
 
 ## Summary
 
@@ -15,14 +18,14 @@ You can also apply tenancy-wide quotas to limit provisioning outside Germany Cen
 
 For the design principles and workload data residency considerations, see the [Sovereign Landing Zone overview](./readme.md).
 
-## Requirements
+## 1. Requirements
 This example uses the [One-OE blueprint](../../blueprints/one-oe/) in EU Sovereign Cloud. Include the `prod` environment and its `proj1` project in the base design. The regional IAM policies use their project, network and security compartments.
 
 You can prepare the One-OE deployment in [OCI Landing Zone Studio](https://oci-landing-zones.github.io/oci-landing-zone-operating-entities/). In **Foundation**, set **Realm** to **OC19 - EU Sovereign**. For this example, select `eu-frankfurt-2` as the region and confirm the short name `str`. In **Review**, download the ZIP with the generated deployment JSON files. Add the regional IAM entries described below before deploying the configuration with OCI Resource Manager. See [Studio review and deployment](../oci-landingzone-studio/README.md#4-review-and-deployment).
 
 Alternatively, generate the same One-OE base directly with [OCI LZ Blueprint Factory](../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#1-region-stack-scope-and-security-settings) using `realm: 'oc19'`, `region: 'eu-frankfurt-2'` and `region_short_name: 'str'`.
 
-## IAM Layer
+## 2. IAM Layer
 
 If you prepared your One-OE design in OCI Landing Zone Studio, open `iam.json` from the deployment ZIP you exported for Germany Central (`eu-frankfurt-2`). If you used Blueprint Factory directly, open the IAM file generated for the same OC19 design.
 
@@ -45,7 +48,7 @@ Use the merged IAM file as the input for OCI Resource Manager. The orchestrator'
 
 Each time you export the design from Studio, add the regional groups and policies to the new `iam.json` before uploading it for use with OCI Resource Manager. Review the Terraform plan to confirm that the intended regional groups and policies are present.
 
-## 1. Groups
+### 2.1 Groups
 
 The Frankfurt example defines three administrator groups in the landing zone identity domain (`id_lz_common` by default). One group is for the `prod/proj1` project. The other two are for the regional network and security teams.
 
@@ -57,11 +60,11 @@ The Frankfurt example defines three administrator groups in the landing zone ide
 
 **Regional access.** To limit an administrator’s access to Frankfurt, assign the appropriate regional group and review their other group memberships, including those assigned through your identity provider. For example, a member of both `grp-str-lz-prod-proj1-admin` and the base One-OE group `grp-lz-prod-proj1-admin` can still manage project instances, keys, and databases in other subscribed regions. Check for overlapping permissions when assigning network and security administrators as well.
 
-### Project group (`prod/proj1`)
+#### Project group (`prod/proj1`)
 
 For each additional project that needs regional access, add one administrator group using the pattern `grp-<region>-lz-<environment>-<project>-admin`. Update the project policies to reference that group and the appropriate compartments.
 
-### Network group
+#### Network group
 
 For requests in Frankfurt (`eu-frankfurt-2`), the regional network group has the following permissions within `cmp-landingzone`:
 
@@ -69,7 +72,7 @@ For requests in Frankfurt (`eu-frankfurt-2`), the regional network group has the
 - **In compartments tagged `lz-security-admin`**, it can read notification topics and logs and use vaults.
 - **Across `cmp-landingzone` and all its descendants**, it can manage network security groups regardless of the compartment’s role tag.
 
-### Security group
+#### Security group
 
 For requests in Frankfurt (`eu-frankfurt-2`), the regional security group has the following permissions:
 
@@ -78,7 +81,7 @@ For requests in Frankfurt (`eu-frankfurt-2`), the regional security group has th
 - **In compartments under `cmp-landingzone` tagged `lz-security-admin`**, it can manage security resources such as vaults, keys, secrets, and Security Zones. It can also manage Operator Access Control, tag namespaces, tag defaults, and repositories.
 - **In compartments under `cmp-landingzone` tagged `lz-network-admin`**, it can read virtual network resources and keys, use subnets, network security groups, and VNICs, and manage private IPs.
 
-### Verify regional project access
+#### Verify regional project access
 
 The Orchestrator creates the groups and policies in the tenancy’s [home region](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/managingregions.htm#The). The policy condition `request.region = 'str'` selects Frankfurt for regional access even if the tenancy’s home region is elsewhere.
 
@@ -87,7 +90,7 @@ Use a test account assigned only to `grp-str-lz-prod-proj1-admin`.
 1. In Germany Central (`eu-frankfurt-2`), list Compute instances in `cmp-lz-prod-proj1`. The request should succeed, even if the compartment contains no instances.
 2. If the tenancy has another subscribed region, repeat the request using the same account and compartment OCID. Change only the region. Expect an authorization error. If the request succeeds, even with an empty list, review the account's group memberships and policies for grants that allow access outside Frankfurt.
 
-## 2. Policies
+### 2.2 Policies
 
 Each regional IAM policy specifies what a group can do and where it has access. The condition `request.region = 'str'` limits the grant to requests in Germany Central (`eu-frankfurt-2`). For example, the following statement lets the `prod/proj1` administrator group read resources in its project compartment when the request is made in Frankfurt.
 
@@ -125,14 +128,14 @@ The tenancy administrator can apply the [regional quota policy](./examples/regio
 
 **Optional for multi-tenancy organizations.** To apply the same quotas to selected child tenancies, create a **Quota policy** governance rule in the parent tenancy using the statements from the regional quota example. Attach the rule to the child tenancies that have joined organization governance and need these limits. See [Creating a Governance Rule and Attaching It to a Tenancy](https://docs.oracle.com/en-us/iaas/Content/General/organization/add-governance-createattachrule.htm).
 
-## Security Layer
+## 4. Security Layer
 
 For the complete One-OE deployment described in this guide, use the security and observability files generated for your OC19 region and selected CIS level.
 
 - **Security.** At both CIS levels, the security file configures Cloud Guard and host vulnerability scanning. At CIS Level 2, it also creates a vault and a customer-managed encryption key in `cmp-lz-security`.
 - **Observability.** At both CIS levels, the observability file configures a service connector that sends audit logs to an Object Storage bucket. At CIS Level 2, the bucket uses the key defined in the security file.
 
-## 4. Security Zones
+### 4.1 Security Zones
 
 **Default protection — Recipe 01.** The complete One-OE stack creates a Security Zone on `cmp-landingzone` using Recipe 01 for your selected CIS level. Its child compartments inherit this protection. If you add an environment-specific zone later, keep the landing zone’s existing zone and recipe in the base stack.
 
@@ -144,3 +147,11 @@ For the complete One-OE deployment described in this guide, use the security and
 - **OCI LZ Blueprint Factory.** In your complete One-OE configuration, set `realm: 'oc19'` and list the environments in `security_targets`. For production only, use `security_targets: ['prod']`. Generate the deployment files to obtain the environment Security Zones JSON.
 
 **Deploy Recipe 02.** After the One-OE base stack has deployed Recipe 01, use the environment JSON from Studio or Blueprint Factory in a separate Security Zones stack. Supply `compartments_output.json` from the deployed base stack so the add-on can resolve the selected compartments.
+
+# License <!-- omit from toc -->
+
+Copyright (c) 2026 Oracle and/or its affiliates.
+
+Licensed under the Universal Permissive License (UPL), Version 1.0.
+
+See [LICENSE](/LICENSE.txt) for more details.

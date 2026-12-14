@@ -39,7 +39,7 @@ Each project policy statement specifies the permitted region. For example, the f
 Allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read all-resources in compartment cmp-lz-prod-proj1 where request.region = 'str'
 ```
 
-See the [implementation guide](./implementation.md#1-groups) for group membership and integration with the One-OE blueprint.
+See the [implementation guide](./implementation.md#21-groups) for group membership and integration with the One-OE blueprint.
 
 ### Quota Policies
 Regional IAM policies limit what a group can do. An optional OCI quota policy can also limit how much of a resource any user can provision across the tenancy. The example covers Compute cores, Database, VCN, File Storage and Object Storage outside Germany Central (`eu-frankfurt-2`). The One-OE deployment leaves this policy for the tenancy administrator to apply separately. See the [regional quota example and setup](./implementation.md#3-quota-policies).
