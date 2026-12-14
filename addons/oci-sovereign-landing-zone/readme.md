@@ -113,7 +113,8 @@ For environments that need stricter controls, such as production, we recommend a
 At both CIS levels, One-OE configures a host scan recipe and a Vulnerability Scanning Service (VSS) target for `cmp-landingzone`. The base stack manages the scanning configuration for the sovereign deployment.
 
 ## Principle 4. Encryption
-In OCI, data encryption is applied at all stages of the data lifecycle - at rest, in transit, and in use.
+
+Plan for encryption at rest and in transit. To protect data in use, enable confidential computing on a supported Compute shape and image.
 
 **Data at rest**: Data encryption at rest in OCI is enabled by default across all storage services, including block, object, and file storage, as well as Oracle's platform services. This automatic process ensures data encryption without requiring user intervention. Then Oracle provides customers with complete freedom of choice for key management:
 - for customers who don't want to deal with a key management process, Oracle completely manages the encryption keys, simplifying security for users.
@@ -123,8 +124,7 @@ In OCI, data encryption is applied at all stages of the data lifecycle - at rest
 Customers utilizing FastConnect for private connections between their on-premises data centers and OCI can also enable MACsec encryption to secure this traffic.
 While Oracle manages in-transit encryption for control plane components, customers are responsible for implementing encryption for any in-transit data associated with their custom components or applications.
 
-**Data in use**: OCI's confidential computing ensures that data remains encrypted during processing. It encrypts and isolates in-use data and the applications processing that data at the hardware level.
-A confidential instance is a compute virtual machine (VM) or bare metal instance where both the data and the application processing the data are encrypted and isolated upon processing. It prevents unauthorized access or modification of either the data or the application, during processing.
+**Data in use.** A confidential instance uses hardware to encrypt and isolate data in memory while the application runs. Compute quotas can limit capacity for a selected shape. Check the supported shapes, images, and regions in [OCI Confidential Computing](https://docs.oracle.com/en-us/iaas/Content/Compute/References/confidential_compute.htm).
 
 &nbsp;
 
@@ -164,10 +164,6 @@ At CIS 1 the One-OE audit bucket uses the default Object Storage encryption. At 
 <p align="center" width="100%">
     <img src="./content/vault-options.png">
 </p>
-
-&nbsp;
-
-**Confidential computing.** Compute quotas can limit the capacity available for selected shapes. To protect data in use, choose a supported shape and image and enable confidential computing when launching the instance. See [OCI Confidential Computing](https://docs.oracle.com/en-us/iaas/Content/Compute/References/confidential_compute.htm).
 
 &nbsp;
 

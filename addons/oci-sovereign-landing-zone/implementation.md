@@ -39,6 +39,7 @@ In the One-OE IAM file you opened above, keep the existing entries and settings.
 
 1. Add the three groups to `identity_domain_groups_configuration.groups`.
 2. Add the six policies to `policies_configuration.supplied_policies`.
+3. If your design requires explicit FinOps tag values in `cmp-landingzone` and its descendants, copy `defined_tags` from the corresponding policy in your generated `iam.json` into each of the four regional policies in that scope. To find the source policy, remove `STR-` from the regional policy key. For example, copy the tags from `PCY-LZ-PROD-PROJ1-ADMIN-KEY` into `PCY-STR-LZ-PROD-PROJ1-ADMIN-KEY`.
 
 Use the merged IAM file as the input for OCI Resource Manager. The orchestrator's `rms-facade` requires each top-level configuration key to appear only once across the input files. Supplying the fragment as a second input with the same keys causes a duplicate-key error.
 
@@ -54,9 +55,9 @@ The Frankfurt example defines three administrator groups in the landing zone ide
 | `grp-str-network-admins` | The team responsible for regional network administration |
 | `grp-str-security-admins` | The team responsible for regional security administration |
 
-### Project group (`prod/proj1`)
+**Regional access.** To limit an administrator’s access to Frankfurt, assign the appropriate regional group and review their other group memberships, including those assigned through your identity provider. For example, a member of both `grp-str-lz-prod-proj1-admin` and the base One-OE group `grp-lz-prod-proj1-admin` can still manage project instances, keys, and databases in other subscribed regions. Check for overlapping permissions when assigning network and security administrators as well.
 
-For a `prod/proj1` administrator who needs access only in Frankfurt, assign `grp-str-lz-prod-proj1-admin`. If the user also belongs to the base One-OE group `grp-lz-prod-proj1-admin`, that group grants read access to the project’s resources in other subscribed regions. Check both direct group memberships and group assignments from your identity provider for any grants that extend access beyond Frankfurt.
+### Project group (`prod/proj1`)
 
 For each additional project that needs regional access, add one administrator group using the pattern `grp-<region>-lz-<environment>-<project>-admin`. Update the project policies to reference that group and the appropriate compartments.
 
@@ -106,13 +107,14 @@ The tenancy administrator can apply the [regional quota policy](./examples/regio
 
 1. Review the [available quotas for each service family](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Available_Quotas_by_Service.htm) and check whether any workload or disaster recovery environment needs capacity outside Germany Central.
 2. Keep each pair of statements in the same policy, with `zero` first and `unset` second. `zero` sets the service family’s quotas to zero across the tenancy. For requests in `eu-frankfurt-2`, the later `unset` statement lifts that restriction. Other applicable quotas and OCI service limits still apply in Frankfurt. See [OCI quota policy syntax](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/quota_policy_syntax.htm).
-3. To apply the optional quotas, create a quota policy in the root compartment using either method below.
+3. Create the quota policy in the root compartment from your tenancy’s home region. For example, if Madrid is your home region, create the policy in Madrid and keep `eu-frankfurt-2` in the statements so this policy allows provisioning in Frankfurt.
 
-   - **OCI Console.** Open **Quota policies**, select **Create quota**, and choose the root compartment. Enter a name and description. In **Quota policy**, paste the ten statements in their original order, one per line. Omit the JSON brackets, commas, and surrounding double quotes. Keep the single quotes around `'eu-frankfurt-2'`, then select **Create**.
-   - **OCI CLI.** From the `addons/oci-sovereign-landing-zone` directory, run the following command using your tenancy OCID as `TENANCY_OCID`.
+   - **OCI Console.** Select your tenancy’s home region. Open **Quota policies**, select **Create quota**, and choose the root compartment. Enter a name and description. In **Quota policy**, paste the ten statements in their original order, one per line. Omit the JSON brackets, commas, and surrounding double quotes. Keep the single quotes around `'eu-frankfurt-2'`, then select **Create**.
+   - **OCI CLI.** Set `TENANCY_OCID` to your tenancy OCID and `TENANCY_HOME_REGION` to its home region identifier (for example, `eu-madrid-2` for Madrid in OC19). Run the following command from the `addons/oci-sovereign-landing-zone` directory.
 
      ```sh
      oci limits quota create \
+       --region "$TENANCY_HOME_REGION" \
        --compartment-id "$TENANCY_OCID" \
        --name frankfurt-regional-quotas \
        --description "Limit provisioning outside Germany Central for five service families" \
@@ -136,7 +138,9 @@ For the complete One-OE deployment described in this guide, use the security and
 
 **Optional environment protection — Recipe 02.** If an environment needs stricter controls, deploy the [OCI Security Zones add-on](../oci-security-zones/README.md) in a separate stack after the base landing zone is in place. For example, if you select only production, the add-on creates Recipe 02 in `cmp-lz-security` and applies it to a Security Zone covering `cmp-lz-prod` and its child compartments. Preproduction and the shared network, platform, and security compartments continue to inherit Recipe 01.
 
-**Generate and deploy Recipe 02 for OC19.** The [OC19 production example](./examples/oc19-security-zones-prod-cis2.json) shows the CIS Level 2 configuration for Frankfurt. The examples in the Security Zones add-on use OC1 policy identifiers. Use Blueprint Factory to generate the configuration for your EU Sovereign Cloud design.
+**Prepare Recipe 02 for OC19.** Use the same CIS level as the base landing zone. The [OC19 production example](./examples/oc19-security-zones-prod-cis2.json) shows the CIS Level 2 configuration for Frankfurt. The examples in the Security Zones add-on use OC1 policy identifiers. See the [recipe comparison](./recipes.md) for the controls at each CIS level.
 
-1. In your complete One-OE configuration, set `realm: 'oc19'` and select the environments that need Recipe 02. For production only, set `security_targets: ['prod']`. Keep the same CIS level as the base landing zone.
-2. Deploy the generated `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json` in the separate Security Zones stack. Supply `compartments_output.json` from the deployed One-OE stack so the add-on can resolve the selected compartments.
+- **OCI Landing Zone Studio.** In your OC19 design, enable **Security zone** for each environment that needs Recipe 02. For production only, select `prod` and clear the other environments’ Security Zone selections. In **Review**, download the deployment ZIP. It includes `security_zones_environment_cis1.json` or `security_zones_environment_cis2.json`, matching your selected CIS level.
+- **OCI LZ Blueprint Factory.** In your complete One-OE configuration, set `realm: 'oc19'` and list the environments in `security_targets`. For production only, use `security_targets: ['prod']`. Generate the deployment files to obtain the environment Security Zones JSON.
+
+**Deploy Recipe 02.** After the One-OE base stack has deployed Recipe 01, use the environment JSON from Studio or Blueprint Factory in a separate Security Zones stack. Supply `compartments_output.json` from the deployed base stack so the add-on can resolve the selected compartments.
