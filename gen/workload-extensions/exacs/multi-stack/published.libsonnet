@@ -56,6 +56,7 @@ local network(categories) = {
         name_segments: scope.name_segments + [scope.platform_name],
         environment: scope.scope_name,
         compartment_id: scope.network_compartment_key,
+        network_category_keys: std.objectFields(entry.categories),
         security_compartment_id:
           n.key_global('CMP', (if scope.scope_type == 'shared' then [] else scope.key_segments) + ['SECURITY']),
       }

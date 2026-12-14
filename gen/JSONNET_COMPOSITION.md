@@ -44,7 +44,7 @@ The hub definitions supply ordered subnet defaults, option validation, DRG trans
 
 `builders/observability.libsonnet` selects the shared and environment scopes and composes the CIS variants. In its `observability/` directory, `alarms.libsonnet` owns metric thresholds and monitored compartments, `notifications.libsonnet` pairs event rules with topics and recipients, and `audit.libsonnet` builds the audit bucket and service connector for the selected region scope and CIS level.
 
-Flow logging has two steps. First, `builders/observability/flow_logs.libsonnet` builds log groups and declares which network compartments to monitor. The base builder supplies environment and shared scopes. The ExaCS multi-stack publisher supplies the networked platforms in its extension stack. Then `lib/explicit_flow_logs.libsonnet` matches those declarations to VCN and subnet keys in the network that stack deploys. This keeps the ExaCS logs tied to the extension network even when Hub Post includes additional routes.
+Flow logging has two steps. First, `builders/observability/flow_logs.libsonnet` builds log groups and declares which network compartments to monitor. The base builder supplies environment and shared scopes. For each networked platform, the ExaCS multi-stack publisher also supplies the category keys from that platform's rendered network. Then `lib/explicit_flow_logs.libsonnet` matches each declaration to VCNs and subnets in the final network. The category restriction gives each ExaCS platform its own logs even when several platforms share a network compartment.
 
 ## Stack and publication ownership
 
