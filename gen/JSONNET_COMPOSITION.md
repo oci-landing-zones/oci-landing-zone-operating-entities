@@ -35,13 +35,13 @@ flowchart TD
 3. The network builder's `assemble(extension_network)` merges the selected hub, hub integration and remote connectivity, extension networks, and local spoke and platform categories. It then applies the hub and integration routing overlays when applicable. Hub C can additionally produce a network document containing backend placeholders.
 4. Domain assembly merges the IAM, governance, security and observability contributions. Policy limits apply to the assembled IAM document. Flow logs use the keys of VCNs and subnets in the final network.
 
-The hub definitions supply ordered subnet defaults, option validation, DRG transit and spoke internet egress. Each hub renderer owns its resources and model-specific routes. RPC owns remote peering, and the hybrid builder owns VPN and FastConnect resources and their connection-level route-table assignments.
+The hub definitions supply ordered subnet defaults, option validation, DRG transit and spoke internet egress. Each hub renderer selects subnet access, firewall resources and route rules. `hub/hub_network.libsonnet` applies those choices to the shared VCN and DRG structure. RPC owns remote peering, and the hybrid builder owns VPN and FastConnect resources and their connection-level route-table assignments.
 
 ## Stack and publication ownership
 
 `stack_outputs.libsonnet(domains)` selects filenames and produces deployable views according to CIS level and stack scope. Regional projection keeps local Vaults and keys and removes home-owned grant fields after extension security contributions merge. Regional base observability selects its buckets, alarms and topics before extensions merge. Selecting regional output leaves IAM and governance unevaluated.
 
-The DR network entrypoints select the assembled network. DR security and observability entrypoints select scoped files. ExaCS multi-stack has its own networking stages and flat IAM layout. Those projections belong in the family adapter. Shared publication-only network transformations live in `lib/publication_network.libsonnet`.
+The DR network entrypoints select the assembled network. DR security and observability entrypoints select scoped files. ExaCS and ExaCC multi-stack use `workload-extensions/exadb/publication.libsonnet` for flat IAM and observability. The ExaCS adapter owns its staged network outputs. Shared publication-only network transformations live in `lib/publication_network.libsonnet`.
 
 ## Where to edit
 
@@ -50,6 +50,8 @@ The DR network entrypoints select the assembled network. DR security and observa
 | Input shape, subnet validation and overlap diagnostics | `config.libsonnet`, `lib/scope_inventory.libsonnet`, `lib/subnets.libsonnet` |
 | Environment order, naming and placement | `topology.libsonnet`, `naming.libsonnet`, `platforms.libsonnet` |
 | Hub policy and renderer registration | `hub/definitions.libsonnet`, `hub/models.libsonnet` |
+| Shared hub VCN and DRG resources, model-specific routes | `hub/hub_network.libsonnet` and the corresponding `hub/hub_a.libsonnet` through `hub/hub_e.libsonnet` renderer |
+| Private platform VCNs and shared spoke route rules | `builders/workload_network.libsonnet` |
 | Network merge order, attachment and spoke rendering | `builders/network.libsonnet`, `builders/hub_integration.libsonnet`, `builders/network_spokes.libsonnet` |
 | Domain merge order and extension registration | `assemble.libsonnet` |
 | IAM, security, observability or governance resources | The corresponding module in `builders/`. IAM subdomains live in `builders/iam/` |

@@ -1,133 +1,94 @@
-// gen/builders/iam/project_policies.libsonnet
-// Per-environment and per-project IAM policy construction.
-
+// Project administrator policies for the project, network, and security compartments.
+// function(ctx) -> policies keyed by resource ID
 function(ctx)
   local n = ctx.n;
   local topo = ctx.topo;
   local desc = ctx.desc;
-  local env_entries = ctx.env_entries;
-  local domain_grp = ctx.domain_grp;
-  local vol_deny = ctx.vol_deny;
-  local obj_deny = ctx.obj_deny;
-  local fs_deny = ctx.fs_deny;
 
-  // Per-project policies: 3 policies per project (admin, net, sec)
-  local proj_policies(entry, proj_name) =
+  local project_policies(project) =
+    local entry = project.environment;
     local env_name = entry.env_name;
-    local proj_key = n.key_global('PCY', entry.key_segments + [proj_name, 'ADMIN']);
-    local proj_net_key = n.key_global('PCY', entry.key_segments + [proj_name, 'ADMIN', 'NET']);
-    local proj_sec_key = n.key_global('PCY', entry.key_segments + [proj_name, 'ADMIN', 'SEC']);
-
-    local grp = 'allow group %s' % domain_grp(ctx.proj_grp_name(entry, proj_name));
-    local policy_compartment_name_or_path(entry, name, path) =
-      if entry.mode == 'one_oe' then name else path;
-    local proj_cmp = policy_compartment_name_or_path(
-      entry,
-      topo.env_project_compartment_name(entry, proj_name),
-      topo.env_project_compartment_path(entry, proj_name)
+    local env_display = ctx.env_desc(env_name);
+    local group = ctx.domain_grp(project.admin_group_name);
+    local tags = ctx.tags(env_name, project.name);
+    local location(name, path) = if entry.mode == 'one_oe' then name else path;
+    local project_location = location(
+      topo.env_project_compartment_name(entry, project.name),
+      topo.env_project_compartment_path(entry, project.name)
     );
-    local net_cmp = policy_compartment_name_or_path(
-      entry,
-      topo.env_child_compartment_name(entry, 'network'),
-      topo.env_child_compartment_path(entry, 'network')
-    );
-    local sec_cmp = policy_compartment_name_or_path(
-      entry,
-      topo.env_child_compartment_name(entry, 'security'),
-      topo.env_child_compartment_path(entry, 'security')
-    );
-    local proj_cmp_key = topo.env_project_compartment_key(entry, proj_name);
-    local net_cmp_key = topo.env_child_compartment_key(entry, 'NETWORK');
-    local sec_cmp_key = topo.env_child_compartment_key(entry, 'SECURITY');
-    local grp_name = ctx.proj_grp_name(entry, proj_name);
-    local name_segments = [std.asciiLower(s) for s in entry.key_segments] + [std.asciiLower(proj_name)];
-    local tags = ctx.tags(env_name, proj_name);
-    {
-      [proj_key]: {
-        name: 'pcy-lz-%s-admin' % std.join('-', name_segments),
-        description: desc.policy.grants(
-          grp_name,
-          'administration access',
-          desc.scope.project_compartment(ctx.env_desc(env_name), proj_name)
-        ),
-        compartment_id: proj_cmp_key,
-        statements: [
-          grp + ' to read all-resources in compartment ' + proj_cmp,
-          grp + ' to read bucket in compartment ' + proj_cmp,
-          grp + ' to inspect object in compartment ' + proj_cmp,
-          grp + ' to read audit-events in compartment ' + proj_cmp,
-          grp + ' to read work-requests in compartment ' + proj_cmp,
-          grp + ' to read instance-agent-plugins in compartment ' + proj_cmp,
-          grp + ' to manage network-security-groups in compartment ' + proj_cmp,
-          grp + ' to use load-balancers in compartment ' + proj_cmp,
-          grp + ' to use vnics in compartment ' + proj_cmp,
-          grp + ' to use key-delegate in compartment ' + proj_cmp,
-          grp + ' to manage api-gateway-family in compartment ' + proj_cmp,
-          grp + ' to manage streams in compartment ' + proj_cmp,
-          grp + ' to manage cluster-family in compartment ' + proj_cmp,
-          grp + ' to manage alarms in compartment ' + proj_cmp,
-          grp + ' to manage metrics in compartment ' + proj_cmp,
-          grp + ' to manage logging-family in compartment ' + proj_cmp,
-          grp + ' to manage instance-family in compartment ' + proj_cmp,
-          "%s to manage volume-family in compartment %s where all{%s}" % [grp, proj_cmp, std.join(', ', vol_deny)],
-          "%s to manage object-family in compartment %s where all{%s}" % [grp, proj_cmp, std.join(', ', obj_deny)],
-          "%s to manage file-family in compartment %s where all{%s}" % [grp, proj_cmp, std.join(', ', fs_deny)],
-          grp + ' to manage repos in compartment ' + proj_cmp,
-          grp + ' to manage orm-stacks in compartment ' + proj_cmp,
-          grp + ' to manage orm-jobs in compartment ' + proj_cmp,
-          grp + ' to manage orm-config-source-providers in compartment ' + proj_cmp,
-          grp + ' to manage cloudevents-rules in compartment ' + proj_cmp,
-          grp + ' to manage keys in compartment ' + proj_cmp,
-          grp + ' to manage secret-family in compartment ' + proj_cmp,
-          grp + ' to manage database-family in compartment ' + proj_cmp,
-          grp + ' to manage autonomous-database-family in compartment ' + proj_cmp,
-          grp + ' to manage data-safe-family in compartment ' + proj_cmp,
-        ],
-      } + tags,
+    local allow(action, compartment, restrictions=null) =
+      'allow group %s to %s in compartment %s' % [group, action, compartment] +
+      (if restrictions == null then '' else ' where all{%s}' % std.join(', ', restrictions));
+    local permits(actions, compartment) = [allow(action, compartment) for action in actions];
+    local policy(suffix, compartment_id, access, scope, statements) =
+      local segments = project.admin_segments + suffix;
+      {
+        [n.key_global('PCY', segments)]: {
+          name: n.display_global('PCY', segments),
+          description: desc.policy.grants(project.admin_group_name, access, scope),
+          compartment_id: compartment_id,
+          statements: statements,
+        } + tags,
+      };
+    local shared_usage(suffix, kind, actions) =
+      local compartment = location(topo.env_child_compartment_name(entry, kind), topo.env_child_compartment_path(entry, kind));
+      policy(
+        [suffix],
+        topo.env_child_compartment_key(entry, std.asciiUpper(kind)),
+        'shared %s resource usage' % kind,
+        desc.scope.environment_compartment(env_display, kind),
+        permits(actions, compartment)
+      );
+    policy(
+      [],
+      topo.env_project_compartment_key(entry, project.name),
+      'administration access',
+      desc.scope.project_compartment(env_display, project.name),
+      permits([
+        'read all-resources',
+        'read bucket',
+        'inspect object',
+        'read audit-events',
+        'read work-requests',
+        'read instance-agent-plugins',
+        'manage network-security-groups',
+        'use load-balancers',
+        'use vnics',
+        'use key-delegate',
+        'manage api-gateway-family',
+        'manage streams',
+        'manage cluster-family',
+        'manage alarms',
+        'manage metrics',
+        'manage logging-family',
+        'manage instance-family',
+      ], project_location) + [
+        allow('manage volume-family', project_location, restrictions=ctx.vol_deny),
+        allow('manage object-family', project_location, restrictions=ctx.obj_deny),
+        allow('manage file-family', project_location, restrictions=ctx.fs_deny),
+      ] + permits([
+        'manage repos',
+        'manage orm-stacks',
+        'manage orm-jobs',
+        'manage orm-config-source-providers',
+        'manage cloudevents-rules',
+        'manage keys',
+        'manage secret-family',
+        'manage database-family',
+        'manage autonomous-database-family',
+        'manage data-safe-family',
+      ], project_location)
+    ) + shared_usage('NET', 'network', [
+      'use virtual-network-family',
+      'use subnets',
+      'use vnics',
+      'manage private-ips',
+    ]) + shared_usage('SEC', 'security', [
+      'read ons-topics',
+      'use vaults',
+      'manage instance-images',
+      'use vss-family',
+      'read logging-family',
+    ]);
 
-      [proj_net_key]: {
-        name: 'pcy-lz-%s-admin-net' % std.join('-', name_segments),
-        description: desc.policy.grants(
-          grp_name,
-          'shared network resource usage',
-          desc.scope.environment_compartment(ctx.env_desc(env_name), 'network')
-        ),
-        compartment_id: net_cmp_key,
-        statements: [
-          grp + ' to use virtual-network-family in compartment ' + net_cmp,
-          grp + ' to use subnets in compartment ' + net_cmp,
-          grp + ' to use vnics in compartment ' + net_cmp,
-          grp + ' to manage private-ips in compartment ' + net_cmp,
-        ],
-      } + tags,
-
-      [proj_sec_key]: {
-        name: 'pcy-lz-%s-admin-sec' % std.join('-', name_segments),
-        description: desc.policy.grants(
-          grp_name,
-          'shared security resource usage',
-          desc.scope.environment_compartment(ctx.env_desc(env_name), 'security')
-        ),
-        compartment_id: sec_cmp_key,
-        statements: [
-          grp + ' to read ons-topics in compartment ' + sec_cmp,
-          grp + ' to use vaults in compartment ' + sec_cmp,
-          grp + ' to manage instance-images in compartment ' + sec_cmp,
-          grp + ' to use vss-family in compartment ' + sec_cmp,
-          grp + ' to read logging-family in compartment ' + sec_cmp,
-        ],
-      } + tags,
-    };
-
-  // Collect all per-env per-project policies
-  std.foldl(
-    function(acc, entry)
-      local project_names = topo.project_names(entry);
-      acc + std.foldl(
-        function(pacc, proj_name) pacc + proj_policies(entry, proj_name),
-        project_names,
-        {}
-      ),
-    env_entries,
-    {}
-  )
+  ctx.merge_projects(project_policies)

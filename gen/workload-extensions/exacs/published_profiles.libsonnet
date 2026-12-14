@@ -22,16 +22,12 @@ local exacs_extension(projects=null, components=null) = {
   },
 };
 
-local env_exacs_platform(projects, vcn, components=null) = exacs_extension(projects, components) + {
-  network: { vcn: vcn },
+local environment_networks = {
+  prod: { projects: '10.0.64.0/21', exacs: '10.0.104.0/21' },
+  preprod: { projects: '10.0.128.0/21', exacs: '10.0.168.0/21' },
 };
-
-local shared_exacs_platform(projects=null) = exacs_extension(projects, infra_and_db) + {
-  network: { vcn: '10.0.24.0/21' },
-};
-
-local prod_exacs_vcn = '10.0.104.0/21';
-local preprod_exacs_vcn = '10.0.168.0/21';
+local environments = std.objectFields(environment_networks);
+local projects = ['proj1'];
 
 local base_prod_preprod_config(hub_kind) = {
   region: 'eu-frankfurt-1',
@@ -43,58 +39,47 @@ local base_prod_preprod_config(hub_kind) = {
     network: { vcn: '10.0.0.0/21' },
   },
   environments: {
-    prod: {
-      project_network: { network: { vcn: '10.0.64.0/21' } },
-      projects: { proj1: {} },
-    },
-    preprod: {
-      project_network: { network: { vcn: '10.0.128.0/21' } },
-      projects: { proj1: {} },
-    },
+    [name]: {
+      project_network: { network: { vcn: environment_networks[name].projects } },
+      projects: { [project]: {} for project in projects },
+    }
+    for name in environments
   },
 };
 
-local prod_preprod_exacs_uc1_config(hub_kind) = base_prod_preprod_config(hub_kind) {
+local environment_platforms(base, components) = {
+  environments: {
+    [name]: base.environments[name] + {
+      platforms: {
+        exacs: exacs_extension(projects=projects, components=components) + {
+          network: { vcn: environment_networks[name].exacs },
+        },
+      },
+    }
+    for name in environments
+  },
+};
+
+local prod_preprod_exacs_uc1_config(hub_kind) = base_prod_preprod_config(hub_kind) + {
   shared_platforms: {
-    exacs: shared_exacs_platform({
-      prod: ['proj1'],
-      preprod: ['proj1'],
-    }),
-  },
-};
-
-local prod_preprod_exacs_uc2_config(hub_kind) = base_prod_preprod_config(hub_kind) {
-  shared_platforms: {
-    exacs: exacs_extension(null, infra_only),
-  },
-  environments+: {
-    prod+: {
-      platforms: {
-        exacs: env_exacs_platform(['proj1'], prod_exacs_vcn, db_only),
-      },
-    },
-    preprod+: {
-      platforms: {
-        exacs: env_exacs_platform(['proj1'], preprod_exacs_vcn, db_only),
-      },
+    exacs: exacs_extension(
+      projects={ [name]: projects for name in environments },
+      components=infra_and_db
+    ) + {
+      network: { vcn: '10.0.24.0/21' },
     },
   },
 };
 
-local prod_preprod_exacs_uc3_config(hub_kind) = base_prod_preprod_config(hub_kind) {
-  environments+: {
-    prod+: {
-      platforms: {
-        exacs: env_exacs_platform(['proj1'], prod_exacs_vcn, infra_and_db),
-      },
-    },
-    preprod+: {
-      platforms: {
-        exacs: env_exacs_platform(['proj1'], preprod_exacs_vcn, infra_and_db),
-      },
-    },
-  },
-};
+local prod_preprod_exacs_uc2_config(hub_kind) =
+  local base = base_prod_preprod_config(hub_kind);
+  base + environment_platforms(base, db_only) + {
+    shared_platforms: { exacs: exacs_extension(components=infra_only) },
+  };
+
+local prod_preprod_exacs_uc3_config(hub_kind) =
+  local base = base_prod_preprod_config(hub_kind);
+  base + environment_platforms(base, infra_and_db);
 
 {
   notification_emails: notification_emails,

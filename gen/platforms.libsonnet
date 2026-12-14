@@ -1,5 +1,5 @@
 local cost_tags = import 'lib/cost_tags.libsonnet';
-local common = import 'hub/hub_common.libsonnet';
+local workload = import 'builders/workload_network.libsonnet';
 local inventory = import 'lib/scope_inventory.libsonnet';
 
 {
@@ -138,160 +138,29 @@ local inventory = import 'lib/scope_inventory.libsonnet';
     spoke_vcn_entries + platform_vcn_entries,
 
   build_extension_route_targets(inputs)::
-    local pe = inputs.platform_entry;
-    local routed_vcn_entries = inputs.routed_vcn_entries;
-    local n = inputs.naming;
-    local hub_vcn_cidr = inputs.hub_vcn_cidr;
-    local hub_lb_cidr =
-      if std.objectHas(inputs, 'hub_lb_cidr') then inputs.hub_lb_cidr
-      else null;
-    local hub_has_spoke_natgw =
-      if std.objectHas(inputs, 'hub_has_spoke_natgw') then inputs.hub_has_spoke_natgw
-      else true;
-    if hub_vcn_cidr == null then null
-    else
-      local target_vcn_key = n.key('VCN', pe.scope.key_segments + ['PLATFORM', pe.scope.platform_name]);
-      {
-        hub: {
-          route_key: n.route_rule([n.region, 'hub']),
-          description: 'Route to the Hub VCN through DRG',
-          destination: hub_vcn_cidr,
-        },
-        hub_lb_cidr: hub_lb_cidr,
-        peers: {
-          [e.route_key]: {
-            description: '%s through DRG' % e.route_desc,
-            destination: e.vcn,
-          }
-          for e in routed_vcn_entries
-          if e.vcn_key != target_vcn_key
-        },
-        internet_default_target: if hub_has_spoke_natgw then 'local_natgw' else 'drg',
-      },
+    local scope = inputs.platform_entry.scope;
+    if inputs.hub_vcn_cidr == null then null else workload.targets(
+      inputs.naming, inputs.hub_vcn_cidr, inputs.routed_vcn_entries,
+      inputs.naming.key('VCN', scope.key_segments + ['PLATFORM', scope.platform_name]),
+      std.get(inputs, 'hub_has_spoke_natgw', true, inc_hidden=false)
+    ) + { hub_lb_cidr: std.get(inputs, 'hub_lb_cidr', inc_hidden=false) },
 
   build_network_category(inputs)::
-    local pe = inputs.platform_entry;
     local n = inputs.naming;
-    local hub_vcn_cidr = inputs.hub_vcn_cidr;
-    local routed_vcn_entries =
-      if std.objectHas(inputs, 'routed_vcn_entries') then inputs.routed_vcn_entries
-      else [];
-    local hub_has_spoke_natgw =
-      if std.objectHas(inputs, 'hub_has_spoke_natgw') then inputs.hub_has_spoke_natgw
-      else false;
-    local scope = pe.scope;
-    local tag_fields = cost_tags.field(inputs.config, 'network', environment=scope.scope_name);
-    local plat = scope.platform_name;
-    local display_segments = scope.name_segments + [plat];
-    local route_segments = scope.key_segments + ['PLATFORM', plat];
-    local vcn_cidr = pe.platform_config.network.vcn;
-    local plat_subnets = pe.platform_config.network.subnets;
-    local rt_key = n.key('RT', route_segments + ['GENERIC']);
-    local sl_key = n.key('SL', route_segments + ['GENERIC']);
-    local vcn_key = n.key('VCN', route_segments);
-    local sgw_key = n.key('SGW', route_segments);
-    local ngw_key = n.key('NGW', route_segments);
-    local peer_routes = {
-      [e.route_key]: {
-        description: '%s through DRG' % e.route_desc,
-        destination: e.vcn,
-        destination_type: 'CIDR_BLOCK',
-        network_entity_key: n.key('DRG', ['HUB']),
-      }
-      for e in routed_vcn_entries
-      if e.vcn_key != vcn_key
-    };
-    local route_rules = {
-      [n.route_rule([n.region, 'sgw'])]: {
-        description: 'Route to Oracle Services Network through Service GW',
-        destination: 'all-services',
-        destination_type: 'SERVICE_CIDR_BLOCK',
-        network_entity_key: sgw_key,
-      },
-    } + if hub_has_spoke_natgw then
-      {
-        [n.route_rule([n.region, 'hub'])]: {
-          description: 'Route to the Hub VCN through DRG',
-          destination: hub_vcn_cidr,
-          destination_type: 'CIDR_BLOCK',
-          network_entity_key: n.key('DRG', ['HUB']),
-        },
-        [n.route_rule([n.region, 'natgw'])]: {
-          description: 'Route to the Internet through NAT GW',
-          destination: '0.0.0.0/0',
-          destination_type: 'CIDR_BLOCK',
-          network_entity_key: ngw_key,
-        },
-      } + peer_routes
-    else {
-      [n.route_rule([n.region, 'drg'])]: {
-        description: 'Route to 0.0.0.0/0 through DRG',
-        destination: '0.0.0.0/0',
-        destination_type: 'CIDR_BLOCK',
-        network_entity_key: n.key('DRG', ['HUB']),
-      },
-    };
+    local scope = inputs.platform_entry.scope;
+    local network = inputs.platform_entry.platform_config.network;
+    local vcn_key = n.key('VCN', scope.key_segments + ['PLATFORM', scope.platform_name]);
+    local routing = workload.targets(
+      n, inputs.hub_vcn_cidr, std.get(inputs, 'routed_vcn_entries', [], inc_hidden=false),
+      vcn_key, std.get(inputs, 'hub_has_spoke_natgw', false, inc_hidden=false)
+    );
     {
       category_compartment_id: scope.network_compartment_key,
       vcns: {
-        [vcn_key]: tag_fields + {
-          display_name: n.display('vcn', display_segments),
-          cidr_blocks: [vcn_cidr],
-          dns_label: n.dns_label(['vcn', n.region, 'lz'] + scope.dns_segments + [plat]),
-          block_nat_traffic: false,
-          is_attach_drg: false,
-          is_create_igw: false,
-          is_ipv6enabled: false,
-          is_oracle_gua_allocation_enabled: false,
-          default_security_list: tag_fields + { egress_rules: [], ingress_rules: [] },
-          route_tables: {
-            [rt_key]: tag_fields + {
-              display_name: n.display('rt', display_segments + ['generic']),
-              route_rules: route_rules,
-            },
-          },
-          security_lists: {
-            [sl_key]: tag_fields + {
-              display_name: n.display('sl', display_segments + ['generic']),
-              egress_rules: [
-                {
-                  description: 'Allow all outbound traffic',
-                  dst: '0.0.0.0/0',
-                  dst_type: 'CIDR_BLOCK',
-                  protocol: 'ALL',
-                  stateless: false,
-                },
-              ],
-              ingress_rules: common._icmp_ingress_rules(vcn_cidr, management_cidr=hub_vcn_cidr),
-            },
-          },
-          subnets: {
-            [n.key('SN', route_segments + [sn_name])]: tag_fields + {
-              display_name: n.display('sn', display_segments + [sn_name]),
-              cidr_block: plat_subnets[sn_name],
-              dhcp_options_key: 'default_dhcp_options',
-              prohibit_internet_ingress: true,
-              prohibit_public_ip_on_vnic: true,
-              route_table_key: rt_key,
-              security_list_keys: [sl_key],
-            }
-            for sn_name in std.objectFields(plat_subnets)
-          },
-          vcn_specific_gateways: {
-            [if hub_has_spoke_natgw then 'nat_gateways']: {
-              [ngw_key]: tag_fields + {
-                display_name: n.display('ngw', display_segments),
-                block_traffic: false,
-              },
-            },
-            service_gateways: {
-              [sgw_key]: tag_fields + {
-                display_name: n.display('sgw', display_segments),
-                services: 'all-services',
-              },
-            },
-          },
-        },
+        [vcn_key]: workload.platform_vcn(
+          n, scope, network.vcn, { [name]: { cidr_block: network.subnets[name] } for name in std.objectFields(network.subnets) },
+          routing, cost_tags.field(inputs.config, 'network', environment=scope.scope_name)
+        ),
       },
     },
 }

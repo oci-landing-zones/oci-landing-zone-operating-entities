@@ -32,6 +32,7 @@ local check(hub) =
     },
   });
   local shared = files['network.json'].network_configuration.network_configuration_categories['0-shared'];
+  local hub_tables = shared.vcns['VCN-FRA-LZ-HUB-KEY'].route_tables;
   local gateways = shared.non_vcn_specific_gateways;
   local drg = gateways.dynamic_routing_gateways['DRG-FRA-LZ-HUB-KEY'];
   local hub_attachment = 'DRGATT-FRA-LZ-HUB-VCN-KEY';
@@ -39,12 +40,16 @@ local check(hub) =
   local hc = drg.drg_route_tables[hc_key];
   local hub_routes = std.flattenArrays([
     std.objectValues(table.route_rules)
-    for table in std.objectValues(shared.vcns['VCN-FRA-LZ-HUB-KEY'].route_tables)
+    for table in std.objectValues(hub_tables)
   ]);
   local targets = [rule.network_entity_id for rule in hub_routes if std.objectHas(rule, 'network_entity_id')];
   local destinations = [rule.destination for rule in hub_routes];
   local imports = drg.drg_route_distributions['DRGRD-FRA-LZ-HUB-KEY'].statements;
   {
+    lb_inspection: hub.kind != 'hub_b' || std.all([
+      hub_tables['RT-FRA-LZ-HUB-LB-KEY'].route_rules[key].network_entity_id == 'NFW-FRA-LZ-HUB-KEY'
+      for key in ['rr-fra-prod-projects', 'rr-fra-rpc-tenancy2-1', 'rr-fra-hybrid-0']
+    ]),
     only_local_vcns_attach: std.sort([
       attachment.network_details.attached_resource_key
       for attachment in std.objectValues(drg.drg_attachments)

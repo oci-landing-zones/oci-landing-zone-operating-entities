@@ -185,23 +185,17 @@ local validation = import '../../lib/validation.libsonnet';
   flat_platform_compartments(inputs)::
     local product = inputs.product;
     local descriptions = inputs.descriptions;
-    local entries = inputs.entries;
     local tag_key = inputs.tag_key;
     {
-      [entry.scope.compartment_key]: {
-        local scope = entry.scope,
-        local inferred_components =
-          if std.objectHas(entry.platform_config, 'publication_components') then
-            entry.platform_config.publication_components
-          else null,
-        local components = $.normalize_components(product, entry.platform_config.extension.params, inferred_components),
+      [platform.scope.compartment_key]: {
+        local scope = platform.scope,
         name: scope.compartment_name,
         description: descriptions.platform_compartment(scope),
         parent_id: scope.parent_compartment_key,
         defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.admin }),
-        children: $.platform_children(inputs { scope: scope, components: components }),
+        children: $.platform_children(inputs + { scope: scope, components: platform.components }),
       }
-      for entry in entries
+      for platform in inputs.platforms
     },
 
   flat_project_compartments(inputs)::

@@ -4,29 +4,17 @@
 {
   groups(ctx)::
     local n = ctx.n;
-    local topo = ctx.topo;
     local desc = ctx.desc;
-    local env_entries = ctx.env_entries;
-
-    // --- Identity domain groups ---
 
     // Per-environment per-project admin groups
-    local env_project_groups = std.foldl(
-      function(acc, entry)
-        local project_names = topo.project_names(entry);
-        acc + std.foldl(
-          function(gacc, proj_name)
-            gacc + {
-              [n.key_global('GRP', entry.key_segments + [proj_name, 'ADMIN'])]: {
-                name: ctx.proj_grp_name(entry, proj_name),
-                description: desc.group.project(ctx.env_desc(entry.env_name), proj_name, 'administration'),
-              } + ctx.tags(entry.env_name, proj_name),
-            },
-          project_names,
-          {}
-        ),
-      env_entries,
-      {}
+    local env_project_groups = ctx.merge_projects(function(project)
+      local env_name = project.environment.env_name;
+      {
+        [n.key_global('GRP', project.admin_segments)]: {
+          name: project.admin_group_name,
+          description: desc.group.project(ctx.env_desc(env_name), project.name, 'administration'),
+        } + ctx.tags(env_name, project.name),
+      }
     );
 
     {

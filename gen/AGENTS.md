@@ -28,7 +28,8 @@ gen/
 ├── hub/                         # Hub builders (one per hub type)
 │   ├── definitions.libsonnet    # Subnet defaults, supported options and routing behavior
 │   ├── models.libsonnet         # Hub definitions and renderers indexed by kind
-│   ├── hub_common.libsonnet     # Shared building blocks (subnets, gateways, ICMP, NSGs)
+│   ├── hub_network.libsonnet    # Shared hub VCN, DRG, inspection resources and overlays
+│   ├── hub_common.libsonnet     # Route, gateway and security rule primitives
 │   ├── hub_lb.libsonnet         # Load balancer components (SL, NSG, L7 LB)
 │   ├── hub_nfw.libsonnet        # OCI Network Firewall policy builder
 │   ├── hub_a.libsonnet          # Dual-firewall hub (DMZ + Internal NFW)
@@ -39,6 +40,7 @@ gen/
 │
 ├── builders/                    # Domain and network-assembly builders
 │   ├── network.libsonnet        # Integrated network routing and assembly
+│   ├── workload_network.libsonnet # Spoke routing and generic private platform VCNs
 │   ├── hub_integration.libsonnet
 │   ├── network_spokes.libsonnet
 │   ├── iam.libsonnet            # IAM facade; subdomains live under builders/iam/
@@ -119,7 +121,7 @@ flowchart TD
 - `landing_zone.libsonnet` prepares a raw config. `assemble.libsonnet` takes the prepared context, resolves extensions and merges domain contributions. `builders/network.libsonnet` owns the integrated network merge order.
 - `gen/builders/iam.libsonnet` is a facade. IAM subdomain ownership lives under `gen/builders/iam/`: compartments, identity domain objects, project policies, and tenancy/shared policies.
 - Builders that need environment identity, resource key segments, display segments, DNS segments, or compartment paths should use topology entries from `topology.libsonnet` instead of passing raw environment-name strings across builder boundaries.
-- Detailed spoke rendering is delegated to `gen/builders/network_spokes.libsonnet`.
+- `gen/builders/network_spokes.libsonnet` renders project subnets and NSGs. Spokes, generic platforms, ExaCS and OCVS consume shared routes from `gen/builders/workload_network.libsonnet`. Each workload supplies its own subnet and security requirements.
 - DRG and hub integration overlays are delegated to `gen/builders/hub_integration.libsonnet`.
 - `extensions.libsonnet` owns extension metadata/render contract resolution. An extension builder may also expose `aggregate(results)` to contribute shared artifacts across all instances of its type; the composition core merges those contributions without importing extension-specific code. Cross-entry extension component summary lives in `gen/lib/extension_components.libsonnet`.
 - `landing_zone_multi.jsonnet` is the config-mode entrypoint. `stack_outputs.libsonnet` projects its assembled result to stack-owned files.
@@ -272,7 +274,7 @@ Examples:
 
 ## 5. Hub Builder Pattern
 
-Hub definitions own subnet defaults, option validation, DRG transit and spoke internet egress. Integrated and hub-only publication select the same renderer with different VCN inputs.
+Hub definitions own subnet defaults, option validation, DRG transit and spoke internet egress. The hub renderers use `hub/hub_network.libsonnet` to build their VCN, DRG and routing overlays. Each model selects the subnet access, firewall resources and route rules it needs. Integrated and hub-only publication select the same renderer with different VCN inputs.
 
 Each hub builder in `hub/` is a function with this signature:
 
@@ -294,6 +296,7 @@ function(hub_ctx) -> {
 - `hub_ctx.naming`: naming object from `naming(region_short_name)`
 - `hub_ctx.hub_config`: `{ kind, network: { vcn, subnets } }`
 - `hub_ctx.vcn_list`: `[{name, cidr}]` -- spoke/platform VCN CIDRs for NFW policies
+- `hub_ctx.create_l7_load_balancer` controls creation of the example L7 load balancer and defaults to true.
 - `hub_ctx.lb_backends`: `{ backend1_ip, backend2_ip }` -- example LB backend IPs supplied by the orchestrator
 - `hub_ctx.lb_env_name`: first ordered workload spoke name used for example LB naming
 

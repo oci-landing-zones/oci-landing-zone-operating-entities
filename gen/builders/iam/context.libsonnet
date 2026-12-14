@@ -10,6 +10,20 @@ function(config, n, realm_constants, topo)
   local naming = n;
   local realm = realm_constants;
   local topology = topo;
+  local env_entries = topology.ordered_env_entries();
+  local projects_by_environment = {
+    [entry.qualified_name]: [
+      local admin_segments = entry.key_segments + [name, 'ADMIN'];
+      {
+        environment: entry,
+        name: name,
+        admin_segments: admin_segments,
+        admin_group_name: naming.display_global('GRP', admin_segments),
+      }
+      for name in topology.project_names(entry)
+    ]
+    for entry in env_entries
+  };
 
   {
     config:: config_input,
@@ -19,7 +33,21 @@ function(config, n, realm_constants, topo)
     topo:: topology,
     desc:: desc,
 
-    env_entries:: topology.ordered_env_entries(),
+    env_entries:: env_entries,
+    projects(entry):: projects_by_environment[entry.qualified_name],
+    project_entries:: std.flattenArrays([projects_by_environment[entry.qualified_name] for entry in env_entries]),
+    // Group merges by environment to limit the depth of Jsonnet object lookups.
+    merge_projects(render)::
+      std.foldl(
+        function(result, entry)
+          result + std.foldl(
+            function(resources, project) resources + render(project),
+            projects_by_environment[entry.qualified_name],
+            {}
+          ),
+        env_entries,
+        {}
+      ),
     tags(environment='shared', project='notapplicable')::
       cost_tags.field(config_input, 'iam', environment, project),
 
@@ -28,19 +56,6 @@ function(config, n, realm_constants, topo)
 
     // Project display name for compartment/group descriptions: 'proj1' -> 'Project 1'.
     proj_display(proj_name):: labels.project_display(proj_name),
-
-    // --- Per-environment / per-project helpers ---
-
-    // Group name (lowercase)
-    proj_grp_name(entry, proj_name)::
-      'grp-lz-%s-%s-admin' % [
-        std.join('-', [std.asciiLower(s) for s in entry.key_segments]),
-        std.asciiLower(proj_name),
-      ],
-
-    // Key helpers: n.key_global already inserts 'LZ', so segments must NOT repeat it.
-    // GRP-LZ-{ENV}-{PROJ}-ADMIN-KEY -> n.key_global('GRP', [env, proj, 'ADMIN'])
-    // PCY-LZ-{ENV}-{PROJ}-ADMIN-KEY -> n.key_global('PCY', [env, proj, 'ADMIN'])
 
     domain_display:: identity_domain.common_name(config_input),
 
