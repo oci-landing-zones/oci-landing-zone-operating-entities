@@ -98,9 +98,9 @@ class WorkbookPackageTests(unittest.TestCase):
         self.assertEqual(bindings['canvas!17', 'CURRENCY_CODE'], 'Forecast currency')
         self.assertEqual(bindings['view!164', 'CURRENCY_CODE_12'], 'Advisor currency')
 
-    def test_visible_labels_distinguish_simulation_and_source_amounts(self):
+    def test_visible_labels_use_requested_titles_and_source_amounts(self):
         views = {v['viewName']: v for v in self.project['views']['children']}
-        self.assertIn('Simulated commitment', views['view!30']['viewCaption']['caption']['text'])
+        self.assertEqual(views['view!30']['viewCaption']['caption']['text'], '<p><strong>Commitment</strong></p>')
         self.assertEqual(views['view!164']['viewCaption']['caption']['text'], '<p>Potential savings by resource</p>')
         columns = {c['columnID']: c for c in self.project['criteria']['columns']['children']}
         self.assertEqual(columns['PotentialsavingsUSD']['columnHeading']['caption']['text'], 'Potential savings')

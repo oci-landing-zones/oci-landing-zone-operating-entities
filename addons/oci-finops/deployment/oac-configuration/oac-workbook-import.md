@@ -28,7 +28,7 @@ The workbook uses six generic columns, `TAG_1` to `TAG_6`. Resolve their meaning
 
 The supplied tag aliases are Cost Center, Application, Environment, Owner, Business Unit and Project, respectively. Check the destination slot mapping before interpreting the charts; update the parameter aliases and tag calculations if that mapping differs.
 
-The **Simulated commitment** chart is an illustration, not commercial contract reporting. Its dedicated example dataset assumes a 500,000 commitment per currency for calendar year 2026 and uses actual billed costs as illustrative consumption. Do not treat those balances as actual contractual amounts. The separate commercial dataset requires the account/contract module and successful synchronization; its presence in the package does not prove that commercial information is available in the destination.
+The **Commitment** chart is an illustration, not commercial contract reporting. Its dedicated example dataset assumes a 500,000 commitment per currency for calendar year 2026 and uses actual billed costs as illustrative consumption. Do not treat those balances as actual contractual amounts. The separate commercial dataset requires the account/contract module and successful synchronization; its presence in the package does not prove that commercial information is available in the destination.
 
 ## Import steps
 
@@ -48,7 +48,7 @@ Use the Data connection referenced by the imported datasets, rather than the sep
 - Cost totals agree with the destination database for the same period, currency and filters.
 - Tag slots have the expected meanings and coverage; Advisor queries the destination's views.
 - Forecast currency and the Advisor savings-chart currency initialize from their respective source columns. USD may legitimately appear when the source reports USD. Neither the workbook nor its numeric labels perform currency conversion.
-- The commitment illustration remains visibly labeled **Simulated commitment**. A zero-event Anomalies result is valid when monitors are available but the source returned no events; it is different from a query or connection error.
+- The **Commitment** illustration retains its documented example assumptions. A zero-event Anomalies result is valid when monitors are available but the source returned no events; it is different from a query or connection error.
 - There are no missing-dataset/connection errors. Test the imported datasets against the destination rather than treating import success as proof of fresh data.
 - An intended viewer can use the workbook in their own session after [consumer access setup](oac-user-onboarding.md).
 
