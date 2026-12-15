@@ -109,6 +109,7 @@ describe('generated route preview parity', () => {
         drg_key: 'DRG', ngw_key: 'NAT', sgw_key: 'SGW',
         rt_cp_key: 'cp', rt_lb_key: 'lb', rt_workers_key: 'workers', rt_pods_key: 'pods', rt_fss_key: 'fss',
         display_segments: ['prod', 'oke'], is_overlay_network: false, create_fss: true,
+        subnets: {},
       };
       {
         default_drg: resources.route_tables(ctx),

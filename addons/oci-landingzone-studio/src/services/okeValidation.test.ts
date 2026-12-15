@@ -55,7 +55,7 @@ it('validates explicit peer CIDRs and rejects overlap with an OKE environment VC
 });
 
 
-it.each(['v1.36.4', 'v1.40.2', '1.40.2'])('allows a manually entered Kubernetes version %s', (kubernetesVersion) => {
+it.each(['v1.37.1', 'v1.40.2', '1.40.2'])('allows a manually entered Kubernetes version %s', (kubernetesVersion) => {
   const platform = newPlatform('oke_simple', []);
   platform.okeParams!.kubernetesVersion = kubernetesVersion;
   expect(validateOkePlatform(platform)).toEqual([]);
@@ -64,5 +64,5 @@ it.each(['v1.36.4', 'v1.40.2', '1.40.2'])('allows a manually entered Kubernetes 
 it.each(['', 'latest', '1.36'])('rejects an incomplete Kubernetes version %s', (kubernetesVersion) => {
   const platform = newPlatform('oke_simple', []);
   platform.okeParams!.kubernetesVersion = kubernetesVersion;
-  expect(validateOkePlatform(platform)).toContain('Enter a Kubernetes version, for example v1.36.4.');
+  expect(validateOkePlatform(platform)).toContain('Enter a Kubernetes version, for example v1.37.1.');
 });

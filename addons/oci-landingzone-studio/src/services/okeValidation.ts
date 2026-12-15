@@ -1,6 +1,6 @@
 import type { LzModel, PlatformConfig } from '../model/types';
 import { normalizeCidr, overlaps, parseCidr, validateSubnetCidr } from './cidr';
-import { okeProfileCidrError, platformInEnv, platformVcnForEnv } from './platforms';
+import { OKE_SERVICE_SUBNETS, okeProfileCidrError, platformInEnv, platformVcnForEnv } from './platforms';
 
 const SIZE_PREFIX = { small: 20, medium: 18, large: 16 } as const;
 
@@ -11,7 +11,7 @@ export function okePlatformIssues(platform: PlatformConfig): { field: string; me
   if (!p) return [{ field: 'settings', message: 'OKE settings are required.' }];
   const errors: { field: string; message: string }[] = [];
   const add = (field: string, message: string) => errors.push({ field, message });
-  if (!/^v?\d+\.\d+\.\d+$/.test(p.kubernetesVersion)) add('kubernetesVersion', 'Enter a Kubernetes version, for example v1.36.4.');
+  if (!/^v?\d+\.\d+\.\d+$/.test(p.kubernetesVersion)) add('kubernetesVersion', 'Enter a Kubernetes version, for example v1.37.1.');
   for (const cidr of p.peerVcnCidrs ?? []) {
     if (!parseCidr(cidr) || normalizeCidr(cidr) !== cidr || cidr === '0.0.0.0/0') add('peerVcnCidrs', 'Peer CIDRs must be IPv4 network addresses; 0.0.0.0/0 is not allowed.');
   }
@@ -22,7 +22,7 @@ export function okePlatformIssues(platform: PlatformConfig): { field: string; me
     if (platform.subnets.length > 0) add('clusterSize', 'A Blueprint Factory cluster-size profile cannot be combined with manual OKE subnets.');
     if (prefix !== SIZE_PREFIX[p.clusterSize]) add('clusterSize', `OKE ${p.clusterSize} profile requires a /${SIZE_PREFIX[p.clusterSize]} platform VCN.`);
   } else {
-    const expected = new Set(['control-plane', 'int-lb', 'workers', ...(p.cniType === 'native' ? ['pods'] : []), ...(p.createFss ? ['fss'] : [])]);
+    const expected = new Set(['control-plane', 'int-lb', 'workers', ...(p.cniType === 'native' ? ['pods'] : []), ...(p.createFss ? ['fss'] : []), ...OKE_SERVICE_SUBNETS.filter(({ flag }) => p[flag]).map(({ name }) => name)]);
     const actual = new Set(platform.subnets.map((sn) => sn.name));
     if (expected.size !== actual.size || [...expected].some((role) => !actual.has(role))) {
       add('clusterSize', `Manual ${p.cniType} OKE networking requires exactly: ${[...expected].join(', ')}.`);

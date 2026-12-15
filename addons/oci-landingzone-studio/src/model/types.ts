@@ -1,4 +1,5 @@
 import type { ResourceKind } from '../services/generatedResources';
+import type { OkeDatabaseService } from '../services/okeDatabase';
 
 /**
  * Canonical Landing Zone model — the single source of truth.
@@ -102,6 +103,13 @@ export interface OkePlatformParams {
   /** Required for overlay; optional passthrough for native. */
   podsCidr?: string;
   createFss: boolean;
+  createDbSubnet?: boolean;
+  createMsgSubnet?: boolean;
+  createStreamingNsg?: boolean;
+  separateStreamingNsg?: boolean;
+  createDatabaseNsgs?: boolean;
+  dbServiceList?: OkeDatabaseService[];
+  separateDbNsg?: boolean;
   publicLoadBalancer: boolean;
 }
 
