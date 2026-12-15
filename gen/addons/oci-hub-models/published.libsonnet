@@ -1,18 +1,17 @@
 local governance_builder = import '../../builders/governance.libsonnet';
 local iam_builder = import '../../builders/iam.libsonnet';
+local hub_models = import '../../hub/models.libsonnet';
 local render_context = import '../../render_context.libsonnet';
 local topology = import '../../topology.libsonnet';
-local hub_builders = {
-  hub_a: import '../../hub/hub_a.libsonnet',
-  hub_b: import '../../hub/hub_b.libsonnet',
-  hub_c: import '../../hub/hub_c.libsonnet',
-  hub_e: import '../../hub/hub_e.libsonnet',
+local published_models = {
+  [kind]: hub_models[kind]
+  for kind in ['hub_a', 'hub_b', 'hub_c', 'hub_e']
 };
 
 {
   render(config)::
     local ctx = render_context.from_raw_config(config);
-    local hub = hub_builders[ctx.config.hub.kind]({
+    local hub = published_models[ctx.config.hub.kind].render({
       config: ctx.config,
       naming: ctx.n,
       hub_config: ctx.config.hub,

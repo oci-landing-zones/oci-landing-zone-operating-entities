@@ -18,15 +18,16 @@
 //     extension_entries,
 //     network_only_platforms,
 //     all_vcn_entries,
+//     hub_model,
 //     lb_backends,
 //     lb_env_name,
 //     shared_only_config,
 //     extension_entries_by_type(type),
 //     require_extension_entries(type, label),
 //     env_platform_entry(env_name, platform_name),
-//     extension_routing_context(hub_has_spoke_natgw=config.hub.kind == 'hub_e'),
-//     extension_resolve_inputs(registry, entries, hub_has_spoke_natgw=config.hub.kind == 'hub_e'),
-//     extension_resolve_entry_inputs(registry, entry, hub_has_spoke_natgw=config.hub.kind == 'hub_e'),
+//     extension_routing_context(hub_has_spoke_natgw=hub_model.spoke_nat_gateway),
+//     extension_resolve_inputs(registry, entries, hub_has_spoke_natgw=hub_model.spoke_nat_gateway),
+//     extension_resolve_entry_inputs(registry, entry, hub_has_spoke_natgw=hub_model.spoke_nat_gateway),
 //   }
 //
 // Key semantics:
@@ -50,16 +51,20 @@
 local cfg_lib = import 'config.libsonnet';
 local constants = import 'constants.libsonnet';
 local extensions = import 'extensions.libsonnet';
+local hub_models = import 'hub/models.libsonnet';
 local naming = import 'naming.libsonnet';
+local routed_vcns = import 'lib/routed_vcns.libsonnet';
 local platforms = import 'platforms.libsonnet';
 local topology = import 'topology.libsonnet';
 local common = import 'hub/hub_common.libsonnet';
 
 {
   from_raw_config(raw_config)::
-    local config = cfg_lib.normalize(raw_config);
+    local prepared = cfg_lib.prepare(raw_config);
+    local config = prepared.config;
+    local hub_model = hub_models[config.hub.kind];
     local n = naming(config.region_short_name);
-    local topo = topology(config, n);
+    local topo = topology(config, n, environment_scopes=prepared.environment_scopes);
     local spoke_env_entries = topo.ordered_spoke_env_entries();
     local spoke_envs = [
       { entry: entry, name: entry.qualified_name, env: entry.env }
@@ -70,11 +75,9 @@ local common = import 'hub/hub_common.libsonnet';
       for spoke in spoke_envs
       if std.objectHas(spoke.env.project_network.network.subnets, 'web')
     ];
-    local platform_state = platforms.collect_entries(config, topo);
+    local platform_state = platforms.collect_entries(config, topo, shared_platforms=prepared.shared_platforms);
     local all_platform_entries = platform_state.all_platform_entries;
-    local routed_vcn_state =
-      platforms.build_routed_vcn_entries(config, all_platform_entries, topo, n);
-    local all_vcn_entries = routed_vcn_state.all_vcn_entries;
+    local all_vcn_entries = routed_vcns.local_entries(spoke_env_entries, platform_state.networked_platforms, n);
     {
       config: config,
       n: n,
@@ -85,6 +88,7 @@ local common = import 'hub/hub_common.libsonnet';
       extension_entries: platform_state.extension_entries,
       network_only_platforms: platform_state.network_only_platforms,
       all_vcn_entries: all_vcn_entries,
+      hub_model:: hub_model,
       lb_env_name:
         if std.length(web_spoke_envs) > 0 then web_spoke_envs[0].entry.qualified_name
         else 'prod',
@@ -124,8 +128,8 @@ local common = import 'hub/hub_common.libsonnet';
         matches[0],
 
       // Only Hub E may create NAT gateways in spoke VCNs.
-      extension_routing_context(hub_has_spoke_natgw=config.hub.kind == 'hub_e')::
-        assert !hub_has_spoke_natgw || config.hub.kind == 'hub_e' :
+      extension_routing_context(hub_has_spoke_natgw=hub_model.spoke_nat_gateway)::
+        assert !hub_has_spoke_natgw || hub_model.spoke_nat_gateway :
           'Spoke NAT gateways are supported only with Hub E';
       {
         config: config,
@@ -136,14 +140,14 @@ local common = import 'hub/hub_common.libsonnet';
         hub_has_spoke_natgw: hub_has_spoke_natgw,
       },
 
-      extension_resolve_inputs(extension_registry, extension_entries, hub_has_spoke_natgw=config.hub.kind == 'hub_e')::
+      extension_resolve_inputs(extension_registry, extension_entries, hub_has_spoke_natgw=hub_model.spoke_nat_gateway)::
         {
           extension_registry: extension_registry,
           extension_entries: extension_entries,
           cis_level: config.cis_level,
         } + self.extension_routing_context(hub_has_spoke_natgw),
 
-      extension_resolve_entry_inputs(extension_registry, platform_entry, hub_has_spoke_natgw=config.hub.kind == 'hub_e')::
+      extension_resolve_entry_inputs(extension_registry, platform_entry, hub_has_spoke_natgw=hub_model.spoke_nat_gateway)::
         {
           extension_registry: extension_registry,
           platform_entry: platform_entry,

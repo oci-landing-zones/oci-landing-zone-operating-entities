@@ -1,4 +1,5 @@
 local cost_tags = import '../../lib/cost_tags.libsonnet';
+local workload = import '../../builders/workload_network.libsonnet';
 local common = import '../../hub/hub_common.libsonnet';
 
 function(ctx) {
@@ -6,35 +7,8 @@ function(ctx) {
   local tag_fields = cost_tags.field(ctx.params.config, 'network', environment=ctx.scope.scope_name),
   local routing = ctx.routing,
   local has_hub = routing != null && std.objectHas(routing, 'hub') && routing.hub != null,
-  local drg_key = n.key('DRG', ['HUB']),
-  local peer_routes =
-    if routing != null && std.objectHas(routing, 'peers') then routing.peers
-    else {},
-  local route_rules =
-    {
-      [n.route_rule([n.region, 'sgw'])]: {
-        description: 'Route to Oracle Services Network through Service GW',
-        destination: 'all-services',
-        destination_type: 'SERVICE_CIDR_BLOCK',
-        network_entity_key: ctx.sgw_key,
-      },
-    }
-    + (if has_hub then {
-      [routing.hub.route_key]: {
-        description: routing.hub.description,
-        destination: routing.hub.destination,
-        destination_type: 'CIDR_BLOCK',
-        network_entity_key: drg_key,
-      },
-    } + {
-      [route_key]: {
-        description: peer_routes[route_key].description,
-        destination: peer_routes[route_key].destination,
-        destination_type: 'CIDR_BLOCK',
-        network_entity_key: drg_key,
-      }
-      for route_key in std.objectFields(peer_routes)
-    } else {}),
+  // OCVS VLANs route to services and the hub without an internet default.
+  local route_rules = workload.service_route(n, ctx.sgw_key) + workload.hub_routes(n, routing),
   local function_suffix(fn) = std.asciiLower(fn.suffix),
   local nsg_key(fn) = n.key('NSG', [ctx.env, 'PLATFORM', ctx.plat, fn.suffix]),
   local rt_key(fn) = n.key('RT', [ctx.env, 'PLATFORM', ctx.plat, fn.suffix]),
@@ -75,22 +49,7 @@ function(ctx) {
               security_lists: {
                 [ctx.provisioning_security_list_key]: tag_fields + {
                   display_name: n.display('sl', ctx.display_segments + ['provisioning']),
-                  egress_rules: [
-                    {
-                      description: 'Allow all outbound traffic',
-                      dst: '0.0.0.0/0',
-                      dst_type: 'CIDR_BLOCK',
-                      protocol: 'ALL',
-                      stateless: false,
-                    },
-                    {
-                      description: 'Allow outbound traffic to Oracle Services Network over ALL protocols',
-                      dst: 'all-services',
-                      dst_type: 'SERVICE_CIDR_BLOCK',
-                      protocol: 'ALL',
-                      stateless: false,
-                    },
-                  ],
+                  egress_rules: [workload.all_egress, workload.services_egress],
                   ingress_rules: common._icmp_ingress_rules(
                     ctx.params.network.vcn,
                     management_cidr=if has_hub then routing.hub.destination else null

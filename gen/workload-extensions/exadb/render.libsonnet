@@ -1,3 +1,4 @@
+local compartments = import './compartments.libsonnet';
 local exadb_iam = import './iam.libsonnet';
 local exadb_observability = import './observability.libsonnet';
 local exadb_project_db = import './project_db.libsonnet';
@@ -80,24 +81,16 @@ local notification_emails = import '../../lib/notification_emails.libsonnet';
     {
       iam: {
         compartments_configuration+: {
-          compartments+:
-            exadb_project_db.platform_compartment_overlay({
-              config: std.get(params, 'config', {}),
-              product: product,
-              naming: n,
-              descriptions: descriptions,
-              scope: scope,
-              tag_key: tag_key,
-              components: components,
-            })
-            + exadb_project_db.project_compartment_overlay({
-              config: std.get(params, 'config', {}),
-              product: product,
-              naming: n,
-              descriptions: descriptions,
-              model: model,
-              tag_key: tag_key,
-            }),
+          compartments+: compartments.tree({
+            config: std.get(params, 'config', {}),
+            product: product,
+            naming: n,
+            descriptions: descriptions,
+            scope: scope,
+            tag_key: tag_key,
+            components: components,
+            model: model,
+          }),
         },
         identity_domain_groups_configuration+: {
           groups+: iam.groups,

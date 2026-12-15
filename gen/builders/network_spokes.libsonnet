@@ -3,6 +3,8 @@
 //
 // function(inputs) -> { categories }
 
+local routed_vcns = import '../lib/routed_vcns.libsonnet';
+local workload = import 'workload_network.libsonnet';
 local common = import '../hub/hub_common.libsonnet';
 local cost_tags = import '../lib/cost_tags.libsonnet';
 
@@ -18,86 +20,31 @@ function(inputs)
   local lb_cidr = hub_network.subnets.lb;
 
   // Builds a complete VCN category for one environment's project network.
-  local spoke_category(entry, env_config, direct_spoke_peers=[]) =
+  local spoke_category(entry) =
     local tags(project='notapplicable') = cost_tags.field(inputs.config, 'network', environment=entry.env_name, project=project);
     local environment_tags = tags();
     local key_segments = entry.key_segments;
     local name_segments = entry.name_segments;
     local dns_segments = entry.dns_segments;
-    local has_natgw = hub_has_spoke_natgw;
-    local project_network = env_config.project_network;
-    local vcn_cidr = project_network.network.vcn;
-    local subnets = project_network.network.subnets;
+    local scope = entry.inventory;
+    local project_network = scope.config.project_network;
+    local vcn_cidr = scope.vcn.cidr;
     local rt_key = n.key('RT', key_segments + ['PROJ', 'GENERIC']);
     local sl_key = n.key('SL', key_segments + ['PROJ', 'GENERIC']);
     local vcn_key = n.key('VCN', key_segments + ['PROJECTS']);
     local is_qualified = std.length(dns_segments) > 1;
     local vcn_dns_suffix = if is_qualified then 'pr' else 'proj';
-    local default_shared_subnet_names = ['web', 'app', 'db', 'infra'];
     local subnet_dns_suffix(suffix) = if is_qualified then suffix[0:2] else suffix;
 
-    local shared_sn(subnet_name, subnet_index, cidr) = {
-      [n.key('SN', key_segments + [subnet_name])]: environment_tags + {
-        display_name: n.display('sn', name_segments + [subnet_name]),
-        cidr_block: cidr,
-        // Preserve descriptive labels for the four defaults. Other shared
-        // subnet names are customer-authored and may exceed OCI's 15-character
-        // DNS label limit, so use a stable sorted index for those names.
-        dns_label: n.dns_label(
-          ['sn', n.region, 'lz'] + dns_segments + [
-            if std.member(default_shared_subnet_names, subnet_name) then subnet_dns_suffix(subnet_name)
-            else 's%02d' % subnet_index,
-          ]
-        ),
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: rt_key,
-        security_list_keys: [sl_key],
-      },
-    };
-
-    local dedicated_sn(proj_name, project_index, subnet_name, subnet_index, cidr) = {
-      [n.key('SN', key_segments + [proj_name, subnet_name])]: tags(project=proj_name) + {
-        display_name: n.display('sn', name_segments + [proj_name, subnet_name]),
-        cidr_block: cidr,
-        // OCI DNS labels are limited to 15 characters. Stable sorted indexes
-        // avoid coupling that limit to customer-authored project/subnet names.
-        dns_label: n.dns_label(
-          ['sn', n.region, 'lz'] + dns_segments + ['%02d%02d' % [project_index, subnet_index]]
-        ),
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: rt_key,
-        security_list_keys: [sl_key],
-      },
-    };
-
-    local hub_tcp_ingress_rule(description, src_cidr, port) =
-      common._tcp_ingress_rule(description, src_cidr, port);
-
-    local nsg_tcp_ingress_rule(description, src_nsg_key, port) =
-      common._tcp_ingress_rule(description, src_nsg_key, port, src_type='NETWORK_SECURITY_GROUP');
-
     local project_names = topo.project_names(entry);
-    local shared_subnet_names = std.objectFields(subnets);
     local subnet_resource_entries = [
-      {
-        key: n.key('SN', key_segments + [subnet_name]),
-        path: 'project_network.network.subnets.%s' % subnet_name,
+      local segments = if subnet.project == null then [subnet.name] else [subnet.project, subnet.name];
+      subnet + {
+        key: n.key('SN', key_segments + segments),
+        display_name: n.display('sn', name_segments + segments),
       }
-      for subnet_name in shared_subnet_names
-    ] + std.flattenArrays([
-      [
-        {
-          key: n.key('SN', key_segments + [proj_name, subnet_name]),
-          path: 'projects.%s.subnets.%s' % [proj_name, subnet_name],
-        }
-        for subnet_name in std.objectFields(topo.project_subnets(entry, proj_name))
-      ]
-      for proj_name in project_names
-    ]);
+      for subnet in scope.subnets
+    ];
     local subnet_paths_by_resource_key = std.foldl(
       function(acc, candidate)
         if std.objectHas(acc, candidate.key) then
@@ -118,158 +65,68 @@ function(inputs)
         duplicate_key,
         std.join(', ', subnet_paths_by_resource_key[duplicate_key]),
       ];
-    assert std.length(shared_subnet_names) <= 99 :
+    assert std.length(scope.shared_subnets) <= 99 :
       'Environment %s supports at most 99 shared subnets in one project network' % entry.env_name;
-    local shared_subnets = std.foldl(
-      function(acc, subnet_index)
-        local subnet_name = shared_subnet_names[subnet_index];
-        acc + shared_sn(subnet_name, subnet_index + 1, subnets[subnet_name]),
-      if std.length(shared_subnet_names) == 0 then [] else std.range(0, std.length(shared_subnet_names) - 1),
-      {}
-    );
     assert std.length(project_names) <= 99 :
       'Environment %s supports at most 99 projects in one project network' % entry.env_name;
-    local dedicated_subnets = std.foldl(
-      function(acc, project_index)
-        local proj_name = project_names[project_index];
-        local subnet_names = std.objectFields(topo.project_subnets(entry, proj_name));
-        assert std.length(subnet_names) <= 99 :
-          'Environment %s project %s supports at most 99 dedicated subnets' % [entry.env_name, proj_name];
-        acc + std.foldl(
-          function(sacc, subnet_index)
-            local subnet_name = subnet_names[subnet_index];
-            sacc + dedicated_sn(
-              proj_name,
-              project_index + 1,
-              subnet_name,
-              subnet_index + 1,
-              topo.project_subnets(entry, proj_name)[subnet_name]
-            ),
-          if std.length(subnet_names) == 0 then [] else std.range(0, std.length(subnet_names) - 1),
-          {}
-        ),
-      if std.length(project_names) == 0 then [] else std.range(0, std.length(project_names) - 1),
-      {}
-    );
+    local rendered_subnets =
+      local oversized_projects = [project.name for project in scope.projects if std.length(project.subnets) > 99];
+      assert std.length(oversized_projects) == 0 :
+        'Environment %s project %s supports at most 99 dedicated subnets' % [entry.env_name, oversized_projects[0]];
+      {
+        [subnet.key]:
+          local dedicated = subnet.project != null;
+          local subnet_tags = if dedicated then tags(project=subnet.project) else environment_tags;
+          // Keep the standard labels and use sorted indexes to bound the length of custom labels.
+          local dns_suffix =
+            if dedicated then '%02d%02d' % [subnet.project_index, subnet.index]
+            else if subnet.standard_shared then subnet_dns_suffix(subnet.name)
+            else 's%02d' % subnet.index;
+          subnet_tags + {
+            display_name: subnet.display_name,
+            cidr_block: subnet.cidr,
+            dns_label: n.dns_label(['sn', n.region, 'lz'] + dns_segments + [dns_suffix]),
+            dhcp_options_key: 'default_dhcp_options',
+            prohibit_internet_ingress: true,
+            prohibit_public_ip_on_vnic: true,
+            route_table_key: rt_key,
+            security_list_keys: [sl_key],
+          }
+        for subnet in subnet_resource_entries
+      };
 
-    local project_nsgs = std.foldl(
-      function(acc, proj_name)
-        local web_nsg_key = n.key('NSG', key_segments + [proj_name, 'WEB']);
-        local app_nsg_key = n.key('NSG', key_segments + [proj_name, 'APP']);
-        local db_nsg_key = n.key('NSG', key_segments + [proj_name, 'DB']);
-        local proj_cmp = topo.env_project_compartment_key(entry, proj_name);
-        acc {
-        [web_nsg_key]: tags(project=proj_name) + {
-          compartment_id: proj_cmp,
-          display_name: n.display('nsg', name_segments + [proj_name, 'web']),
+    local project_nsgs(project) =
+      local key(tier) = n.key('NSG', key_segments + [project, tier]);
+      local name(tier) = n.display('nsg', name_segments + [project, tier]);
+      local ssh = common._tcp_ingress_rule('Allow inbound traffic from Hub management subnet over SSH', mgmt_cidr, 22);
+      local from_tier(tier, protocol, port) = common._tcp_ingress_rule(
+        'Allow inbound from NSG %s over %s' % [name(tier), protocol], key(tier), port,
+        src_type='NETWORK_SECURITY_GROUP'
+      );
+      local group(tier, ingress) = {
+        [key(tier)]: tags(project=project) + {
+          compartment_id: topo.env_project_compartment_key(entry, project),
+          display_name: name(tier),
           egress_rules: common._nsg_egress_all,
-          ingress_rules: {
-            http_80: hub_tcp_ingress_rule(
-              'Allow inbound traffic from Hub LB subnet over HTTP',
-              lb_cidr,
-              80
-            ),
-            https_443: hub_tcp_ingress_rule(
-              'Allow inbound traffic from Hub LB subnet over HTTPS',
-              lb_cidr,
-              443
-            ),
-            ssh_22: hub_tcp_ingress_rule(
-              'Allow inbound traffic from Hub management subnet over SSH',
-              mgmt_cidr,
-              22
-            ),
-          },
-        },
-        [app_nsg_key]: tags(project=proj_name) + {
-          compartment_id: proj_cmp,
-          display_name: n.display('nsg', name_segments + [proj_name, 'app']),
-          egress_rules: common._nsg_egress_all,
-          ingress_rules: {
-            http_80: nsg_tcp_ingress_rule(
-              'Allow inbound from NSG %s over HTTP' % n.display('nsg', name_segments + [proj_name, 'web']),
-              web_nsg_key,
-              80
-            ),
-            https_443: nsg_tcp_ingress_rule(
-              'Allow inbound from NSG %s over HTTPS' % n.display('nsg', name_segments + [proj_name, 'web']),
-              web_nsg_key,
-              443
-            ),
-            ssh_22: hub_tcp_ingress_rule(
-              'Allow inbound traffic from Hub management subnet over SSH',
-              mgmt_cidr,
-              22
-            ),
-          },
-        },
-        [db_nsg_key]: tags(project=proj_name) + {
-          compartment_id: proj_cmp,
-          display_name: n.display('nsg', name_segments + [proj_name, 'db']),
-          egress_rules: common._nsg_egress_all,
-          ingress_rules: {
-            db_1521: nsg_tcp_ingress_rule(
-              'Allow inbound from NSG %s over TCP 1521' % n.display('nsg', name_segments + [proj_name, 'app']),
-              app_nsg_key,
-              1521
-            ),
-          },
-        },
-        },
-      project_names,
-      {}
-    );
-
-    local route_rules =
-      (if project_network.subnet_routing == 'hub' then {
-        [n.route_rule([n.region, 'project', 'inspection'])]: {
-          description: 'Route inter-subnet project VCN traffic through the hub firewall path',
-          destination: vcn_cidr,
-          destination_type: 'CIDR_BLOCK',
-          network_entity_key: n.key('DRG', ['HUB']),
-        },
-      } else {}) + {
-        [n.route_rule([n.region, 'sgw'])]: {
-          description: 'Route to Oracle Services Network through Service GW',
-          destination: 'all-services',
-          destination_type: 'SERVICE_CIDR_BLOCK',
-          network_entity_key: n.key('SGW', key_segments + ['PROJ']),
-        },
-      } + if has_natgw then
-        {
-          [n.route_rule([n.region, 'hub'])]: {
-            description: 'Route to the Hub VCN through DRG',
-            destination: hub_vcn_cidr,
-            destination_type: 'CIDR_BLOCK',
-            network_entity_key: n.key('DRG', ['HUB']),
-          },
-          [n.route_rule([n.region, 'natgw'])]: {
-            description: 'Route to the Internet through NAT GW',
-            destination: '0.0.0.0/0',
-            destination_type: 'CIDR_BLOCK',
-            network_entity_key: n.key('NGW', key_segments + ['PROJ']),
-          },
-        } + (if std.length(direct_spoke_peers) > 0 then {
-               [p.route_key]: {
-                 description:
-                   if p.kind == 'spoke' then
-                     'Route to the VCN %s Projects through DRG' % p.display
-                   else
-                     '%s through DRG' % p.route_desc,
-                 destination: p.vcn,
-                 destination_type: 'CIDR_BLOCK',
-                 network_entity_key: n.key('DRG', ['HUB']),
-               }
-               for p in direct_spoke_peers
-             } else {})
-      else {
-        [n.route_rule([n.region, 'drg'])]: {
-          description: 'Route to the 0.0.0.0/0 through DRG',
-          destination: '0.0.0.0/0',
-          destination_type: 'CIDR_BLOCK',
-          network_entity_key: n.key('DRG', ['HUB']),
+          ingress_rules: ingress,
         },
       };
+      group('web', {
+        http_80: common._tcp_ingress_rule('Allow inbound traffic from Hub LB subnet over HTTP', lb_cidr, 80),
+        https_443: common._tcp_ingress_rule('Allow inbound traffic from Hub LB subnet over HTTPS', lb_cidr, 443),
+        ssh_22: ssh,
+      }) + group('app', {
+        http_80: from_tier('web', 'HTTP', 80),
+        https_443: from_tier('web', 'HTTPS', 443),
+        ssh_22: ssh,
+      }) + group('db', { db_1521: from_tier('app', 'TCP 1521', 1521) });
+
+    local segments = key_segments + ['PROJ'];
+    local routing = routed_vcns.targets(n, hub_vcn_cidr, all_peer_vcn_entries, vcn_key, hub_has_spoke_natgw, project_spoke=true);
+    local route_rules = {
+      [if project_network.subnet_routing == 'hub' then n.route_rule([n.region, 'project', 'inspection'])]:
+        common._route_via_key('Route inter-subnet project VCN traffic through the hub firewall path', vcn_cidr, n.key('DRG', ['HUB'])),
+    } + workload.route_rules(n, segments, routing, drg_description='Route to the 0.0.0.0/0 through DRG');
 
     {
       category_compartment_id: topo.env_child_compartment_key(entry, 'NETWORK'),
@@ -287,7 +144,7 @@ function(inputs)
             egress_rules: [],
             ingress_rules: [],
           },
-          network_security_groups: project_nsgs,
+          network_security_groups: std.foldl(function(acc, project) acc + project_nsgs(project), project_names, {}),
           route_tables: {
             [rt_key]: environment_tags + {
               display_name: n.display('rt', name_segments + ['proj', 'generic']),
@@ -305,18 +162,12 @@ function(inputs)
                   protocol: 'ICMP',
                   stateless: false,
                 },
-                {
-                  description: 'Allow outbound traffic to Oracle Services Network over ALL protocols',
-                  dst: 'all-services',
-                  dst_type: 'SERVICE_CIDR_BLOCK',
-                  protocol: 'ALL',
-                  stateless: false,
-                },
+                workload.services_egress,
               ],
               ingress_rules: common._icmp_ingress_rules(vcn_cidr, management_cidr=hub_vcn_cidr),
             },
           },
-          subnets: shared_subnets + dedicated_subnets,
+          subnets: rendered_subnets,
           vcn_specific_gateways: {
             service_gateways: {
               [n.key('SGW', key_segments + ['PROJ'])]: environment_tags + {
@@ -324,7 +175,7 @@ function(inputs)
                 services: 'all-services',
               },
             },
-          } + if has_natgw then {
+          } + if hub_has_spoke_natgw then {
             nat_gateways: {
               [n.key('NGW', key_segments + ['PROJ'])]: environment_tags + {
                 display_name: n.display('ngw', name_segments + ['proj']),
@@ -335,20 +186,9 @@ function(inputs)
       },
     };
 
-  local categories = {
-    ['%d-%s' % [s.index, s.entry.qualified_name]]: spoke_category(
-      s.entry,
-      s.env,
-      local current_spoke_vcn_key = n.key('VCN', s.entry.key_segments + ['PROJECTS']);
-      if hub_has_spoke_natgw then [
-        p
-        for p in all_peer_vcn_entries
-        if p.vcn_key != current_spoke_vcn_key
-      ] else []
-    )
-    for s in spoke_env_indexed
-  };
-
   {
-    categories: categories,
+    categories: {
+      ['%d-%s' % [s.index, s.entry.qualified_name]]: spoke_category(s.entry)
+      for s in spoke_env_indexed
+    },
   }

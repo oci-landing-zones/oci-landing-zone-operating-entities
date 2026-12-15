@@ -1,4 +1,4 @@
-// hub_common.libsonnet — Shared hub VCN building blocks for all hub models (A, B, C, E).
+// hub_common.libsonnet — Shared OCI networking primitives used by hubs, spokes, and platforms.
 // All fields are hidden (::) so they don't appear in output directly.
 //
 // PURE FUNCTION LIBRARY — no module-level imports of config or subnetting.
@@ -11,8 +11,6 @@
 //   _nsg_egress_tcp_stateless       — stateless NSG egress: TCP only to 0.0.0.0/0
 //   _tcp_return_ingress_rule(...)   — stateless TCP return rule to ephemeral ports
 //   _mgmt_security_list(n, hub_vcn_cidr, bastion_ip, tag_fields={}) — MGMT SL with ICMP + SSH from bastion
-//   _empty_default_security_list    — Empty default SL (egress=[], ingress=[])
-//   _hub_vcn(n, hub_vcn_cidr, subnets, extra_subnets={}, tag_fields={}) — Base hub VCN with common subnets
 //   _internet_gateway(n, segments, route_table_key=null, tag_fields={}) — IGW (key via naming)
 //   _nat_gateway(n, segments, route_table_key=null, tag_fields={})      — NAT GW (key via naming)
 //   _service_gateway(n, segments, tag_fields={})   — Service GW (key via naming)
@@ -20,13 +18,11 @@
 //   _internet_route_via_natgw(n)    — Route rule to 0.0.0.0/0 via NAT GW
 //   _internet_route_via_igw(n)      — Route rule to 0.0.0.0/0 via IGW
 //   _hub_output(n, spec)            — Standard hub builder return envelope
-//   _firewall_hub_drg(n, tag_fields={}) — DRG for firewall hubs (A, B, C)
 //   _icmp_sl(...)                   — parameterized ICMP-only security list (key via naming)
 //   _natgw_firewall_routes(n, subnets, entity_id, fw_desc) — NATGW routes through firewall
 //
 // Architecture notes:
-//   Hub-specific subnets (firewall, NLB) are defined in each hub's own file.
-//   Common subnets (LB, MGMT, MON, DNS) are shared via _hub_vcn.
+//   Hub VCNs and DRGs are composed in hub_network.libsonnet.
 //   See gen/AGENTS.md for composition patterns and design rationale.
 
 {
@@ -179,73 +175,6 @@
     },
   },
 
-  _empty_default_security_list:: {
-    egress_rules: [],
-    ingress_rules: [],
-  },
-
-  // --- VCN ---
-
-  // Base hub VCN with LB + MGMT/MON/DNS subnets merged with any hub-specific subnets.
-  // n: naming object, hub_vcn_cidr: VCN CIDR string, subnets: { lb, mgmt, mon, dns, ... }
-  _hub_vcn(n, hub_vcn_cidr, subnets, extra_subnets={}, tag_fields={}):: tag_fields + {
-    display_name: n.display('vcn', ['hub']),
-    cidr_blocks: [hub_vcn_cidr],
-    dns_label: n.dns_label(['vcn', n.region, 'lz', 'hub']),
-    block_nat_traffic: false,
-    is_attach_drg: false,
-    is_create_igw: false,
-    is_ipv6enabled: false,
-    is_oracle_gua_allocation_enabled: false,
-
-    subnets: extra_subnets + {
-      [n.key('SN', ['HUB', 'LB'])]: tag_fields + {
-        display_name: n.display('sn', ['hub', 'lb']),
-        dns_label: n.dns_label(['sn', n.region, 'hub', 'lb']),
-        cidr_block: subnets.lb,
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: false,
-        prohibit_public_ip_on_vnic: false,
-        route_table_key: n.key('RT', ['HUB', 'LB']),
-        security_list_keys: [n.key('SL', ['HUB', 'LB'])],
-      },
-
-      [n.key('SN', ['HUB', 'MGMT'])]: tag_fields + {
-        display_name: n.display('sn', ['hub', 'mgmt']),
-        dns_label: n.dns_label(['sn', n.region, 'hub', 'mgmt']),
-        cidr_block: subnets.mgmt,
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: n.key('RT', ['HUB', 'MGMT']),
-        security_list_keys: [n.key('SL', ['HUB', 'MGMT'])],
-      },
-
-      [n.key('SN', ['HUB', 'MON'])]: tag_fields + {
-        display_name: n.display('sn', ['hub', 'mon']),
-        dns_label: n.dns_label(['sn', n.region, 'hub', 'mon']),
-        cidr_block: subnets.mon,
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: n.key('RT', ['HUB', 'MGMT']),
-        security_list_keys: [n.key('SL', ['HUB', 'MGMT'])],
-      },
-
-      // Fixed DNS subnet bug: was 'SN-FRA-LZ-HUB-DNS' (missing -KEY), now uses n.key()
-      [n.key('SN', ['HUB', 'DNS'])]: tag_fields + {
-        display_name: n.display('sn', ['hub', 'dns']),
-        dns_label: n.dns_label(['sn', n.region, 'hub', 'dns']),
-        cidr_block: subnets.dns,
-        dhcp_options_key: 'default_dhcp_options',
-        prohibit_internet_ingress: true,
-        prohibit_public_ip_on_vnic: true,
-        route_table_key: n.key('RT', ['HUB', 'MGMT']),
-        security_list_keys: [n.key('SL', ['HUB', 'MGMT'])],
-      },
-    },
-  },
-
   // --- Gateways ---
 
   _internet_gateway(n, segments, route_table_key=null, tag_fields={}):: {
@@ -282,8 +211,8 @@
     },
   },
 
-  _internet_route_via_igw(n):: {
-    [n.route_rule([n.region, 'igw'])]: {
+  _internet_route_via_igw(n, route_name='igw'):: {
+    [n.route_rule([n.region, route_name])]: {
       description: 'Route to the Internet through Internet GW',
       destination: '0.0.0.0/0',
       destination_type: 'CIDR_BLOCK',
@@ -341,72 +270,6 @@
     post_route_entity_id: spec.post_route_entity_id,
     post_route_entity_desc: spec.post_route_entity_desc,
   } + (if std.objectHas(spec, 'backends') then { backends: spec.backends } else {}),
-
-  _route_table_from_descriptor(n, d, tag_fields={}):: {
-    [n.key('RT', d.key_segments)]: tag_fields + {
-      display_name: n.display('rt', d.display_segments),
-      route_rules: d.route_rules,
-    },
-  },
-
-  _route_tables_from_descriptors(n, descriptors, tag_fields={}):: std.foldl(
-    function(acc, d) acc + $._route_table_from_descriptor(n, d, tag_fields=tag_fields),
-    descriptors,
-    {}
-  ),
-
-  // --- DRG ---
-
-  // DRG structure for firewall hubs (A, B, C). Hub E has a different DRG (spoke distribution).
-  _firewall_hub_drg(n, tag_fields={}):: {
-    [n.key('DRG', ['HUB'])]: tag_fields + {
-      display_name: n.display('drg', ['hub']),
-
-      drg_attachments: {
-        [n.key('DRGATT', ['HUB', 'VCN'])]: tag_fields + {
-          display_name: n.display('drgatt', ['hub']),
-          drg_route_table_key: n.key('DRGRT', ['HUB']),
-
-          network_details: {
-            type: 'VCN',
-            attached_resource_key: n.key('VCN', ['HUB']),
-            route_table_key: n.key('RT', ['HUB', 'INGRESS']),
-          },
-        },
-      },
-
-      drg_route_distributions: {
-        [n.key('DRGRD', ['HUB'])]: tag_fields + {
-          display_name: n.display('drgrd', ['hub']),
-          distribution_type: 'IMPORT',
-          statements: {},
-        },
-      },
-
-      drg_route_tables: {
-        [n.key('DRGRT', ['HUB'])]: tag_fields + {
-          display_name: n.display('drgrt', ['hub']),
-          import_drg_route_distribution_key: n.key('DRGRD', ['HUB']),
-          is_ecmp_enabled: false,
-          route_rules: {},
-        },
-
-        [n.key('DRGRT', ['SPOKES'])]: tag_fields + {
-          display_name: n.display('drgrt', ['spokes']),
-          is_ecmp_enabled: false,
-
-          route_rules: {
-            // Internal identifier — uses region but no -KEY suffix
-            ['DRGRT-%s-LZ-SPOKES-STATIC-ROUTE' % std.asciiUpper(n.region)]: {
-              destination: '0.0.0.0/0',
-              destination_type: 'CIDR_BLOCK',
-              next_hop_drg_attachment_key: n.key('DRGATT', ['HUB', 'VCN']),
-            },
-          },
-        },
-      },
-    },
-  },
 
   // --- Security list helpers ---
 
