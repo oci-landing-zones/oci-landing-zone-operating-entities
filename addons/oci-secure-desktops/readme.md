@@ -77,13 +77,27 @@ It includes the following resources:
 * NSG 
   
 
+## One-OE hub options
+
+Both diagrams and deployment buttons use Hub A. In the published Frankfurt blueprints, all five hub models expose the same DRG and spoke route table keys (`DRG-FRA-LZ-HUB-KEY` and `DRGRT-FRA-LZ-SPOKES-KEY`). Use the outputs from the hub you actually deployed. Hubs A through D send the spoke table's default route to the hub VCN attachment. Hub E imports routes through a DRG route distribution.
+
+| One-OE model | Routing inside the hub | Management subnet | DNS subnet |
+| --- | --- | --- | --- |
+| [Hub A](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md) | Separate DMZ and internal OCI Network Firewalls | `10.0.3.0/24` | `10.0.5.0/24` |
+| [Hub B](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_b.md) | One OCI Network Firewall | `10.0.2.0/24` | `10.0.4.0/24` |
+| [Hub C](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_c.md) | Trust and untrust paths through two network load balancers. Configure the firewall backends | `10.0.3.0/24` | `10.0.5.0/24` |
+| [Hub D](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_d.md) | Trust and untrust paths through the floating IPs of an active/passive firewall pair. Complete the firewall and failover setup | `10.0.3.0/24` | `10.0.5.0/24` |
+| [Hub E](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_e.md) | DRG route import. Verify that the required client and return routes are available | `10.0.1.0/24` | `10.0.3.0/24` |
+
+For either scenario, set the management SSH rule in the spoke's security list to the management subnet of your chosen hub. For private access, the [private DNS example](../oci-private-dns/Deployment.md) configures Hub A. With another model, configure its DNS listener and private views, then use the listener's actual IP in the spoke's forwarding rules and DNS network security group. A matching subnet CIDR alone does not establish a listener at `10.0.5.11`.
+
 ## Landing Zone Add-on: Implementation 
 
 ### Scenario 1 with ORM
 
-* Step 1: As a prerequisite you need to deploy a foundation landing zone, in that case, we have chosen the [One-OE](../../blueprints/one-oe/).
+* Step 1: Deploy the [One-OE foundation with Hub A](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md).
 
-    [<img src="../../commons/images/DeployToOCI.svg" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_iam.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/refs/heads/master/addons/oci-hub-models/hub_b/oci_open_lz_hub_b_network_light.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_observability_cisl1.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_security_cisl1.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_governance.auto.tfvars.json"})
+    [<img src="../../commons/images/DeployToOCI.svg" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_a.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
 
    If you prefer to use a copy of the json files and store it in your own bucket or github repo , follow these [steps](../oke/multi-stack/1_oke_extension/ORM_ONE-OE_deployment_steps.md)
 
@@ -91,9 +105,9 @@ It includes the following resources:
 
 ### Scenario 2 with ORM
 
-* Step 1: As a prerequisite you need to deploy a foundation landing zone, in that case, we have chosen the [One-OE](../../blueprints/one-oe/) adding the DNS configuration in the network layer. To understand how to perform this operation with ORM, follow these [steps](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/blueprints/one-oe/runtime/one-stack). To learn more about how DNS is configured, check out our [DNS add-on](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/addons/oci-private-dns).
+* Step 1: Deploy the [One-OE foundation with Hub A](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md) using the [Hub A network configuration with private DNS](../oci-private-dns/oneoe_network_hub_a_private_dns.json). See the [private DNS deployment guide](../oci-private-dns/Deployment.md) for the resolver configuration.
 
-    [<img src="../../commons/images/DeployToOCI.svg" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_iam.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/refs/heads/dns_deployment/blueprints/one-oe/runtime/one-stack/oci_open_lz_hub_a_network_light_post_DNS.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_observability_cisl1.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_security_cisl1.auto.tfvars.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oci_open_lz_one-oe_governance.auto.tfvars.json"})
+    [<img src="../../commons/images/DeployToOCI.svg" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/addons/oci-private-dns/oneoe_network_hub_a_private_dns.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
 
     If you prefer to use a copy of the json files and store it in your own bucket or github repo , follow this [steps](ORM_ONE-OE_DNS_deployment_steps.md)
 

@@ -11,7 +11,7 @@ To create a [custom image](https://docs.oracle.com/en-us/iaas/secure-desktops/cr
 Alternatively, you can import your own image. For details, see [Importing an Image](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/imageimportexport.htm#Importing).
 
 Store your desktop images in the following compartment:
-cmp-landingzone-p:cmp-lzp-platform:cmp-lzp-platform-sd.
+cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd.
 
 For each custom image, add the tags listed below. These tags enable the service to identify and display the appropriate images as options when creating a desktop pool.
 
@@ -29,11 +29,11 @@ oci:desktops:image_os_type [Oracle Linux | Windows]
 
 ### 2. Create a Desktop Pool.
 
-Create a user that belongs to the **grp-lzp-p-secure-desktop-admin** group to run this operation.
+Create a user that belongs to the **grp-lzp-secure-desktop-admin** group in **id_lz_common** to run this operation.
 
 - Open the OCI Console and click Compute. Under Secure Desktops, click Desktop Pools.
 
-- Under List scope, select the compartment in which you want to create the pool and click Create Desktop Pool (cmp-landingzone-p:cmp-lzp-platform:cmp-lzp-platform-sd).
+- Under List scope, select the compartment in which you want to create the pool and click Create Desktop Pool (cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd).
 
 Follow the steps defined [here](https://docs.oracle.com/en-us/iaas/secure-desktops/create-pool.htm) to create a Desktop pool.
 
@@ -45,7 +45,7 @@ Follow the steps defined [here](https://docs.oracle.com/en-us/iaas/secure-deskto
 
     * **Virtual cloud network**: Select the virtual cloud network (VCN) for the desktops in this pool.(vcn-fra-lzp-sd)
 
-    * **Subnet**: Select the secure desktops subnet in the VCN. (sn-fra-lzp-sd).
+    * **Subnet**: Select the desktops subnet in the VCN (`sn-fra-sd-desktops`).
 
     * Skip section **Private Access network**.
 
@@ -55,9 +55,9 @@ Follow the steps defined [here](https://docs.oracle.com/en-us/iaas/secure-deskto
 
     * **Virtual cloud network**: Select the virtual cloud network (VCN) for the desktops in this pool.(vcn-fra-lzp-sd)
 
-    * **Subnet**: Select the desktops subnet in the VCN (sn-fra-lzp-sd). Use Network Security Groups to control traffic and assign sg-fra-lzp-hub-pe-sd to the Desktop Pool that will be created.
+    * **Subnet**: Select the desktops subnet in the VCN (`sn-fra-sd-desktops`).
 
-    * Select also **Private Access Network**. Create a private endpoint in the same Desktop subnet and select the pre-created network security group nsg-fra-lzp-hub-pe-sd.
+    * Under **Private Access Network**, create the private endpoint in the same subnet and select `nsg-fra-lzp-hub-pe-sd` as its network security group. Test desktop access from the configured client network with the browser or installed client your users will use.
 
     <img src="./content/pe.png" width="1000" height="auto">
 
@@ -71,7 +71,7 @@ Follow the steps defined [here](https://docs.oracle.com/en-us/iaas/secure-deskto
 
 ### 3. Access the Desktop Pool.
 
-Create a user that belongs to the grp-lzp-p-secure-desktop-users group to run this operation.
+Create a user that belongs to the **grp-lzp-secure-desktop-users** group in **id_lz_common** to run this operation.
 
 ### For **Scenario 1**:
 
