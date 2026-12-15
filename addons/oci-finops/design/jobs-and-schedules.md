@@ -12,7 +12,7 @@
 
 This is the cross-module reference for Scheduler jobs defined by the solution, including disabled jobs and jobs created only for a particular operation. Optional-module jobs exist only when their module is present. States below describe the definitions and their lifecycle, rather than the current state of a deployed database.
 
-Recurring application jobs that show a local time use `FINOPS_CORE_SCHEDULE_API.LOCAL_START_DATE()` and the region stored in `FINOPS_CORE_SCHEDULE_CONFIG.TIME_ZONE`, including its daylight-saving rules. The annual pipeline job uses UTC to match the source year. Existing Scheduler start dates require separate updates after a time-zone configuration change. See [ADB stop and restart windows](../deployment/database-installation/maintenance-and-diagnostics.md#adb-stop-and-restart-windows) for schedule maintenance.
+Recurring application jobs that show a local time use `FINOPS_CORE_SCHEDULE_API.LOCAL_START_DATE()` and the region stored in `FINOPS_CORE_SCHEDULE_CONFIG.TIME_ZONE`, including its daylight-saving rules. Existing Scheduler start dates require separate updates after a time-zone configuration change. See [ADB stop and restart windows](../deployment/database-installation/maintenance-and-diagnostics.md#adb-stop-and-restart-windows) for schedule maintenance.
 
 ## Recurring jobs
 
@@ -27,7 +27,7 @@ Recurring application jobs that show a local time use `FINOPS_CORE_SCHEDULE_API.
 | OCI Cloud Advisor, optional | [`OCI_ADVISOR_DAILY`](02-oci-cloud-advisor.md#oci_advisor_daily) | Daily | 05:15:00 | Enabled. |
 | OCI Cost Anomalies, optional | [`OCI_ANOMALY_DAILY`](02-oci-cost-anomalies.md#oci_anomaly_daily) | Daily | 06:15:00 | Enabled. |
 | OCI Native Forecast, optional | [`OCI_FORECAST_DAILY`](02-oci-forecast.md#oci_forecast_daily) | Daily | 07:15:00 | Enabled. |
-| OCI ingestion | [`OCI_FOCUS_PIPELINE_YEARLY`](02-oci-ingestion.md#oci_focus_pipeline_yearly) | Yearly, January 1 | 06:00 UTC | Enabled during initial pipeline startup. Invokes `OCI_FOCUS_CREATE_CURRENT_YEAR`. |
+| OCI ingestion | [`OCI_FOCUS_PIPELINE_YEARLY`](02-oci-ingestion.md#oci_focus_pipeline_yearly) | Yearly, January 1 | 06:00 local | Enabled during initial pipeline startup. Invokes `OCI_FOCUS_CREATE_CURRENT_YEAR`. |
 | OCI ingestion retention, opt-in | [`OCI_FOCUS_RETENTION_MONTHLY`](02-oci-ingestion.md#oci_focus_retention_monthly) | Monthly, day 1 | 03:30:00 | **Disabled.** Runs only after explicit opt-in. |
 | OAC cost-detail refresh | [`OAC_OCI_FOCUS_COST_DETAIL_REFRESH_2H`](03-oac-oci-focus-cost-detail.md#oac_oci_focus_cost_detail_refresh_2h) | Every 2 hours | Minute 30, second 00; hour sequence depends on the Scheduler start date | **Disabled.** Enabled after the initial-load gate completes its validation and FAST refresh. |
 | OAC initial-load monitor | [`OAC_OCI_FOCUS_COST_DETAIL_INITIAL_LOAD_GATE`](03-oac-oci-focus-cost-detail.md#oac_oci_focus_cost_detail_initial_load_gate) | Every 5 minutes | Relative to its Scheduler start date; no fixed daily hour | **Disabled.** Enabled when the initial pipelines start, then disabled after successful catch-up. |

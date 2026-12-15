@@ -167,8 +167,8 @@ File identity is `(PIPELINE_NAME, GENERATION_NO, SOURCE_NAME_HASH)`. The source 
 | [OCI_FOCUS_RESOLVE_MANUAL_ROW](#oci_focus_resolve_manual_row), [OCI_FOCUS_GET_INGESTION_REPORT](#oci_focus_get_ingestion_report) | Procedures | Close a reviewed manual row and produce an on-demand ingestion report. |
 | [OCI_FOCUS_CORE_API](#oci_focus_core_api) | Package and body | Provider adapter exposing `RUN` and `REPORT` to the shared core. |
 | [OCI_FOCUS_REPORTS_LOAD_YYYY](#year-pipelines) | Oracle LOAD pipelines | One started pipeline per chosen source year; each targets the shared landing. Oracle creates its own `PIPELINE$...` job and status table. |
-| [OCI_FOCUS_CREATE_CURRENT_YEAR](#oci_focus_create_current_year) | Procedure | Creates and starts the current UTC year's pipeline when it is missing. |
-| [OCI_FOCUS_PIPELINE_YEARLY](#oci_focus_pipeline_yearly) | Scheduler job | Invokes the rollover procedure on January 1 at 06:00 UTC. |
+| [OCI_FOCUS_CREATE_CURRENT_YEAR](#oci_focus_create_current_year) | Procedure | Creates and starts the pipeline for the current year in the configured time zone when it is missing. |
+| [OCI_FOCUS_PIPELINE_YEARLY](#oci_focus_pipeline_yearly) | Scheduler job | Invokes the rollover procedure on January 1 at 06:00 local time. |
 | [OCI_FOCUS_RETENTION_CONFIG](#oci_focus_retention_config) | Table | Whole-month retention policy. |
 | [OCI_FOCUS_RETENTION_RUN](#oci_focus_retention_run) | Table | Retention invocation audit and outcomes. |
 | [OCI_FOCUS_RETENTION_MONTH](#oci_focus_retention_month) | Table | Per-month eligibility, deletion and commit progress. |
@@ -183,11 +183,11 @@ The source location identifies a region, Object Storage namespace, bucket and op
 
 ### `OCI_FOCUS_CREATE_CURRENT_YEAR`
 
-This invoker-rights procedure runs as `FOCUSPLATFORM` and resolves the pipeline API at runtime using the schema's configured execution privileges. A session lock serializes rollover attempts. If the current year's pipeline is missing, the procedure checks that the OCI provider is enabled and that the OAC initial-load gate is `COMPLETE`. It copies the previous year's load settings, changes the terminal year segment of the source location, and creates and starts the new pipeline against `FOCUSPLATFORM.OCI_FOCUS_REPORTS`. The pipeline can start before the first matching file arrives. An existing current-year pipeline keeps its current state.
+This invoker-rights procedure runs as `FOCUSPLATFORM` and resolves the pipeline API at runtime using the schema's configured execution privileges. It determines the new year in `FINOPS_CORE_SCHEDULE_CONFIG.TIME_ZONE`, the same zone used by its Scheduler job. A session lock serializes rollover attempts. If the current year's pipeline is missing, the procedure checks that the OCI provider is enabled and that the OAC initial-load gate is `COMPLETE`. It copies the previous year's load settings, changes the terminal year segment of the source location, and creates and starts the new pipeline against `FOCUSPLATFORM.OCI_FOCUS_REPORTS`. The pipeline can start before the first matching file arrives. An existing current-year pipeline keeps its current state.
 
 ### `OCI_FOCUS_PIPELINE_YEARLY`
 
-The `FOCUSPLATFORM` Scheduler job invokes `OCI_FOCUS_CREATE_CURRENT_YEAR` once a year, on January 1 at 06:00 UTC. The [initial pipeline startup step](../deployment/database-installation/sql/install/02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql) registers it after the startup checks. See [annual pipeline maintenance](../deployment/database-installation/maintenance-and-diagnostics.md#annual-oci-focus-pipeline) to register it on an existing installation or inspect its run history.
+The `FOCUSPLATFORM` Scheduler job invokes `OCI_FOCUS_CREATE_CURRENT_YEAR` once a year, on January 1 at 06:00 in the configured time zone. The [initial pipeline startup step](../deployment/database-installation/sql/install/02_providers/OCI/00_ingestion/01_start_oci_focus_pipelines.sql) registers it after the startup checks. See [annual pipeline maintenance](../deployment/database-installation/maintenance-and-diagnostics.md#annual-oci-focus-pipeline) to register it on an existing installation, apply a changed time zone or inspect its run history.
 
 ## Table columns and Oracle types
 

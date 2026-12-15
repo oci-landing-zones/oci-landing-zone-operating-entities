@@ -193,13 +193,15 @@ The [ingestion design](../../design/02-oci-ingestion.md#oci_focus_remed_row_api)
 
 ## Annual OCI FOCUS pipeline
 
-`OCI_FOCUS_PIPELINE_YEARLY` runs on January 1 at 06:00 UTC and invokes [`OCI_FOCUS_CREATE_CURRENT_YEAR`](../../design/02-oci-ingestion.md#oci_focus_create_current_year). If the current UTC year's pipeline is missing, the procedure uses the previous year's source and load settings, updates the year in the Object Storage path, and starts the new pipeline. It requires an enabled OCI provider and a completed initial OAC load. If the current year's pipeline already exists, execution reports its status and leaves it as configured.
+`OCI_FOCUS_PIPELINE_YEARLY` runs on January 1 at 06:00 in `FINOPS_CORE_SCHEDULE_CONFIG.TIME_ZONE` and invokes [`OCI_FOCUS_CREATE_CURRENT_YEAR`](../../design/02-oci-ingestion.md#oci_focus_create_current_year). The procedure uses that same time zone to determine the year. If its pipeline is missing, it uses the previous year's source and load settings, updates the year in the Object Storage path, and starts the new pipeline. It requires an enabled OCI provider and a completed initial OAC load. If the current year's pipeline already exists, execution reports its status and leaves it as configured.
 
 The pipeline startup step installs the job for new deployments. For an existing deployment, connect as `FOCUSPLATFORM` from `sql/install` and run the job installer:
 
 ```sql
 @02_providers/OCI/00_ingestion/internal/08_install_annual_pipeline_job.sql
 ```
+
+Rerun the same installer after changing the configured time zone to update an existing annual job's start date. The installer preserves its repeat interval and enabled state.
 
 Check the next run and the last Scheduler outcome:
 
