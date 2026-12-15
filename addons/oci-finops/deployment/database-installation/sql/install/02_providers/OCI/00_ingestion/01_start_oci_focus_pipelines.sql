@@ -132,3 +132,4 @@ END;
 /
 @02_providers/OCI/00_ingestion/verify/01_verify_started_oci_ingestion.sql
 @03_visualization/OAC/verify/00_check_oac_oci_focus_cost_detail.sql
+@@internal/08_install_annual_pipeline_job.sql

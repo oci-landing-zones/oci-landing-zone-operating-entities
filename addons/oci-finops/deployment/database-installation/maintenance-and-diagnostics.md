@@ -13,6 +13,7 @@ Diagnostic reports are read-only. Rescheduling, capacity changes, MV rebuilds an
 - [Enable, change or disable core notifications](#enable-change-or-disable-core-notifications)
 - [Coordinator and notification diagnostics](#coordinator-and-notification-diagnostics)
 - [OCI failed files and automatic PK remediation](#oci-failed-files-and-automatic-pk-remediation)
+- [Annual OCI FOCUS pipeline](#annual-oci-focus-pipeline)
 - [ADB stop and restart windows](#adb-stop-and-restart-windows)
 - [Optional defined-tag catch-up capacity](#optional-defined-tag-catch-up-capacity)
 - [Rebuild and publish the OAC cost-detail MV](#rebuild-and-publish-the-oac-cost-detail-mv)
@@ -189,6 +190,29 @@ Use the returned Oracle table names for read-only inspection of the exact file's
 A conflict on the exact landing PK is automatically retried with `original_reference || '~' || RAWTOHEX(SOURCE_NAME_HASH)`. The original 49-field row remains in `OCI_FOCUS_REMED_ROW.RAW_ROW_JSON`; the landing and MV shapes are unchanged. References exceeding 512 characters/bytes, an occupied qualified key without matching provenance, or other deterministic row failures remain in `OCI_FOCUS_REMED_MANUAL`. Use the existing manual resolution procedure after inserting/verifying the intended landing row. Never create another suffix or truncate evidence. Unknown or operational row failures retain stage rather than becoming manual data corrections.
 
 The [ingestion design](../../design/02-oci-ingestion.md#oci_focus_remed_row_api) specifies provenance, atomic commits, allowed causes and recovery. Do not purge the row ledger with landing retention. Normal operation assumes immutable uniquely named objects and full rollback of a failed pipeline file; the rollback premise and race/recovery behavior require acceptance testing on the target ADB. The mutex serializes product workers, not Oracle pipeline retries, and elapsed retry intervals do not establish exhaustion. These changes target new installations; there is no migration procedure.
+
+## Annual OCI FOCUS pipeline
+
+`OCI_FOCUS_PIPELINE_YEARLY` runs on January 1 at 06:00 UTC and invokes [`OCI_FOCUS_CREATE_CURRENT_YEAR`](../../design/02-oci-ingestion.md#oci_focus_create_current_year). If the current UTC year's pipeline is missing, the procedure uses the previous year's source and load settings, updates the year in the Object Storage path, and starts the new pipeline. It requires an enabled OCI provider and a completed initial OAC load. If the current year's pipeline already exists, execution reports its status and leaves it as configured.
+
+The pipeline startup step installs the job for new deployments. For an existing deployment, connect as `FOCUSPLATFORM` from `sql/install` and run the job installer:
+
+```sql
+@02_providers/OCI/00_ingestion/internal/08_install_annual_pipeline_job.sql
+```
+
+Check the next run and the last Scheduler outcome:
+
+```sql
+SELECT enabled, next_run_date, last_start_date, failure_count
+FROM user_scheduler_jobs WHERE job_name = 'OCI_FOCUS_PIPELINE_YEARLY';
+
+SELECT log_date, status, error#, additional_info
+FROM user_scheduler_job_run_details WHERE job_name = 'OCI_FOCUS_PIPELINE_YEARLY'
+ORDER BY log_date DESC FETCH FIRST 5 ROWS ONLY;
+```
+
+If ADB missed the scheduled run, or you installed the job after January 1 and the current-year pipeline is missing, run `EXEC OCI_FOCUS_CREATE_CURRENT_YEAR` as `FOCUSPLATFORM`. If a failed start has already left the new pipeline in `STOPPED`, inspect its settings and the Scheduler error before starting it with `DBMS_CLOUD_PIPELINE.START_PIPELINE`.
 
 ## ADB stop and restart windows
 

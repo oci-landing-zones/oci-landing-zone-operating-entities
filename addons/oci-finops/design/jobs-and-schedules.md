@@ -12,11 +12,11 @@
 
 This is the cross-module reference for Scheduler jobs defined by the solution, including disabled jobs and jobs created only for a particular operation. Optional-module jobs exist only when their module is present. States below describe the definitions and their lifecycle, rather than the current state of a deployed database.
 
-Recurring application jobs use `FINOPS_CORE_SCHEDULE_API.LOCAL_START_DATE()` and the region stored in `FINOPS_CORE_SCHEDULE_CONFIG.TIME_ZONE`. Fixed times below are local to that configured time zone, including its daylight-saving rules; they are not fixed UTC times. A time-zone configuration change alone does not rewrite existing Scheduler start dates; see [ADB stop and restart windows](../deployment/database-installation/maintenance-and-diagnostics.md#adb-stop-and-restart-windows) for schedule maintenance.
+Recurring application jobs that show a local time use `FINOPS_CORE_SCHEDULE_API.LOCAL_START_DATE()` and the region stored in `FINOPS_CORE_SCHEDULE_CONFIG.TIME_ZONE`, including its daylight-saving rules. The annual pipeline job uses UTC to match the source year. Existing Scheduler start dates require separate updates after a time-zone configuration change. See [ADB stop and restart windows](../deployment/database-installation/maintenance-and-diagnostics.md#adb-stop-and-restart-windows) for schedule maintenance.
 
 ## Recurring jobs
 
-| Module | Job | Frequency | Local scheduled time | Initial state and lifecycle |
+| Module | Job | Frequency | Scheduled time | Initial state and lifecycle |
 | --- | --- | --- | --- | --- |
 | Shared Core | [`FINOPS_CORE_DAILY`](01-common-core.md#finops_core_daily) | Daily | 04:00:00 | Enabled. Processes enabled providers; OCI remediation uses this coordinator rather than a separate job. |
 | OCI tag catalog | [`OCI_TAG_CATALOG_DAILY`](02-oci-tags.md#oci_tag_catalog_daily) | Daily | 00:00:00 | Enabled. Refreshes metadata, without changing the selected profile or published MV. |
@@ -27,6 +27,7 @@ Recurring application jobs use `FINOPS_CORE_SCHEDULE_API.LOCAL_START_DATE()` and
 | OCI Cloud Advisor, optional | [`OCI_ADVISOR_DAILY`](02-oci-cloud-advisor.md#oci_advisor_daily) | Daily | 05:15:00 | Enabled. |
 | OCI Cost Anomalies, optional | [`OCI_ANOMALY_DAILY`](02-oci-cost-anomalies.md#oci_anomaly_daily) | Daily | 06:15:00 | Enabled. |
 | OCI Native Forecast, optional | [`OCI_FORECAST_DAILY`](02-oci-forecast.md#oci_forecast_daily) | Daily | 07:15:00 | Enabled. |
+| OCI ingestion | [`OCI_FOCUS_PIPELINE_YEARLY`](02-oci-ingestion.md#oci_focus_pipeline_yearly) | Yearly, January 1 | 06:00 UTC | Enabled during initial pipeline startup. Invokes `OCI_FOCUS_CREATE_CURRENT_YEAR`. |
 | OCI ingestion retention, opt-in | [`OCI_FOCUS_RETENTION_MONTHLY`](02-oci-ingestion.md#oci_focus_retention_monthly) | Monthly, day 1 | 03:30:00 | **Disabled.** Runs only after explicit opt-in. |
 | OAC cost-detail refresh | [`OAC_OCI_FOCUS_COST_DETAIL_REFRESH_2H`](03-oac-oci-focus-cost-detail.md#oac_oci_focus_cost_detail_refresh_2h) | Every 2 hours | Minute 30, second 00; hour sequence depends on the Scheduler start date | **Disabled.** Enabled after the initial-load gate completes its validation and FAST refresh. |
 | OAC initial-load monitor | [`OAC_OCI_FOCUS_COST_DETAIL_INITIAL_LOAD_GATE`](03-oac-oci-focus-cost-detail.md#oac_oci_focus_cost_detail_initial_load_gate) | Every 5 minutes | Relative to its Scheduler start date; no fixed daily hour | **Disabled.** Enabled when the initial pipelines start, then disabled after successful catch-up. |
@@ -54,7 +55,7 @@ Both generated-name families use a unique 16-character identifier. A retained on
 | --- | --- | --- | --- |
 | OCI ingestion | `PIPELINE$<id>`, managed by `DBMS_CLOUD_PIPELINE` for each `OCI_FOCUS_REPORTS_LOAD_YYYY` pipeline | Pipeline interval: **60 minutes**. There is no fixed daily wall-clock hour defined by the solution; Oracle controls the Scheduler job associated with each started pipeline. | Year pipelines are prepared **STOPPED**. Startup follows validation of the empty, populated initial OAC MV. Pipeline start/stop controls these Oracle-managed jobs. |
 
-The [year-pipeline design](02-oci-ingestion.md#year-pipelines) defines source selection and pipeline behavior. These jobs load files; `FINOPS_CORE_DAILY` separately handles provider remediation. Module 00 creates no Scheduler jobs.
+The [year-pipeline design](02-oci-ingestion.md#year-pipelines) defines source selection and pipeline behavior. These Oracle-managed jobs load files. `OCI_FOCUS_PIPELINE_YEARLY` provisions the current year's pipeline and `FINOPS_CORE_DAILY` handles provider remediation.
 
 ## Current database state
 
