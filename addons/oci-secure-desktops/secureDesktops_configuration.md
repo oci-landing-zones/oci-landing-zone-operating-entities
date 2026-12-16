@@ -86,15 +86,17 @@ Administrators manage pools on the **Desktop pools** page in the OCI Console. En
 2. If prompted, enter your tenancy name, choose the `id_lz_common` identity domain and sign in with your desktop user account.
 3. In **Desktops**, find the pool name. On first access, select **Open** when the status is **Available - new desktop**. Once the status changes to **Available**, select **Open** again to launch your desktop.
 
-<img src="./content/desktop_pool.png" width="1000" height="auto">
-
+<p align="center">
+  <img src="./content/desktop_pool.png" width="1000" height="auto">
+</p>
 
 <p align="center">
   <img src="./content/opening_desktop.png" alt="Opening desktop dialog checking connectivity to the active desktop" width="596">
 </p>
 
-
-<img src="./content/desktop.png" width="600" height="auto">
+<p align="center">
+  <img src="./content/desktop.png" width="600" height="auto">
+</p>
 
 &nbsp; 
 

@@ -15,7 +15,7 @@ Prepare these files before creating the add-on stack.
 | **Configuration Files** | [secure_desktops_iam.json](./secure_desktops_iam.json) and [secure_desktops_network_public.json](./secure_desktops_network_public.json) | Copy both files from this add-on to your OCI Object Storage bucket or GitHub repository. |
 | **Dependency Files** | `compartments_output.json`, `identity_domains_output.json` and `network_output.json` | Save all three outputs from the same One-OE stack after its Apply job succeeds. |
 
-Use the button below to open OCI Resource Manager and create a separate stack for the add-on with Orchestrator v2.4.2.
+Use the Terraform OCI Modules Orchestrator to deploy the add-on in a separate OCI Resource Manager stack. Select **Deploy to Oracle Cloud** below to open the stack creation form with the orchestrator already selected.
 
 [<img src="../../commons/images/DeployToOCI.svg" alt="Deploy to Oracle Cloud" height="30">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip)
 
