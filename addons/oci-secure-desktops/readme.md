@@ -56,7 +56,7 @@ This LZ Ext. goes beyond by configuring OCI secure desktops in a dedicated VCN c
 
 <img src="./content/one_oe_secure_Desktops_sc1.png" width="1000" height="auto">
 
-**Prereqs**: ONE-OE
+**Prereqs**: [One-OE blueprint deployment options](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md)
 
 It includes the following resources:
 * Dedicated OCI secure desktop groups.
@@ -67,7 +67,7 @@ It includes the following resources:
 
 <img src="./content/one_oe_secure_Desktops_sc2.png" width="1000" height="auto">
 
-**Prereqs**: ONE-OE + DNS add-on
+**Prereqs**: [ONE-OE](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) + [DNS add-on](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/addons/oci-private-dns)
 
 It includes the following resources:
 * Dedicated OCI secure desktop groups.
@@ -77,42 +77,29 @@ It includes the following resources:
 * NSG 
   
 
-## One-OE hub options
+## Landing Zone Add-on: Implementation
 
-Both diagrams and deployment buttons use Hub A. In the published Frankfurt blueprints, all five hub models expose the same DRG and spoke route table keys (`DRG-FRA-LZ-HUB-KEY` and `DRGRT-FRA-LZ-SPOKES-KEY`). Use the outputs from the hub you actually deployed. Hubs A through D send the spoke table's default route to the hub VCN attachment. Hub E imports routes through a DRG route distribution.
-
-| One-OE model | Routing inside the hub | Management subnet | DNS subnet |
-| --- | --- | --- | --- |
-| [Hub A](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md) | Separate DMZ and internal OCI Network Firewalls | `10.0.3.0/24` | `10.0.5.0/24` |
-| [Hub B](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_b.md) | One OCI Network Firewall | `10.0.2.0/24` | `10.0.4.0/24` |
-| [Hub C](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_c.md) | Trust and untrust paths through two network load balancers. Configure the firewall backends | `10.0.3.0/24` | `10.0.5.0/24` |
-| [Hub D](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_d.md) | Trust and untrust paths through the floating IPs of an active/passive firewall pair. Complete the firewall and failover setup | `10.0.3.0/24` | `10.0.5.0/24` |
-| [Hub E](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_e.md) | DRG route import. Verify that the required client and return routes are available | `10.0.1.0/24` | `10.0.3.0/24` |
-
-For either scenario, set the management SSH rule in the spoke's security list to the management subnet of your chosen hub. For private access, the [private DNS example](../oci-private-dns/Deployment.md) configures Hub A. With another model, configure its DNS listener and private views, then use the listener's actual IP in the spoke's forwarding rules and DNS network security group. A matching subnet CIDR alone does not establish a listener at `10.0.5.11`.
-
-## Landing Zone Add-on: Implementation 
+Both scenarios use One-OE with Hub A. If you use another hub, check its routing and management subnet before deploying Secure Desktops. For Scenario 2, also verify the DNS listener address and forwarding rules. See [One-OE hub options for Secure Desktops](./hub-options.md).
 
 ### Scenario 1 with ORM
 
-* Step 1: Deploy the [One-OE foundation with Hub A](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md).
+1. **Deploy One-OE with Hub A.** The button deploys the standard CIS Level 1 configuration. If Hub A is already deployed, continue to step 2.
 
-    [<img src="../../commons/images/DeployToOCI.svg" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_a.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
+   [<img src="../../commons/images/DeployToOCI.svg" alt="Deploy One-OE with Hub A (CIS Level 1)" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_a.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
 
-   If you prefer to use a copy of the json files and store it in your own bucket or github repo , follow these [steps](../oke/multi-stack/1_oke_extension/ORM_ONE-OE_deployment_steps.md)
+   To use your own copies of the configuration files, select them from your Object Storage bucket or GitHub repository when configuring the stack. The [One-OE Hub A deployment guide](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md) lists the files for each CIS level.
 
-* Step 2: To run this landing zone addon, follow these [steps](./Implementation_s1_steps.md).
+2. **Deploy Secure Desktops in a separate stack** using the One-OE outputs. Follow the [Scenario 1 guide for internet access](./Implementation_s1_steps.md).
 
 ### Scenario 2 with ORM
 
-* Step 1: Deploy the [One-OE foundation with Hub A](../../blueprints/one-oe/runtime/one-stack/one_oe_hub_a.md) using the [Hub A network configuration with private DNS](../oci-private-dns/oneoe_network_hub_a_private_dns.json). See the [private DNS deployment guide](../oci-private-dns/Deployment.md) for the resolver configuration.
+1. **Deploy One-OE with Hub A.** Start with the standard CIS Level 1 configuration below. If Hub A is already deployed, continue to step 2.
 
-    [<img src="../../commons/images/DeployToOCI.svg" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/addons/oci-private-dns/oneoe_network_hub_a_private_dns.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
+   [<img src="../../commons/images/DeployToOCI.svg" alt="Deploy One-OE with Hub A (CIS Level 1)" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_a.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
 
-    If you prefer to use a copy of the json files and store it in your own bucket or github repo , follow this [steps](ORM_ONE-OE_DNS_deployment_steps.md)
+2. **Add private DNS to the existing One-OE stack.** Obtain the private view OCIDs for the hub, prod projects and preprod projects VCNs. In a copy of the [Hub A private DNS template](../oci-private-dns/oneoe_network_hub_a_private_dns.json), replace the three `existing_view_id` placeholders with their respective OCIDs. If you customized the network, merge the DNS blocks into your current network file. In the same stack, select the updated network file, keep the other configuration files, review the plan and run Apply. Follow the [private DNS deployment guide](../oci-private-dns/Deployment.md) for the detailed steps.
 
-
-* Step 2: To run this landing zone addon, follow these [steps](./Implementation_s2_steps.md).
+3. **Deploy Secure Desktops in a separate stack** using the updated One-OE outputs. Follow the [Scenario 2 guide for private access](./Implementation_s2_steps.md) to deploy the spoke and attach its private DNS view to the hub resolver.
 
 ## OCI Secure Desktops Service configuration.
 
