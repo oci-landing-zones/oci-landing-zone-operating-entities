@@ -1,6 +1,6 @@
 # Scenario 1 — Internet access <!-- omit from toc -->
 
-Choose one Secure Desktops access scenario per deployment. Both examples use the same IAM configuration and the same spoke VCN CIDR (`10.0.24.0/21`).
+Choose the scenario that matches how users will access their desktops. Use **Scenario 1** for access over the internet or **Scenario 2** for private access from your network through FastConnect or Site-to-Site VPN. Deploy only one of these examples per landing zone because both use the same IAM configuration and spoke VCN CIDR (`10.0.24.0/21`).
 
 ## Prerequisite — deploy the One-OE Landing Zone
 
@@ -23,11 +23,15 @@ Use the button below to open OCI Resource Manager and create a separate stack fo
 2. Set the working directory to “rms-facade”.
 3. Set the stack name you prefer.
 4. Set the terraform version to 1.5.x. Click Next.
-5. Under **Configuration Files**, choose your bucket or repository and select the two add-on files.
+5. Under **Configurations Source**, choose `ocibucket` and enter the bucket name, or choose `github` and enter the repository and branch where you saved the files. In **Configuration Files**, add these two entries:
+
+   - [secure_desktops_iam.json](./secure_desktops_iam.json) creates the desktop compartment, groups and access policies shared by both scenarios.
+   - [secure_desktops_network_public.json](./secure_desktops_network_public.json) creates the Secure Desktops spoke for internet access.
+
 6. Under **Dependency Files**, select the three One-OE outputs listed above.
 7. Un-check run apply. Click Create.
 8. First, execute a plan job to review all the resources that Terraform will create. Once verified, proceed to run the apply job to initiate the deployment.
-9. After the apply succeeds, follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to prepare the desktop image and create the desktop pool.
+9. After the apply succeeds, follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to choose a desktop image and create the pool.
 
 ## Resources created by the add-on
 

@@ -56,7 +56,7 @@ This LZ Ext. goes beyond by configuring OCI secure desktops in a dedicated VCN c
 
 <img src="./content/one_oe_secure_Desktops_sc1.png" width="1000" height="auto">
 
-**Prereqs**: [One-OE blueprint deployment options](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md)
+**Prereqs**: [One-OE](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md)
 
 It includes the following resources:
 * Dedicated OCI secure desktop groups.
@@ -67,7 +67,7 @@ It includes the following resources:
 
 <img src="./content/one_oe_secure_Desktops_sc2.png" width="1000" height="auto">
 
-**Prereqs**: [ONE-OE](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) + [DNS add-on](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/addons/oci-private-dns)
+**Prereqs**: [One-OE](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) + [DNS add-on](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/addons/oci-private-dns)
 
 It includes the following resources:
 * Dedicated OCI secure desktop groups.
@@ -103,8 +103,7 @@ Both scenarios use One-OE with Hub A. If you use another hub, check its routing 
 
 ## OCI Secure Desktops Service configuration.
 
-Your Landing Zone is now ready to enable and configure the **OCI Secure Desktops service**. To view the necessary steps, click [here](./secureDesktops_configuration.md).
-
+Follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to choose an image, create a desktop pool and connect to a desktop.
 
 Additional resources on Secure Desktops:
 
