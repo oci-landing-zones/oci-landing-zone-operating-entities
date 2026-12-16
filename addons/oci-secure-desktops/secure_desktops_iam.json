@@ -52,6 +52,7 @@
 
                 "statements": [
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to manage desktop-pool-family in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
+                    "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to manage app-catalog-listing in tenancy",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to read all-resources in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to use virtual-network-family in compartment cmp-landingzone:cmp-lz-network",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to use instance-images in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
