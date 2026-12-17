@@ -10,11 +10,8 @@ local cost_tags = import '../lib/cost_tags.libsonnet';
 function(params)
   local n = params.naming;
   local hub = params.hub;
-  local all_vcn_entries = params.all_vcn_entries;
-  local remote_routing =
-    if std.objectHas(params, 'remote_routing') then params.remote_routing
-    else { route_entries: [], network_overlay: {} };
-  local all_routed_cidr_entries = all_vcn_entries + remote_routing.route_entries;
+  local local_vcn_entries = params.local_vcn_entries;
+  local routed_vcn_entries = params.routed_vcn_entries;
 
   local drg_key = n.key('DRG', ['HUB']);
 
@@ -28,7 +25,7 @@ function(params)
         type: 'VCN',
       },
     }
-    for e in all_vcn_entries
+    for e in local_vcn_entries
   };
 
   // --- 2. DRG Route Distribution Statements ---
@@ -42,13 +39,13 @@ function(params)
         drg_attachment_key: e.drg_att_key,
       },
     }
-    for e in all_vcn_entries
+    for e in local_vcn_entries
   };
 
   // Hub distribution (DRGRD-*-HUB-KEY): accept traffic from each spoke/platform VCN
   local drg_hub_distribution_statements = drg_distribution_statements(0, '');
 
-  // Spoke distribution (Hub E only, DRGRD-*-SPOKE-KEY): hub VCN + all spoke/platform VCNs
+  // The direct-routing spoke distribution accepts hub, spoke and platform attachments.
   // The hub VCN statement is already there (priority 10), entries start at priority + 10
   // Spoke statement keys append -S before -KEY. Terraform flattens route distribution
   // statements by key across distributions, so hub and spoke statements cannot share
@@ -56,10 +53,10 @@ function(params)
   local drg_spoke_distribution_statements = drg_distribution_statements(10, '-S');
 
   // --- 3. Hub Route Table Injection ---
-  // Route rules for each local VCN and remote RPC CIDR through DRG.
+  // Route rules for local VCN and external destination CIDRs through the DRG.
   local hub_spoke_routes_via_drg = {
     [e.route_key]: common._route_via_key('%s through DRG' % e.route_desc, e.vcn, drg_key)
-    for e in all_routed_cidr_entries
+    for e in routed_vcn_entries
   };
   local route_tables_with_routes(route_tables, routes) = std.foldl(
     function(acc, rt) acc {
@@ -80,7 +77,7 @@ function(params)
         stateless=true
       ),
     },
-    all_routed_cidr_entries,
+    routed_vcn_entries,
     {}
   );
 
@@ -97,7 +94,7 @@ function(params)
         443
       ),
     },
-    all_vcn_entries,
+    local_vcn_entries,
     {}
   );
 
@@ -115,7 +112,7 @@ function(params)
   local nsg_integration_overlays = nsg_fw_overlays + nsg_lb_overlay;
 
   // --- 5. Firewall Routes ---
-  // Route rules through firewall IP for each local VCN and remote RPC CIDR.
+  // Route rules through the firewall IP for local VCN and external destination CIDRs.
   local post_route_tables =
     if std.objectHas(hub, 'post_route_tables') then hub.post_route_tables else [];
   local post_route_entity_desc =
@@ -130,7 +127,7 @@ function(params)
       e.vcn,
       hub.post_route_entity_id
     )
-    for e in all_routed_cidr_entries
+    for e in routed_vcn_entries
   } else {};
 
   local pre = {
@@ -162,7 +159,7 @@ function(params)
                   [n.key('DRGRD', ['HUB'])]+: {
                     statements+: drg_hub_distribution_statements,
                   },
-                } + (if hub.has_spoke_natgw then {
+                } + (if params.direct_drg_routing then {
                        [n.key('DRGRD', ['SPOKE'])]+: {
                          statements+: drg_spoke_distribution_statements,
                        },
@@ -173,12 +170,12 @@ function(params)
         },
       },
     },
-  } + remote_routing.network_overlay;
+  };
 
   local post =
     if has_post_route_entity
        && std.length(post_route_tables) > 0
-       && std.length(all_routed_cidr_entries) > 0 then {
+       && std.length(routed_vcn_entries) > 0 then {
       network_configuration+: {
         network_configuration_categories+: {
           '0-shared'+: {

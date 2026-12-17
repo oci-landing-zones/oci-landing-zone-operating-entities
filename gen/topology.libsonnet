@@ -1,12 +1,17 @@
 // gen/topology.libsonnet
 // Shared semantic helpers for environment labels, platform placement, and security targeting.
 //
-// function(config, n) -> topology helper object
+// function(config, n, environment_scopes=null) -> topology helper object
+local inventory = import './lib/scope_inventory.libsonnet';
 
-function(config, n)
+function(config, n, environment_scopes=null)
   local environment_names = import './lib/environment_names.libsonnet';
   local labels = import './labels.libsonnet';
-  local raw_env_names = std.objectFields(config.environments);
+  local scopes = if environment_scopes != null then environment_scopes else {
+    [name]: inventory.environment(name, config.environments[name])
+    for name in std.objectFields(config.environments)
+  };
+  local raw_env_names = std.objectFields(scopes);
   local preferred_env_names = ['prod', 'preprod', 'staging', 'uat', 'dev', 'test'];
   local ordered_env_names =
     [name for preferred_name in preferred_env_names for name in raw_env_names if name == preferred_name]
@@ -15,7 +20,7 @@ function(config, n)
   local title_case(name) = labels.title_case(name);
   local env_label(env_name) = environment_names.label(env_name);
 
-  local env_entry(env_name, env_config) =
+  local env_entry(env_name, scope) =
     local key_segments = [env_name];
     local display_segments = [env_label(env_name).short];
     local dns_segments = [env_label(env_name).dns];
@@ -28,18 +33,19 @@ function(config, n)
       name_segments: key_segments,
       compartment_segments: key_segments,
       dns_segments: dns_segments,
-      env: env_config,
+      env: scope.config,
+      inventory:: scope,
     };
 
   local env_entries = [
-    env_entry(name, config.environments[name])
+    env_entry(name, scopes[name])
     for name in ordered_env_names
   ];
 
   local ordered_spoke_env_entries = [
     entry
     for entry in env_entries
-    if std.objectHas(entry.env, 'project_network')
+    if entry.inventory.vcn != null
   ];
   local ordered_spoke_env_names = [entry.qualified_name for entry in ordered_spoke_env_entries];
   local security_targets = std.get(config, 'security_targets');
@@ -162,7 +168,9 @@ function(config, n)
         if std.type(scope) == 'string' then
           self.env_entry_by_qualified_name(scope)
         else scope;
-      if std.objectHas(entry.env, 'projects') then
+      if std.objectHasAll(entry, 'inventory') then
+        [project.name for project in entry.inventory.projects]
+      else if std.objectHas(entry.env, 'projects') then
         std.objectFields(entry.env.projects)
       else [],
 

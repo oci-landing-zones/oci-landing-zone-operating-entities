@@ -1,4 +1,5 @@
 // Cross-tenancy Remote Peering Connection policy construction.
+local rpc = import '../../addons/oci-x-rpc/config.libsonnet';
 
 function(ctx)
   local config = ctx.config;
@@ -8,12 +9,11 @@ function(ctx)
     if std.objectHas(config, 'remote_peering_connections') then
       config.remote_peering_connections
     else {};
-  local name_segment(value) = std.strReplace(value, '_', '-');
   {
-    [n.key('PCY', ['HUB', 'RPC', name_segment(connection_name)])]:
+    [n.key('PCY', ['HUB', 'RPC', rpc.connection_name_segment(connection_name)])]:
       local connection = connections[connection_name];
       local is_requestor = connection.peer_id != null;
-      local connection_segment = name_segment(connection_name);
+      local connection_segment = rpc.connection_name_segment(connection_name);
       {
         name: n.display('pcy', ['hub', 'rpc', connection_segment]),
         description: 'Grants cross-tenancy remote peering permissions for %s' %
@@ -34,6 +34,5 @@ function(ctx)
             'Admit group requestorGroup of tenancy Requestor to manage remote-peering-to in compartment cmp-landingzone:cmp-lz-network',
           ],
       } + ctx.tags()
-    for connection_name in std.objectFields(connections)
-    if connections[connection_name].peer_tenancy_ocid != null
+    for connection_name in rpc.cross_tenancy_names(connections)
   }

@@ -15,8 +15,7 @@ function(profile, env_name='prod', platform_name='oke') {
   local resolved = extensions.resolve_entry(
     ctx.extension_resolve_entry_inputs(
       { oke_simple: oke_builder },
-      platform_entry,
-      cis1_config.hub.kind == 'hub_e'
+      platform_entry
     )
   ),
   local rendered_extension = oke_builder.render(resolved.render_params),
@@ -29,8 +28,7 @@ function(profile, env_name='prod', platform_name='oke') {
   local iam_resolved = extensions.resolve_entry(
     iam_ctx.extension_resolve_entry_inputs(
       { oke_simple: oke_builder },
-      iam_platform_entry,
-      iam_cis2_config.hub.kind == 'hub_e'
+      iam_platform_entry
     )
   ),
   local iam_rendered_extension = oke_builder.render(iam_resolved.render_params),

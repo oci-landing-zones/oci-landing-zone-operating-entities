@@ -1,7 +1,6 @@
 local subnet_utils = import 'lib/subnets.libsonnet';
 local validation = import 'lib/validation.libsonnet';
-local platforms = import 'platforms.libsonnet';
-local collections = import 'lib/collections.libsonnet';
+local routed_vcns = import 'lib/routed_vcns.libsonnet';
 local extension_components = import 'lib/extension_components.libsonnet';
 
 {
@@ -108,183 +107,91 @@ local extension_components = import 'lib/extension_components.libsonnet';
       state: state,
     },
 
-  resolve_entry(inputs)::
-    local pe = inputs.platform_entry;
-    local n = inputs.naming;
-    local ext_type = pe.platform_config.extension.type;
-    local ext_def = self._validate_definition(
-      ext_type,
-      self._lookup_definition(inputs.extension_registry, pe)
-    );
-    local raw_ext_meta = self._raw_metadata(ext_type, ext_def, pe, n);
-    local ext_meta = self._normalize_metadata(ext_type, raw_ext_meta, pe);
-    local resolved_subnets = self._resolve_subnets(ext_type, pe, ext_meta);
-    local routing = self._resolve_routing(inputs, pe, ext_meta);
-    local render_params =
-      self._render_params(inputs, pe, resolved_subnets, routing, ext_meta);
-    {
-      type: ext_type,
-      definition: ext_def,
-      metadata: ext_meta { resolved_subnets: resolved_subnets },
-      resolved_subnets: resolved_subnets,
-      routing: routing,
-      render_params: render_params,
-    },
-
-  _lookup_definition(extension_registry, pe)::
-    local ext_type = pe.platform_config.extension.type;
-    assert std.objectHas(extension_registry, ext_type) :
+  local lookup_definition(registry, kind, scope) =
+    assert std.objectHas(registry, kind) :
            'Unknown extension type "%s" for platform %s/%s. Available: %s' % [
-      ext_type,
-      pe.scope.scope_name,
-      pe.scope.platform_name,
-      std.join(', ', std.objectFields(extension_registry)),
+      kind,
+      scope.scope_name,
+      scope.platform_name,
+      std.join(', ', std.objectFields(registry)),
     ];
-    extension_registry[ext_type],
+    local definition = registry[kind];
+    assert std.objectHasAll(definition, 'metadata') : 'Extension "%s" must define metadata(params)' % kind;
+    assert std.objectHasAll(definition, 'render') : 'Extension "%s" must define render(params)' % kind;
+    definition,
 
-  _validate_definition(ext_type, ext_def)::
-    assert std.objectHasAll(ext_def, 'metadata') :
-           'Extension "%s" must define metadata(params)' % ext_type;
-    assert std.objectHasAll(ext_def, 'render') :
-           'Extension "%s" must define render(params)' % ext_type;
-    ext_def,
-
-  _raw_metadata(ext_type, ext_def, pe, n)::
-    local meta = ext_def.metadata({
-      config_params: pe.platform_config.extension.params,
-      naming: n,
-      topology: pe.scope,
-      scope_config:
-        if std.objectHas(pe, 'scope_config') then pe.scope_config
-        else {},
-      platform_config: pe.platform_config,
-    });
-    validation.returned_object(
-      meta,
-      'Extension "%s" metadata(params)' % ext_type
-    ),
-
-  _normalize_metadata(ext_type, raw_ext_meta, pe)::
-    local has_platform_network =
-      std.objectHas(pe.platform_config, 'network') && pe.platform_config.network != null;
-    local declared_network_mode =
-      if std.objectHas(raw_ext_meta, 'network_mode') then raw_ext_meta.network_mode
-      else 'required';
-    assert std.member(['required', 'forbidden', 'optional'], declared_network_mode) :
+  local normalize_metadata(kind, value, entry) =
+    local metadata = validation.returned_object(value, 'Extension "%s" metadata(params)' % kind);
+    local has_network = std.objectHas(entry.platform_config, 'network') && entry.platform_config.network != null;
+    local mode = std.get(metadata, 'network_mode', 'required', inc_hidden=false);
+    assert std.member(['required', 'forbidden', 'optional'], mode) :
            'Extension "%s" metadata.network_mode must be one of: required, forbidden, optional; got %s' % [
-      ext_type,
-      std.manifestJson(declared_network_mode),
+      kind, std.manifestJson(mode),
     ];
-    assert declared_network_mode != 'required' || has_platform_network :
+    assert mode != 'required' || has_network :
            'Extension "%s" for platform %s/%s requires network.vcn' % [
-      ext_type,
-      pe.scope.scope_name,
-      pe.scope.platform_name,
+      kind, entry.scope.scope_name, entry.scope.platform_name,
     ];
-    assert declared_network_mode != 'forbidden' || !has_platform_network :
-      'Extension "%s" for platform %s/%s does not accept platform.network because metadata.network_mode is forbidden' % [
-        ext_type,
-        pe.scope.scope_name,
-        pe.scope.platform_name,
-      ];
-    local resolves_network = has_platform_network;
-    assert !resolves_network || std.objectHas(raw_ext_meta, 'default_subnets') :
-           'Extension "%s" must define metadata.default_subnets when network is used' % ext_type;
-    raw_ext_meta {
-      network_mode: declared_network_mode,
-      has_network: resolves_network,
-    },
-
-  _subnet_names(ext_meta)::
-    if ext_meta.has_network then
-      if std.objectHas(ext_meta, 'subnet_order') then ext_meta.subnet_order
-      else std.objectFields(ext_meta.default_subnets)
-    else [],
-
-  _resolve_subnets(ext_type, pe, ext_meta)::
-    local subnet_names =
-      self._subnet_names(ext_meta);
-    assert !ext_meta.has_network || collections.all([
-      std.objectHas(ext_meta.default_subnets, sn)
-      for sn in subnet_names
-    ]) : 'Extension "%s" subnet_order contains names not in default_subnets: %s' % [
-      ext_type,
-      std.join(', ', [sn for sn in subnet_names if !std.objectHas(ext_meta.default_subnets, sn)]),
+    assert mode != 'forbidden' || !has_network :
+           'Extension "%s" for platform %s/%s does not accept platform.network because metadata.network_mode is forbidden' % [
+      kind, entry.scope.scope_name, entry.scope.platform_name,
     ];
-    local subnet_label =
-      'Platform %s.network.subnets for extension %s' % [pe.scope.platform_name, ext_type];
-    local resolved_subnets =
-      if ext_meta.has_network then
-        if pe.platform_config.network.subnets != null then
-          subnet_utils.validate_subnet_map(
-            pe.platform_config.network.subnets,
-            subnet_names,
-            subnet_label,
-            pe.platform_config.network.vcn
-          )
-        else subnet_utils.auto_subnets(
-          pe.platform_config.network.vcn,
-          [
-            { name: sn_name, size: ext_meta.default_subnets[sn_name] }
-            for sn_name in subnet_names
-          ]
-        )
-      else null;
-    resolved_subnets,
+    assert !has_network || std.objectHas(metadata, 'default_subnets') :
+           'Extension "%s" must define metadata.default_subnets when network is used' % kind;
+    metadata + { network_mode: mode, has_network: has_network },
 
-  _resolve_routing(inputs, pe, ext_meta)::
-    local hub_has_spoke_natgw =
-      if std.objectHas(inputs, 'hub_has_spoke_natgw') then inputs.hub_has_spoke_natgw
-      else true;
-    if ext_meta.has_network then
-      platforms.build_extension_route_targets({
-        platform_entry: pe,
-        routed_vcn_entries: inputs.routed_vcn_entries,
-        naming: inputs.naming,
-        hub_vcn_cidr: inputs.hub_vcn_cidr,
-        hub_lb_cidr:
-          if std.objectHas(inputs, 'hub_lb_cidr') then inputs.hub_lb_cidr
-          else null,
-        hub_has_spoke_natgw: hub_has_spoke_natgw,
-      })
-    else null,
+  local resolve_subnets(kind, metadata, entry) =
+    if !metadata.has_network then null else
+      local network = entry.platform_config.network;
+      local names = std.get(metadata, 'subnet_order', std.objectFields(metadata.default_subnets), inc_hidden=false);
+      local unknown = [name for name in names if !std.objectHas(metadata.default_subnets, name)];
+      assert std.length(unknown) == 0 :
+             'Extension "%s" subnet_order contains names not in default_subnets: %s' % [kind, std.join(', ', unknown)];
+      local label = 'Platform %s.network.subnets for extension %s' % [entry.scope.platform_name, kind];
+      if network.subnets != null then subnet_utils.validate_subnet_map(network.subnets, names, label, network.vcn)
+      else subnet_utils.auto_subnets(network.vcn, [
+        { name: name, size: metadata.default_subnets[name] }
+        for name in names
+      ]),
 
-  _render_params(inputs, pe, resolved_subnets, routing, ext_meta)::
-    {
-      config: if std.objectHas(inputs, 'config') then inputs.config else {},
-      config_params: pe.platform_config.extension.params,
-      platform_config: pe.platform_config,
-      cis_level: inputs.cis_level,
-      bastion: if std.objectHas(inputs, 'bastion') then inputs.bastion else null,
-      network:
-        if ext_meta.has_network then
-          { vcn: pe.platform_config.network.vcn, subnets: resolved_subnets }
-        else null,
+  resolve_entry(inputs)::
+    local entry = inputs.platform_entry;
+    local extension = entry.platform_config.extension;
+    local definition = lookup_definition(inputs.extension_registry, extension.type, entry.scope);
+    local params = {
+      config_params: extension.params,
       naming: inputs.naming,
-      topology: pe.scope,
-      scope_config:
-        if std.objectHas(pe, 'scope_config') then pe.scope_config
-        else {},
+      topology: entry.scope,
+      scope_config: std.get(entry, 'scope_config', {}, inc_hidden=false),
+      platform_config: entry.platform_config,
+    };
+    local metadata = normalize_metadata(extension.type, definition.metadata(params), entry);
+    local subnets = resolve_subnets(extension.type, metadata, entry);
+    local routing = if metadata.has_network then routed_vcns.platform_targets(inputs) else null;
+    {
+      type: extension.type,
+      definition: definition,
+      metadata: metadata + { resolved_subnets: subnets },
+      resolved_subnets: subnets,
       routing: routing,
+      render_params: params + {
+        config: std.get(inputs, 'config', {}, inc_hidden=false),
+        cis_level: inputs.cis_level,
+        bastion: std.get(inputs, 'bastion', inc_hidden=false),
+        network:
+          if metadata.has_network then { vcn: entry.platform_config.network.vcn, subnets: subnets }
+          else null,
+        routing: routing,
+      },
     },
 
   resolve(inputs)::
-    local extension_registry = inputs.extension_registry;
     local extension_entries = inputs.extension_entries;
     local component_summary = extension_components.summarize(extension_entries);
-    local results = std.map(
-      function(entry)
-        local entry_with_summary = entry {
-          scope_config+: {
-            extension_components: component_summary.extension_components,
-            extension_shared_components: component_summary.extension_shared_components,
-            extension_entry_components: component_summary.entry_components(entry),
-            extension_entry_uses_publication_components:
-              component_summary.entry_uses_publication_components(entry),
-            extension_has_networks: component_summary.extension_has_networks,
-          },
-        };
-        local resolved = self.resolve_entry(inputs { platform_entry: entry_with_summary });
+    local results = std.mapWithIndex(
+      function(index, entry)
+        local scoped_entry = entry + { scope_config+: component_summary.scope_fields(index) };
+        local resolved = self.resolve_entry(inputs + { platform_entry: scoped_entry });
         local ext_contributions = validate_contributions(
           resolved.definition.render(resolved.render_params),
           'Extension "%s" render(params)' % resolved.type,
@@ -304,12 +211,9 @@ local extension_components = import 'lib/extension_components.libsonnet';
     local contribution_results = results + aggregate_results(results);
     {
       results: results,
-    }
-    + {
+      extra: merge_extra_contributions(contribution_results),
+    } + {
       [key]: merge_contribution(contribution_results, key)
       for key in standard_contribution_keys
-    }
-    + {
-      extra: merge_extra_contributions(contribution_results),
     },
 }
