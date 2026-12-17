@@ -25,7 +25,7 @@ local allows(group, permission) = std.length([
   statement
   for statement in bastion_statements(enabled)
   if has(statement, "'id_lz_common'/'%s'" % group)
-     && has(statement, 'to %s in compartment cmp-landingzone:cmp-lz-security' % permission)
+     && has(statement, 'to %s in compartment cmp-lz-security' % permission)
 ]) > 0;
 local users = ['grp-lz-network-admin', 'grp-lz-prod-app-admin', 'grp-lz-preprod-app-admin'];
 assert bastion_statements(disabled) == [] : 'Disabled Bastion must not grant service or session access';
@@ -42,7 +42,7 @@ assert std.length([
   if std.length([s for s in policies(enabled)[key].statements if has(s, ' bastion')]) > 0
      && !std.member(['CMP-LANDINGZONE-KEY', 'TENANCY-ROOT'], policies(enabled)[key].compartment_id)
 ]) == 0 : 'Shared security grants must be attached above the target compartment';
-assert std.length([s for s in bastion_statements(enabled) if !has(s, 'in compartment cmp-landingzone:cmp-lz-security')]) == 0 :
+assert std.length([s for s in bastion_statements(enabled) if !has(s, 'in compartment cmp-lz-security')]) == 0 :
        'Bastion permissions must stay in shared security';
 assert std.member(disabled.policies_configuration.supplied_policies['PCY-AUDITING-ADMIN-KEY'].statements,
                   "allow group 'id_lz_common'/'grp-auditors-admin' to inspect all-resources in tenancy") :
