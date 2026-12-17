@@ -61,7 +61,7 @@ assert std.all([
   local config = case.config + { bastion: base.bastion };
   local policies = statements(lz(with_domain(config)).iam);
   local principal = "'%s'/'%s'" % [domain, case.admin];
-  local bastion_grant = 'to use bastion in compartment cmp-landingzone:cmp-lz-security';
+  local bastion_grant = 'to use bastion in compartment cmp-lz-security';
   policies == expected(statements(lz(config).iam)) &&
   std.length([p for p in policies if std.length(std.findSubstr(principal, p)) > 0 && std.length(std.findSubstr(bastion_grant, p)) > 0]) > 0
   for case in cases
