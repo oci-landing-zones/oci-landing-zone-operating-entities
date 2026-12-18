@@ -2,7 +2,22 @@
 
 ---
 
-After deploying the Secure Desktops add-on, choose an image, create a desktop pool and verify that a user can connect to a desktop.
+After deploying the Secure Desktops add-on, review the dynamic group for your pools, choose a desktop image and verify that a user can connect to the pool you create.
+
+### Restrict the dynamic group to the desktop pool compartment (recommended)
+
+Both scenarios initially configure `dg-lzp-sd` to match every desktop pool in the tenancy. To limit the group's permissions to pools in `cmp-lz-platform-sd`, update the **Secure Desktops add-on stack** after its first successful apply and before creating a pool. If other pools already rely on this group, review their access before narrowing the rule.
+
+1. In the OCI Console, open **Identity & Security → Compartments**. Navigate to `cmp-landingzone` → `cmp-lz-platform` → `cmp-lz-platform-sd` and copy the compartment OCID from its details page. If you saved the **add-on stack** outputs, you can also find this OCID in `compartments_output.json` under `compartments` → `CMP-LZP-PLATFORM-SD-KEY` → `id`.
+2. In your deployment copy of [secure_desktops_iam.json](./secure_desktops_iam.json), find `DG-LZP-SD-PROD` and replace its `matching_rule` with the line below. Replace `<compartment_ocid>` with the OCID from step 1. The Orchestrator passes this rule to OCI as written.
+
+   ```json
+   "matching_rule": "ALL {resource.type = 'desktoppool', resource.compartment.id = '<compartment_ocid>'}"
+   ```
+
+3. Point the same add-on stack to the updated IAM file, retaining the network configuration and One-OE dependency files. Run **Plan** and verify that the rule for `dg-lzp-sd` updates in place. Review any other changes before running **Apply**.
+
+See [Oracle's Secure Desktops dynamic group matching rules](https://docs.oracle.com/en-us/iaas/secure-desktops/setup-tenancy.htm).
 
 ### 1. Choose a desktop image
 
@@ -53,15 +68,17 @@ Under **Storage**, choose the desktop volume size and backup policy. The example
 
 Under **Networking**, select `cmp-lz-network` for both **Virtual cloud network compartment** and **Subnet compartment**. Select `vcn-fra-lzp-sd` for **Virtual cloud network** and `sn-fra-sd-desktops` for **Subnet**.
 
+**Scenario 1 — Internet access.** Leave **Private endpoint access only** off. The public-access example uses the desktop subnet’s security list, so leave **Use network security groups to control traffic** off when following this example.
+
 <img src="./content/network.png" alt="Networking with vcn-fra-lzp-sd and sn-fra-sd-desktops selected in cmp-lz-network and private endpoint access turned off for Scenario 1" width="1000">
 
-**Scenario 1 — Internet access.** Leave **Private endpoint access only** off. Under **Device access policy**, choose which local devices and clipboard features desktop users can access. The example leaves these options disabled.
+**Scenario 2 — Private access.** Under **Private access network**, turn on **Private endpoint access only**. Select `sn-fra-sd-desktops` for the private endpoint subnet and `nsg-fra-lzp-hub-pe-sd` for its network security group. Clients connect through FastConnect or Site-to-Site VPN. See [Enabling Private Desktop Access](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).
 
-<img src="./content/desktop_device_access.png" alt="Internet access example with private endpoint access, clipboard, audio, drive mapping and camera disabled" width="1000">
+<img src="./content/pe.png" alt="Private endpoint network settings for Scenario 2" width="1000">
 
-**Scenario 2 — Private access.** For clients connecting through FastConnect or Site-to-Site VPN, use **Private Access Network** to create the endpoint in the same subnet. Select `nsg-fra-lzp-hub-pe-sd` as its network security group. See [Enabling Private Desktop Access](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).
+For either scenario, use **Device access policy** to choose which features users can access. The Scenario 1 screenshot below shows **None** for clipboard, audio and drive mapping, with camera access off. You can also allow full clipboard access while keeping audio and drive mapping disabled.
 
-<img src="./content/pe.png" width="1000" height="auto">
+<img src="./content/desktop_device_access.png" alt="Device access policy with clipboard, audio, drive mapping and camera access disabled" width="1000">
 
 Under **Desktop management policy**, choose what happens when a desktop is inactive or its user disconnects. The example selects **None** for both actions and leaves the schedules empty. Add any pool tags your organization uses.
 

@@ -34,7 +34,7 @@ Use the Terraform OCI Modules Orchestrator to deploy the add-on in a separate OC
 7. Un-check run apply. Click Create.
 8. First, execute a plan job to review all the resources that Terraform will create. Once verified, proceed to run the apply job to initiate the deployment.
 9. After the add-on apply succeeds, attach the private DNS view of the new `vcn-fra-lzp-sd` VCN to the hub resolver.
-10. Follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to choose a desktop image and create the pool. Enable private access when you create the pool.
+10. Follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to restrict the dynamic group to the pool compartment, choose a desktop image and create the pool. Enable private access when you create the pool.
 
 ## Resources created by the add-on
 

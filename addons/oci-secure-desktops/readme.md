@@ -28,7 +28,7 @@ A virtual desktop provides:
 * Access to applications on a different operating system than your client device. For instance, you may have a Linux device, but need to access software that only runs on Windows.
 * Access to more powerful resources, such as more CPUs and memory, storage, and so on.
 * Increased data security in the event your client device is lost or crashes.
-* Desktop mobility as the desktop is available wherever you can connect to the internet.
+* Users can access their desktops over the internet in Scenario 1 or through their organization’s private network in Scenario 2.
 
 To learn more about OCI Secure Desktop Service, you can refer to the official Oracle documentation [here](https://docs.oracle.com/en-us/iaas/secure-desktops/overview-secure-desktops.htm).
 &nbsp; 
@@ -83,7 +83,7 @@ Both scenarios use One-OE with Hub A. If you use another hub, check its routing 
 
 ### Scenario 1 with ORM
 
-1. **Deploy One-OE with Hub A.** The button deploys the standard CIS Level 1 configuration. If Hub A is already deployed, continue to step 2.
+1. **Deploy One-OE with Hub A.** The button deploys the standard CIS Level 1 configuration. Skip this step if Hub A is already deployed.
 
    [<img src="../../commons/images/DeployToOCI.svg" alt="Deploy One-OE with Hub A (CIS Level 1)" height="30" align="center">](https://cloud.oracle.com/resourcemanager/stacks/create?zipUrl=https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.2.zip&zipUrlVariables={"input_config_files_urls":"https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_iam.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_a.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_observability_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_security_cis1.json,https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/master/blueprints/one-oe/runtime/one-stack/oneoe_governance.json"})
 
