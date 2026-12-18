@@ -2,68 +2,90 @@
 
 ---
 
-### 1. Create a Secure Desktop Custom Image.
+After deploying the Secure Desktops add-on, review the dynamic group for your pools, choose a desktop image and verify that a user can connect to the pool you create.
 
-To use OCI Secure Desktops, you must create a custom image. To get the list of [supported images](https://docs.oracle.com/en-us/iaas/secure-desktops/supported-images.htm), see Supported Images.
+### Restrict the dynamic group to the desktop pool compartment (recommended)
 
-To create a [custom image](https://docs.oracle.com/en-us/iaas/secure-desktops/create-custom-image.htm#build-base-image), we recommend starting with one of the base images provided by Oracle for use with Secure Desktops. Any desktop that uses this image will include the customizations, configurations, and software you applied when creating it.
+Both scenarios initially configure `dg-lzp-sd` to match every desktop pool in the tenancy. To limit the group's permissions to pools in `cmp-lz-platform-sd`, update the **Secure Desktops add-on stack** after its first successful apply and before creating a pool. If other pools already rely on this group, review their access before narrowing the rule.
 
-Alternatively, you can import your own image. For details, see [Importing an Image](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/imageimportexport.htm#Importing).
+1. In the OCI Console, open **Identity & Security → Compartments**. Navigate to `cmp-landingzone` → `cmp-lz-platform` → `cmp-lz-platform-sd` and copy the compartment OCID from its details page. If you saved the **add-on stack** outputs, you can also find this OCID in `compartments_output.json` under `compartments` → `CMP-LZP-PLATFORM-SD-KEY` → `id`.
+2. In your deployment copy of [secure_desktops_iam.json](./secure_desktops_iam.json), find `DG-LZP-SD-PROD` and replace its `matching_rule` with the line below. Replace `<compartment_ocid>` with the OCID from step 1. The Orchestrator passes this rule to OCI as written.
 
-Store your desktop images in the following compartment:
-cmp-landingzone-p:cmp-lzp-platform:cmp-lzp-platform-sd.
+   ```json
+   "matching_rule": "ALL {resource.type = 'desktoppool', resource.compartment.id = '<compartment_ocid>'}"
+   ```
 
-For each custom image, add the tags listed below. These tags enable the service to identify and display the appropriate images as options when creating a desktop pool.
+3. Point the same add-on stack to the updated IAM file, retaining the network configuration and One-OE dependency files. Run **Plan** and verify that the rule for `dg-lzp-sd` updates in place. Review any other changes before running **Apply**.
 
-```
-oci:desktops:is_desktop_image true
-oci:desktops:image_version <version>, where <version> is a meaningful reference for your use.
-oci:desktops:image_os_type [Oracle Linux | Windows]
-```
-<img src="./content/Import_image.png" width="1000" height="auto">
+See [Oracle's Secure Desktops dynamic group matching rules](https://docs.oracle.com/en-us/iaas/secure-desktops/setup-tenancy.htm).
 
+### 1. Choose a desktop image
 
-<img src="./content/add_tags.png" width="1000" height="auto">
+#### Custom image (recommended)
 
+Use a custom image when every desktop in the pool needs your organization’s applications or settings.
 
+- **Oracle Linux 8 or 9.** Copy the Object Storage URL for the base image you want from Oracle’s [Supported Images](https://docs.oracle.com/en-us/iaas/secure-desktops/supported-images.htm). In **Import image**, select **Import from an Object Storage URL** and paste the URL. You can use the preconfigured image directly or add your applications and settings before creating the pool. See [Creating a Custom Image](https://docs.oracle.com/en-us/iaas/secure-desktops/create-custom-image.htm).
+- **Windows 10 or 11 Enterprise.** To start with a preconfigured desktop, open an Oracle Support request for **Oracle Secure Desktop** and select **Image → Windows BYOL**. Oracle provides an import URL. If your organization already maintains a customized Windows image, prepare it for Secure Desktops and import it. Both options require your own Windows license. See [Supported Images](https://docs.oracle.com/en-us/iaas/secure-desktops/supported-images.htm) and [Using a Windows Image](https://docs.oracle.com/en-us/iaas/secure-desktops/windows-image.htm).
+
+Store your custom image in `cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd`. When creating the pool, select **Custom Images** and choose that compartment.
+
+Set the required tag on the custom image so that Secure Desktops lists it when you create a desktop pool. See [Secure Desktops Tags](https://docs.oracle.com/en-us/iaas/secure-desktops/tags.htm).
+
+| Image tag | Requirement | Value |
+| --- | --- | --- |
+| `oci:desktops:is_desktop_image` | Required | `true` |
+| `oci:desktops:image_os_type` | Optional | `Oracle Linux` or `Windows`, depending on the image |
+| `oci:desktops:image_version` | Optional | A version chosen by your team, for example `1.0` |
+
+<img src="./content/Import_image.png" alt="OCI image import form showing the required Secure Desktops tag and the optional OS type and version tags" width="1000" height="auto">
+
+#### Marketplace image
+
+If an Oracle-prepared image includes the software and settings your users need, select it directly from Marketplace. Go directly to [step 2](#2-create-a-desktop-pool). In the pool form, under **Image and Shape**, select **Marketplace Images** and choose a desktop image. Review the license terms for the software you plan to use. See [Creating a Desktop Pool](https://docs.oracle.com/en-us/iaas/secure-desktops/create-pool.htm).
 
 ### 2. Create a Desktop Pool.
 
-Create a user that belongs to the **grp-lzp-p-secure-desktop-admin** group to run this operation.
+Sign in to `id_lz_common` as a member of `grp-lzp-secure-desktop-admin`.
 
-- Open the OCI Console and click Compute. Under Secure Desktops, click Desktop Pools.
+In the OCI Console, open **Compute → Secure Desktops → Desktop pools**. Select the compartment `cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd`, then click **Create desktop pool**.
 
-- Under List scope, select the compartment in which you want to create the pool and click Create Desktop Pool (cmp-landingzone-p:cmp-lzp-platform:cmp-lzp-platform-sd).
+<img src="./content/create_desktop_pool.png" alt="Desktop pools in Frankfurt with cmp-lz-platform-sd selected and the Create desktop pool button visible" width="1000">
 
-Follow the steps defined [here](https://docs.oracle.com/en-us/iaas/secure-desktops/create-pool.htm) to create a Desktop pool.
+Enter a name that users will recognize. Under **Pool size**, set the maximum number of desktops and the number to keep on standby. The screenshot shows an example with a maximum of 10 and one standby desktop.
 
+<img src="./content/desktop_pool_settings.png" alt="Create desktop pool form showing the name, administrator privileges, security attributes, schedule and pool size" width="895">
 
-- In the **Desktop pool network**, enter the following information:
+Under **Placement**, choose an availability domain. Under **Image and shape**, select **Custom Images** or **Marketplace Images**.
 
-  
-  In **Scenario 1**, the connection will be established through the internet:
+For **Custom Images**, select the **Desktop image compartment** and **Desktop image**. Then choose a **Desktop virtual machine shape type** and complete the required **Desktop shape** field. The example uses **Flexible** and `VM.Standard.E3.Flex`. Choose a shape compatible with your image. Once you create the pool, its shape is fixed.
 
-    * **Virtual cloud network**: Select the virtual cloud network (VCN) for the desktops in this pool.(vcn-fra-lzp-sd)
+<img src="./content/desktop_pool_image_and_shape.png" alt="Custom Images selected with an imported image in cmp-lz-platform-sd and VM.Standard.E3.Flex selected as the desktop shape" width="691">
 
-    * **Subnet**: Select the secure desktops subnet in the VCN. (sn-fra-lzp-sd).
+Follow [Creating a Desktop Pool](https://docs.oracle.com/en-us/iaas/secure-desktops/create-pool.htm) to configure the pool.
 
-    * Skip section **Private Access network**.
+Under **Storage**, choose the desktop volume size and backup policy. The example uses a 50 GB volume.
 
-    <img src="./content/network.png" width="1000" height="auto">
+Under **Networking**, select `cmp-lz-network` for both **Virtual cloud network compartment** and **Subnet compartment**. Select `vcn-fra-lzp-sd` for **Virtual cloud network** and `sn-fra-sd-desktops` for **Subnet**.
 
-    In **Scenario 2**, the Desktop subnet will be accessible through the fast connect or IPSec VPN, to check the private access documentation go [here]( https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm#:~:text=A%20private%20endpoint%20is%20represented,endpoint%20configured%20in%20the%20VCN.&text=This%20feature%20can%20only%20be%20enabled%20when%20creating%20new%20desktop%20pools.).
+**Scenario 1 — Internet access.** Leave **Private endpoint access only** off. The public-access example uses the desktop subnet’s security list, so leave **Use network security groups to control traffic** off when following this example.
 
-    * **Virtual cloud network**: Select the virtual cloud network (VCN) for the desktops in this pool.(vcn-fra-lzp-sd)
+<img src="./content/network.png" alt="Networking with vcn-fra-lzp-sd and sn-fra-sd-desktops selected in cmp-lz-network and private endpoint access turned off for Scenario 1" width="1000">
 
-    * **Subnet**: Select the desktops subnet in the VCN (sn-fra-lzp-sd). Use Network Security Groups to control traffic and assign sg-fra-lzp-hub-pe-sd to the Desktop Pool that will be created.
+**Scenario 2 — Private access.** Under **Private access network**, turn on **Private endpoint access only**. Select `sn-fra-sd-desktops` for the private endpoint subnet and `nsg-fra-lzp-hub-pe-sd` for its network security group. Clients connect through FastConnect or Site-to-Site VPN. See [Enabling Private Desktop Access](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).
 
-    * Select also **Private Access Network**. Create a private endpoint in the same Desktop subnet and select the pre-created network security group nsg-fra-lzp-hub-pe-sd.
+<img src="./content/pe.png" alt="Private endpoint network settings for Scenario 2" width="1000">
 
-    <img src="./content/pe.png" width="1000" height="auto">
+For either scenario, use **Device access policy** to choose which features users can access. The Scenario 1 screenshot below shows **None** for clipboard, audio and drive mapping, with camera access off. You can also allow full clipboard access while keeping audio and drive mapping disabled.
 
+<img src="./content/desktop_device_access.png" alt="Device access policy with clipboard, audio, drive mapping and camera access disabled" width="1000">
 
-- Click Create.
-  
+Under **Desktop management policy**, choose what happens when a desktop is inactive or its user disconnects. The example selects **None** for both actions and leaves the schedules empty. Add any pool tags your organization uses.
+
+<img src="./content/desktop_management_policy.png" alt="Desktop management policy with both actions set to None, empty schedules and the Tags section" width="1000">
+
+Click **Create**.
+
 <img src="./content/sd_creating.png" width="1000" height="auto">
 
 
@@ -71,32 +93,38 @@ Follow the steps defined [here](https://docs.oracle.com/en-us/iaas/secure-deskto
 
 ### 3. Access the Desktop Pool.
 
-Create a user that belongs to the grp-lzp-p-secure-desktop-users group to run this operation.
+Sign in to `id_lz_common` as a member of `grp-lzp-secure-desktop-users`.
 
 ### For **Scenario 1**:
 
-Edit the following URL with the appropriate region identifier. For more information about identifier values for your region, see [Regions and Availability Domains](https://docs.oracle.com/en-us/iaas/Content/General/Concepts/regions.htm#About).
+Administrators manage pools on the **Desktop pools** page in the OCI Console. End users open their desktops in the **Secure Desktops portal**.
 
-    https://published.desktops.RegionIdentifier.oci.oraclecloud.com/client
+1. Once the pool is active, open the [Secure Desktops portal for Frankfurt](https://published.desktops.eu-frankfurt-1.oci.oraclecloud.com/). For another region, ask the pool administrator for the **Client URL** shown in the pool details.
+2. If prompted, enter your tenancy name, choose the `id_lz_common` identity domain and sign in with your desktop user account.
+3. In **Desktops**, find the pool name. On first access, select **Open** when the status is **Available - new desktop**. Once the status changes to **Available**, select **Open** again to launch your desktop.
 
-    example: https://published.desktops.eu-frankfurt-1.oci.oraclecloud.com/client
+<p align="center">
+  <img src="./content/desktop_pool.png" width="1000" height="auto">
+</p>
 
+<p align="center">
+  <img src="./content/opening_desktop.png" alt="Opening desktop dialog checking connectivity to the active desktop" width="596">
+</p>
 
-<img src="./content/desktop_pool.png" width="1000" height="auto">
-
-
-<img src="./content/opening_desktop.png" width="300" height="auto">
-
-
-<img src="./content/desktop.png" width="600" height="auto">
+<p align="center">
+  <img src="./content/desktop.png" width="600" height="auto">
+</p>
 
 &nbsp; 
 
 ### For **Scenario 2**:
 
-You will need to configure your on-premises DNS to access **private.devices.desktops.region-id.oci.oraclecloud.com**.
+On the DNS servers used by your on-premises clients, configure conditional forwarding for the pool’s regional DNS zone to the hub DNS listener. For the Frankfurt Hub A example, forward `private.devices.desktops.eu-frankfurt-1.oci.oraclecloud.com` to `10.0.5.11`. For another deployment, use its region and listener IP. The corporate DNS servers must be able to reach the listener over the private connection.
 
-The DNS name for each private pool endpoint will be unique and in the form: **pool-specific-id.private.devices.desktops.region-id.oci.oraclecloud.com**
+Once the pool is available, verify access from a device on the configured client network:
+
+1. Look up `<pool-specific-id>.private.devices.desktops.<region-id>.oci.oraclecloud.com` using the pool’s actual hostname. Confirm that the corporate DNS server returns the private IP address assigned to that pool endpoint.
+2. Open a desktop using the browser or installed client your users will use.
 
 For more information about private access review the [official documentation](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).
 
