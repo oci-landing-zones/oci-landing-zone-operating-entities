@@ -33,8 +33,13 @@ Use the Terraform OCI Modules Orchestrator to deploy the add-on in a separate OC
 6. Under **Dependency Files**, select the three One-OE outputs listed above.
 7. Un-check run apply. Click Create.
 8. First, execute a plan job to review all the resources that Terraform will create. Once verified, proceed to run the apply job to initiate the deployment.
-9. After the add-on apply succeeds, attach the private DNS view of the new `vcn-fra-lzp-sd` VCN to the hub resolver.
-10. Follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to restrict the dynamic group to the pool compartment, choose a desktop image and create the pool. Enable private access when you create the pool.
+9. After the add-on apply succeeds, attach the Secure Desktops spoke's private DNS view to the hub resolver:
+
+   - In OCI DNS Management, open **Private views** and copy the OCID of the default private view for `vcn-fra-lzp-sd`.
+   - In the network JSON used by the **existing One-OE stack**, find the hub VCN's `dns_resolver.attached_views`. Keep the existing hub, prod and preprod entries. Add a fourth entry named `DNS-SECURE-DESKTOPS` and set its `existing_view_id` to the OCID you copied.
+   - Run **Plan** on the One-OE stack with the updated file. Verify that the hub resolver gains the spoke view and retains its existing views, then run **Apply**.
+
+10. Follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to restrict the dynamic group to the pool compartment, choose an image and create a desktop pool with private access enabled. Once the pool is active, connect to a desktop from the configured private network.
 
 ## Resources created by the add-on
 

@@ -119,13 +119,11 @@ Administrators manage pools on the **Desktop pools** page in the OCI Console. En
 
 ### For **Scenario 2**:
 
-You will need to configure your on-premises DNS to access **private.devices.desktops.region-id.oci.oraclecloud.com**.
-
-The DNS name for each private pool endpoint will be unique and in the form: **pool-specific-id.private.devices.desktops.region-id.oci.oraclecloud.com**
+On the DNS servers used by your on-premises clients, configure conditional forwarding for the pool’s regional DNS zone to the hub DNS listener. For the Frankfurt Hub A example, forward `private.devices.desktops.eu-frankfurt-1.oci.oraclecloud.com` to `10.0.5.11`. For another deployment, use its region and listener IP. The corporate DNS servers must be able to reach the listener over the private connection.
 
 Once the pool is available, verify access from a device on the configured client network:
 
-1. Look up the pool-specific DNS name and confirm that it resolves to the private IP address of the pool endpoint.
+1. Look up `<pool-specific-id>.private.devices.desktops.<region-id>.oci.oraclecloud.com` using the pool’s actual hostname. Confirm that the corporate DNS server returns the private IP address assigned to that pool endpoint.
 2. Open a desktop using the browser or installed client your users will use.
 
 For more information about private access review the [official documentation](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).

@@ -54,7 +54,7 @@ This LZ Ext. goes beyond by configuring OCI secure desktops in a dedicated VCN c
 
 ### **Scenario 1**. Connection through the Internet.
 
-<img src="./content/one_oe_secure_Desktops_sc1.png" width="1000" height="auto">
+<img src="./content/one_oe_secure_Desktops_sc1.png" width="81%">
 
 **Prereqs**: [One-OE](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md)
 
@@ -65,7 +65,7 @@ It includes the following resources:
   
 ### **Scenario 2**. Connection through Private Access.
 
-<img src="./content/one_oe_secure_Desktops_sc2.png" width="1000" height="auto">
+<img src="./content/one_oe_secure_Desktops_sc2.png" width="100%">
 
 **Prereqs**: [One-OE](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md) + [DNS add-on](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/tree/master/addons/oci-private-dns)
 

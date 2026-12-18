@@ -31,7 +31,7 @@ Use the Terraform OCI Modules Orchestrator to deploy the add-on in a separate OC
 6. Under **Dependency Files**, select the three One-OE outputs listed above.
 7. Un-check run apply. Click Create.
 8. First, execute a plan job to review all the resources that Terraform will create. Once verified, proceed to run the apply job to initiate the deployment.
-9. After the apply succeeds, follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to restrict the dynamic group to the pool compartment, choose a desktop image and create the pool.
+9. After the apply succeeds, follow the [Secure Desktops configuration guide](./secureDesktops_configuration.md) to restrict the dynamic group to the pool compartment, choose an image and create a desktop pool. Once the pool is active, connect to a desktop through the Secure Desktops portal.
 
 ## Resources created by the add-on
 
