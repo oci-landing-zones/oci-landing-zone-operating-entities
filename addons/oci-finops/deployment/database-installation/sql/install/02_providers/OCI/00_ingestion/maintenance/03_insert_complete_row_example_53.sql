@@ -27,6 +27,10 @@ END;
 UNDEFINE 1 2
 SET DEFINE OFF
 
+-- The resolver reads landing in the same transaction as the insert.
+-- Parallel DML stays disabled for the rest of this dedicated session.
+ALTER SESSION DISABLE PARALLEL DML;
+
 SELECT manual_id, pipeline_name, resolution_status, error_message, raw_row_json
 FROM oci_focus_remed_manual
 WHERE manual_id = :manual_id;
