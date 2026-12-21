@@ -13,6 +13,7 @@ Diagnostic reports are read-only. Rescheduling, capacity changes, MV rebuilds an
 - [Enable, change or disable core notifications](#enable-change-or-disable-core-notifications)
 - [Coordinator and notification diagnostics](#coordinator-and-notification-diagnostics)
 - [OCI failed files and automatic PK remediation](#oci-failed-files-and-automatic-pk-remediation)
+- [Manual row resolution](#manual-row-resolution)
 - [Annual OCI FOCUS pipeline](#annual-oci-focus-pipeline)
 - [ADB stop and restart windows](#adb-stop-and-restart-windows)
 - [Optional defined-tag catch-up capacity](#optional-defined-tag-catch-up-capacity)
@@ -190,6 +191,45 @@ Use the returned Oracle table names for read-only inspection of the exact file's
 A conflict on the exact landing PK is automatically retried with `original_reference || '~' || RAWTOHEX(SOURCE_NAME_HASH)`. The original 49-field row remains in `OCI_FOCUS_REMED_ROW.RAW_ROW_JSON`; the landing and MV shapes are unchanged. References exceeding 512 characters/bytes, an occupied qualified key without matching provenance, or other deterministic row failures remain in `OCI_FOCUS_REMED_MANUAL`. Use the existing manual resolution procedure after inserting/verifying the intended landing row. Never create another suffix or truncate evidence. Unknown or operational row failures retain stage rather than becoming manual data corrections.
 
 The [ingestion design](../../design/02-oci-ingestion.md#oci_focus_remed_row_api) specifies provenance, atomic commits, allowed causes and recovery. Do not purge the row ledger with landing retention. Normal operation assumes immutable uniquely named objects and full rollback of a failed pipeline file; the rollback premise and race/recovery behavior require acceptance testing on the target ADB. The mutex serializes product workers, not Oracle pipeline retries, and elapsed retry intervals do not establish exhaustion. These changes target new installations; there is no migration procedure.
+
+## Manual row resolution
+
+Connect as `FOCUSPLATFORM` in a dedicated SQL*Plus or SQLcl session. Run these commands from `deployment/database-installation/sql/install`.
+
+1. List pending manual rows and review their rejection reasons and original data. The report writes `manual_remediation_<UTC timestamp>.log` in the current client directory.
+
+   ```sql
+   @../monitoring/01_manual_remediation_report.sql
+   ```
+
+   The report prints a proposed `INSERT` for each eligible row. It maps fields from `RAW_ROW_JSON` to the actual landing columns and preserves source nulls. Missing fields or unsupported mappings appear under `review required`. For a custom 54-column landing, all 54 fields must be present in the original row and their types must be supported. The report keeps the original value on the `EDITABLE REFERENCE` line so the operator can choose the final reference.
+
+2. Compare the original charge with the matching landing rows and check which references are already in use. For example:
+
+   ```sql
+   VARIABLE base_reference VARCHAR2(512)
+   EXEC :base_reference := 'DEMO-101'
+   @../monitoring/02_find_reference_variants.sql
+   ```
+
+   This writes `reference_variants_<UTC timestamp>.log` in the current client directory. It shows the exact reference and case-sensitive prefix matches in landing, followed by references recorded in remediation history.
+
+3. Record the outcome after reviewing the charge:
+
+   - **Distinct charge.** Set an approved new reference. For the standard 53-column landing, the maintenance example inserts the complete original row and records `INSERTED` in the same transaction:
+
+     ```sql
+     VARIABLE manual_id NUMBER
+     VARIABLE new_reference VARCHAR2(512)
+     EXEC :manual_id := 101
+     EXEC :new_reference := 'DEMO-101-MANUAL'
+     @02_providers/OCI/00_ingestion/maintenance/03_insert_complete_row_example_53.sql
+     ```
+
+     For another supported landing shape, review the generated statement, set `DEFINE OFF`, and edit the `EDITABLE REFERENCE` line. Execute only the reviewed `INSERT` and call `OCI_FOCUS_RESOLVE_MANUAL_ROW` with `INSERTED`, the final landing key, and a resolution note in the same session and transaction. The procedure commits the resolution and the insert together.
+   - **Confirmed duplicate.** Call `OCI_FOCUS_RESOLVE_MANUAL_ROW` with `ACCEPTED_EXISTING`, the key of the matching landing row, and a note explaining how the duplicate was confirmed. Retain unresolved rows in `PENDING` until the source data supports a decision.
+
+The [procedure contract](../../design/02-oci-ingestion.md#oci_focus_resolve_manual_row) describes the resolution states and landing key validation.
 
 ## Annual OCI FOCUS pipeline
 

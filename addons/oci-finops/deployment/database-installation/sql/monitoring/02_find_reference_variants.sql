@@ -1,0 +1,92 @@
+-- SQL*Plus or SQLcl. Use a dedicated session as the ingestion schema owner.
+-- Set the base reference in the same session:
+-- VARIABLE base_reference VARCHAR2(512)
+-- EXEC :base_reference := 'DEMO-101'
+-- @02_find_reference_variants.sql
+SET ECHO OFF
+SET VERIFY OFF
+SET FEEDBACK ON
+SET DEFINE ON
+SET LINESIZE 260
+SET PAGESIZE 50000
+SET TRIMSPOOL ON
+WHENEVER OSERROR EXIT FAILURE
+WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK
+
+COLUMN log_stamp NEW_VALUE log_stamp NOPRINT
+SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYYMMDD_HH24MISSFF3') AS log_stamp FROM dual;
+SPOOL reference_variants_&log_stamp..log
+SET DEFINE OFF
+
+PROMPT === 1. Base reference and variants present in landing ===
+COLUMN landing_table FORMAT A30
+COLUMN chargeperiodstart FORMAT A30
+COLUMN reference_number FORMAT A128 WORD_WRAPPED
+COLUMN match_type FORMAT A12
+VARIABLE reference_matches REFCURSOR
+
+DECLARE
+  l_sources CLOB;
+  l_reference VARCHAR2(261);
+BEGIN
+  IF TRIM(:base_reference) IS NULL THEN
+    RAISE_APPLICATION_ERROR(-20911, 'Set the base_reference bind variable');
+  END IF;
+
+  FOR c IN (
+    SELECT t.table_name, r.column_name
+    FROM user_tables t
+    JOIN user_tab_columns r ON r.table_name = t.table_name
+    WHERE REGEXP_LIKE(t.table_name, '^OCI_FOCUS_REPORTS[A-Z0-9_$#]*$')
+      AND r.column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER')
+      AND EXISTS (
+        SELECT 1 FROM user_tab_columns p
+        WHERE p.table_name = t.table_name AND p.column_name = 'CHARGEPERIODSTART'
+      )
+    ORDER BY t.table_name, r.column_name
+  ) LOOP
+    l_reference := DBMS_ASSERT.ENQUOTE_NAME(c.column_name, FALSE);
+    IF l_sources IS NOT NULL THEN l_sources := l_sources || ' UNION ALL '; END IF;
+    l_sources := l_sources ||
+      'SELECT ' || DBMS_ASSERT.ENQUOTE_LITERAL(c.table_name) || ' AS landing_table, ' ||
+      'TO_CHAR(chargeperiodstart, ''YYYY-MM-DD HH24:MI:SS.FF6'') AS chargeperiodstart, ' ||
+      l_reference || ' AS reference_number FROM ' || DBMS_ASSERT.ENQUOTE_NAME(c.table_name, FALSE);
+  END LOOP;
+
+  IF l_sources IS NULL THEN
+    RAISE_APPLICATION_ERROR(-20912, 'No landing table with a reference column was found');
+  END IF;
+
+  OPEN :reference_matches FOR
+    'WITH reference_input AS (SELECT :base AS base_reference FROM dual), ' ||
+    'landing_rows AS (' || l_sources || ') ' ||
+    'SELECT l.landing_table, l.chargeperiodstart, l.reference_number, ' ||
+    'CASE WHEN l.reference_number = p.base_reference THEN ''EXACT'' ELSE ''WITH SUFFIX'' END AS match_type ' ||
+    'FROM landing_rows l CROSS JOIN reference_input p ' ||
+    'WHERE SUBSTR(l.reference_number, 1, LENGTH(p.base_reference)) = p.base_reference ' ||
+    'ORDER BY l.reference_number, l.chargeperiodstart, l.landing_table'
+    USING :base_reference;
+END;
+/
+PRINT reference_matches
+
+PROMPT === 2. Original and final references recorded by automatic remediation ===
+COLUMN pipeline_name FORMAT A32
+COLUMN original_reference FORMAT A85 WORD_WRAPPED
+COLUMN final_reference FORMAT A85 WORD_WRAPPED
+SELECT DISTINCT pipeline_name, original_reference, final_reference
+FROM oci_focus_remed_row
+WHERE SUBSTR(original_reference, 1, LENGTH(:base_reference)) = :base_reference
+   OR SUBSTR(final_reference, 1, LENGTH(:base_reference)) = :base_reference
+ORDER BY pipeline_name, original_reference, final_reference;
+
+PROMPT === 3. References recorded by manual resolution ===
+COLUMN resolved_reference FORMAT A110 WORD_WRAPPED
+SELECT manual_id, pipeline_name, resolution_status,
+       resolved_oci_referencenumber AS resolved_reference
+FROM oci_focus_remed_manual
+WHERE SUBSTR(resolved_oci_referencenumber, 1, LENGTH(:base_reference)) = :base_reference
+ORDER BY pipeline_name, manual_id;
+
+SPOOL OFF
+SET DEFINE ON

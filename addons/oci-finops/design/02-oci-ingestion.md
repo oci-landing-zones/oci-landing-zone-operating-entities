@@ -660,7 +660,7 @@ Called before processing another file; resumes a staged or processing file at it
 
 `OCI_FOCUS_RESOLVE_MANUAL_ROW(...)`
 
-Operator action after a landing insert or confirmed existing row; verifies the landing key and records the chosen resolution and note.
+The operator records `INSERTED` after inserting a distinct charge or `ACCEPTED_EXISTING` after confirming an existing charge. Both actions verify the final landing key. `WAIVED` records an approved exception without a landing key. Each resolution requires a note. The [manual row resolution workflow](../deployment/database-installation/maintenance-and-diagnostics.md#manual-row-resolution) shows how to retrieve the original row, find reference variants, and prepare the insert.
 
 ### `OCI_FOCUS_GET_INGESTION_REPORT`
 
