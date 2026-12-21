@@ -68,7 +68,8 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20901, 'Expected a valid period and a different reference');
   END IF;
 
-  INSERT INTO oci_focus_reports (
+  -- The resolver reads landing before committing the transaction.
+  INSERT /*+ DISABLE_PARALLEL_DML NOAPPEND */ INTO oci_focus_reports (
     AVAILABILITYZONE, BILLEDCOST, BILLINGACCOUNTID,
     BILLINGACCOUNTNAME, BILLINGCURRENCY, BILLINGPERIODEND,
     BILLINGPERIODSTART, CHARGECATEGORY, CHARGEDESCRIPTION,
@@ -212,6 +213,6 @@ SELECT m.manual_id, m.resolution_status, r.*
 FROM oci_focus_remed_manual m
 JOIN oci_focus_reports r
   ON r.chargeperiodstart = m.resolved_chargeperiodstart
- AND r.oci_referencenumber = m.resolved_oci_referencenumber
+ AND r.oci_referencenumber = :new_reference
 WHERE m.manual_id = :manual_id;
 SET DEFINE ON
