@@ -202,12 +202,13 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20902, 'Expected exactly one landing row');
   END IF;
 
+  -- Pass arguments by position because the reference parameter name differs across releases.
   OCI_FOCUS_RESOLVE_MANUAL_ROW(
-    P_MANUAL_ID           => :manual_id,
-    P_ACTION              => 'INSERTED',
-    P_RESOLUTION_NOTE     => 'Confirmed distinct charge. Original row retained with a new reference.',
-    P_CHARGEPERIODSTART   => l_period_start,
-    P_OCI_REFERENCENUMBER => l_new_reference
+    :manual_id,
+    'INSERTED',
+    'Confirmed distinct charge. Original row retained with a new reference.',
+    l_period_start,
+    l_new_reference
   );
 EXCEPTION
   WHEN OTHERS THEN
