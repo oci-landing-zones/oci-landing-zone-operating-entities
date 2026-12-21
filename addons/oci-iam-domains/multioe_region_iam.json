@@ -544,7 +544,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage volume-family in compartment cmp-lz-eu where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'VOLUME_BACKUP_DELETE', request.permission != 'VOLUME_DELETE', request.permission != 'BOOT_VOLUME_BACKUP_DELETE'}",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage object-family in compartment cmp-lz-eu where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'OBJECT_DELETE', request.permission != 'BUCKET_DELETE'}",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage file-family in compartment cmp-lz-eu where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'FILE_SYSTEM_DELETE', request.permission != 'MOUNT_TARGET_DELETE', request.permission != 'EXPORT_SET_DELETE', request.permission != 'FILE_SYSTEM_DELETE_SNAPSHOT', request.permission != 'FILE_SYSTEM_NFSv3_UNEXPORT'}",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage bastion-session in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage cloudevents-rules in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to read instance-agent-plugins in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage keys in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
@@ -553,8 +552,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to manage repos in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to read vss-family in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to read ons-topics in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to use bastion in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to use bastion-session in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to use vaults in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-network-admin' to read logging-family in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))"
                 ]
@@ -590,7 +587,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage orm-stacks in compartment cmp-lz-eu-preprod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage orm-jobs in compartment cmp-lz-eu-preprod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage orm-config-source-providers in compartment cmp-lz-eu-preprod-proj1",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage bastion-session in compartment cmp-lz-eu-preprod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage cloudevents-rules in compartment cmp-lz-eu-preprod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage keys in compartment cmp-lz-eu-preprod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage secret-family in compartment cmp-lz-eu-preprod-proj1",
@@ -623,7 +619,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to use vaults in compartment cmp-lz-eu-preprod-security",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to manage instance-images in compartment cmp-lz-eu-preprod-security",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to use vss-family in compartment cmp-lz-eu-preprod-security",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to use bastion in compartment cmp-lz-eu-preprod-security",
                     "allow group 'id_lz_eu'/'grp-lz-eu-preprod-proj1-admin' to read logging-family in compartment cmp-lz-eu-preprod-security"
                 ]
             },
@@ -658,7 +653,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage orm-stacks in compartment cmp-lz-eu-prod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage orm-jobs in compartment cmp-lz-eu-prod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage orm-config-source-providers in compartment cmp-lz-eu-prod-proj1",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage bastion-session in compartment cmp-lz-eu-prod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage cloudevents-rules in compartment cmp-lz-eu-prod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage keys in compartment cmp-lz-eu-prod-proj1",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage secret-family in compartment cmp-lz-eu-prod-proj1",
@@ -691,7 +685,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to use vaults in compartment cmp-lz-eu-prod-security",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to manage instance-images in compartment cmp-lz-eu-prod-security",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to use vss-family in compartment cmp-lz-eu-prod-security",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to use bastion in compartment cmp-lz-eu-prod-security",
                     "allow group 'id_lz_eu'/'grp-lz-eu-prod-proj1-admin' to read logging-family in compartment cmp-lz-eu-prod-security"
                 ]
             },
@@ -729,7 +722,6 @@
                     "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to manage orm-config-source-providers in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to manage vss-family in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to read work-requests in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to manage bastion-family in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to read instance-agent-plugins in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to manage cloudevents-rules in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_eu'/'grp-lz-eu-security-admin' to manage alarms in compartment cmp-lz-eu where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
@@ -766,7 +758,6 @@
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to manage volume-family in compartment cmp-landingzone where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'VOLUME_BACKUP_DELETE', request.permission != 'VOLUME_DELETE', request.permission != 'BOOT_VOLUME_BACKUP_DELETE'}",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to manage object-family in compartment cmp-landingzone where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'OBJECT_DELETE', request.permission != 'BUCKET_DELETE'}",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to manage file-family in compartment cmp-landingzone where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'FILE_SYSTEM_DELETE', request.permission != 'MOUNT_TARGET_DELETE', request.permission != 'EXPORT_SET_DELETE', request.permission != 'FILE_SYSTEM_DELETE_SNAPSHOT', request.permission != 'FILE_SYSTEM_NFSv3_UNEXPORT'}",
-                    "allow group 'id_lz_common'/'grp-lz-network-admin' to manage bastion-session in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to manage cloudevents-rules in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to read instance-agent-plugins in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to manage keys in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
@@ -775,8 +766,6 @@
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to manage repos in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to read vss-family in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to read ons-topics in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_common'/'grp-lz-network-admin' to use bastion in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_common'/'grp-lz-network-admin' to use bastion-session in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to use vaults in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-network-admin' to read logging-family in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))"
                 ]
@@ -815,7 +804,6 @@
                     "allow group 'id_lz_common'/'grp-lz-security-admin' to manage orm-config-source-providers in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-security-admin' to manage vss-family in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-security-admin' to read work-requests in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_common'/'grp-lz-security-admin' to manage bastion-family in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-security-admin' to read instance-agent-plugins in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-security-admin' to manage cloudevents-rules in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_common'/'grp-lz-security-admin' to manage alarms in compartment cmp-landingzone where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
@@ -865,7 +853,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage volume-family in compartment cmp-lz-us where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'VOLUME_BACKUP_DELETE', request.permission != 'VOLUME_DELETE', request.permission != 'BOOT_VOLUME_BACKUP_DELETE'}",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage object-family in compartment cmp-lz-us where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'OBJECT_DELETE', request.permission != 'BUCKET_DELETE'}",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage file-family in compartment cmp-lz-us where all{sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'FILE_SYSTEM_DELETE', request.permission != 'MOUNT_TARGET_DELETE', request.permission != 'EXPORT_SET_DELETE', request.permission != 'FILE_SYSTEM_DELETE_SNAPSHOT', request.permission != 'FILE_SYSTEM_NFSv3_UNEXPORT'}",
-                    "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage bastion-session in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage cloudevents-rules in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to read instance-agent-plugins in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage keys in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
@@ -874,8 +861,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to manage repos in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to read vss-family in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to read ons-topics in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_us'/'grp-lz-us-network-admin' to use bastion in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_us'/'grp-lz-us-network-admin' to use bastion-session in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to use vaults in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-network-admin' to read logging-family in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))"
                 ]
@@ -911,7 +896,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage orm-stacks in compartment cmp-lz-us-preprod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage orm-jobs in compartment cmp-lz-us-preprod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage orm-config-source-providers in compartment cmp-lz-us-preprod-proj1",
-                    "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage bastion-session in compartment cmp-lz-us-preprod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage cloudevents-rules in compartment cmp-lz-us-preprod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage keys in compartment cmp-lz-us-preprod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage secret-family in compartment cmp-lz-us-preprod-proj1",
@@ -944,7 +928,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to use vaults in compartment cmp-lz-us-preprod-security",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to manage instance-images in compartment cmp-lz-us-preprod-security",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to use vss-family in compartment cmp-lz-us-preprod-security",
-                    "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to use bastion in compartment cmp-lz-us-preprod-security",
                     "allow group 'id_lz_us'/'grp-lz-us-preprod-proj1-admin' to read logging-family in compartment cmp-lz-us-preprod-security"
                 ]
             },
@@ -979,7 +962,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage orm-stacks in compartment cmp-lz-us-prod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage orm-jobs in compartment cmp-lz-us-prod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage orm-config-source-providers in compartment cmp-lz-us-prod-proj1",
-                    "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage bastion-session in compartment cmp-lz-us-prod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage cloudevents-rules in compartment cmp-lz-us-prod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage keys in compartment cmp-lz-us-prod-proj1",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage secret-family in compartment cmp-lz-us-prod-proj1",
@@ -1012,7 +994,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to use vaults in compartment cmp-lz-us-prod-security",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to manage instance-images in compartment cmp-lz-us-prod-security",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to use vss-family in compartment cmp-lz-us-prod-security",
-                    "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to use bastion in compartment cmp-lz-us-prod-security",
                     "allow group 'id_lz_us'/'grp-lz-us-prod-proj1-admin' to read logging-family in compartment cmp-lz-us-prod-security"
                 ]
             },
@@ -1050,7 +1031,6 @@
                     "allow group 'id_lz_us'/'grp-lz-us-security-admin' to manage orm-config-source-providers in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-security-admin' to manage vss-family in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-security-admin' to read work-requests in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
-                    "allow group 'id_lz_us'/'grp-lz-us-security-admin' to manage bastion-family in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-security-admin' to read instance-agent-plugins in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-security-admin' to manage cloudevents-rules in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
                     "allow group 'id_lz_us'/'grp-lz-us-security-admin' to manage alarms in compartment cmp-lz-us where sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))",
