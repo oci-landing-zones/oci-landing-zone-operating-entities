@@ -34,16 +34,20 @@ BEGIN
   END IF;
 
   FOR c IN (
-    SELECT t.table_name, r.column_name
-    FROM user_tables t
-    JOIN user_tab_columns r ON r.table_name = t.table_name
-    WHERE REGEXP_LIKE(t.table_name, '^OCI_FOCUS_REPORTS[A-Z0-9_$#]*$')
-      AND r.column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER')
-      AND EXISTS (
-        SELECT 1 FROM user_tab_columns p
-        WHERE p.table_name = t.table_name AND p.column_name = 'CHARGEPERIODSTART'
-      )
-    ORDER BY t.table_name, r.column_name
+    SELECT table_name,
+           MAX(CASE WHEN column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER') THEN column_name END) column_name
+    FROM user_tab_cols
+    WHERE REGEXP_LIKE(table_name, '^OCI_FOCUS_REPORTS[A-Z0-9_$#]*$')
+      AND user_generated = 'YES' AND virtual_column = 'NO'
+      AND table_name IN (SELECT table_name FROM user_tables)
+    GROUP BY table_name
+    HAVING COUNT(CASE WHEN column_name = 'CHARGEPERIODSTART' THEN 1 END) = 1
+       AND COUNT(CASE WHEN column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER') THEN 1 END) = 1
+       AND (
+         (COUNT(*) = 49 AND COUNT(CASE WHEN column_name = 'OCI_REFERENCENUMBER' THEN 1 END) = 1)
+         OR (COUNT(*) = 53 AND COUNT(CASE WHEN column_name = 'X_REFERENCENUMBER' THEN 1 END) = 1)
+       )
+    ORDER BY table_name
   ) LOOP
     l_reference := DBMS_ASSERT.ENQUOTE_NAME(c.column_name, FALSE);
     IF l_sources IS NOT NULL THEN l_sources := l_sources || ' UNION ALL '; END IF;
@@ -54,7 +58,7 @@ BEGIN
   END LOOP;
 
   IF l_sources IS NULL THEN
-    RAISE_APPLICATION_ERROR(-20912, 'No landing table with a reference column was found');
+    RAISE_APPLICATION_ERROR(-20912, 'No native 49- or 53-column FOCUS landing table was found');
   END IF;
 
   OPEN :reference_matches FOR

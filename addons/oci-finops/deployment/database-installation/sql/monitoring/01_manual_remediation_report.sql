@@ -1,5 +1,5 @@
 -- SQL*Plus or SQLcl. Use a dedicated session as the ingestion schema owner.
--- Generates a read-only report and one proposed INSERT per eligible row.
+-- Generates a read-only report and proposed INSERT statements for native 49- and 53-column FOCUS rows.
 SET ECHO OFF
 SET VERIFY OFF
 SET FEEDBACK ON
@@ -53,6 +53,8 @@ DECLARE
     l_chunk VARCHAR2(4000);
     l_pos PLS_INTEGER := 1;
     l_count PLS_INTEGER := 0;
+    l_expected_count PLS_INTEGER;
+    l_reference_count PLS_INTEGER;
     l_generated BOOLEAN := FALSE;
     l_identifier VARCHAR2(261);
     l_separator VARCHAR2(2);
@@ -65,6 +67,21 @@ DECLARE
       RAISE_APPLICATION_ERROR(-20901, 'Pipeline has no recognized landing table');
     END IF;
 
+    SELECT COUNT(*),
+           COUNT(CASE WHEN column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER') THEN 1 END),
+           MAX(CASE WHEN column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER') THEN column_name END)
+      INTO l_expected_count, l_reference_count, l_reference
+      FROM user_tab_cols
+     WHERE table_name = p_table AND user_generated = 'YES' AND virtual_column = 'NO';
+    IF l_reference_count <> 1 OR NOT (
+      (l_expected_count = 49 AND l_reference = 'OCI_REFERENCENUMBER') OR
+      (l_expected_count = 53 AND l_reference = 'X_REFERENCENUMBER')
+    ) THEN
+      RAISE_APPLICATION_ERROR(-20910, 'Expected a native 49- or 53-column FOCUS landing');
+    END IF;
+    IF l_row.get_size() <> l_expected_count THEN
+      RAISE_APPLICATION_ERROR(-20913, 'Original JSON has a different field count from the native landing');
+    END IF;
     FOR c IN (
       SELECT column_name, data_type, nullable, identity_column
       FROM user_tab_cols
@@ -88,11 +105,10 @@ DECLARE
       l_paths(l_count) := l_identifier || ' VARCHAR2(32767)';
 
       CASE
-        WHEN c.column_name IN ('X_REFERENCENUMBER','OCI_REFERENCENUMBER') THEN
-          IF l_reference IS NOT NULL OR NOT l_item.is_string THEN
-            RAISE_APPLICATION_ERROR(-20905, 'Original reference is missing or ambiguous');
+        WHEN c.column_name = l_reference THEN
+          IF NOT l_item.is_string THEN
+            RAISE_APPLICATION_ERROR(-20905, 'Original reference must be a JSON string');
           END IF;
-          l_reference := c.column_name;
           l_original_ref := l_row.get_string(l_reference);
           IF TRIM(l_original_ref) IS NULL OR LENGTHB(l_original_ref) > 512
              OR REGEXP_LIKE(l_original_ref, '[[:cntrl:]]') THEN
@@ -139,9 +155,6 @@ DECLARE
         literal('$."' || c.column_name || '"') || ' ERROR ON ERROR ERROR ON EMPTY';
     END LOOP;
 
-    IF l_count = 0 OR l_reference IS NULL THEN
-      RAISE_APPLICATION_ERROR(-20910, 'Landing table or reference column not found');
-    END IF;
     SELECT JSON_SERIALIZE(p_original RETURNING CLOB ASCII ERROR ON ERROR)
       INTO l_json FROM dual;
     l_generated := TRUE;

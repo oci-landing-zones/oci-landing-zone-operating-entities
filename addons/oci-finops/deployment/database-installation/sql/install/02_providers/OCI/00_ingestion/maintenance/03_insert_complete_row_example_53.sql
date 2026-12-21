@@ -1,13 +1,31 @@
 -- Insert a reviewed distinct row in the installed 53-column FOCUS landing.
 -- Connect as the ingestion schema owner in a dedicated SQL*Plus or SQLcl session.
--- Set the input binds before running the script. The values below are examples.
--- VARIABLE manual_id NUMBER
--- VARIABLE new_reference VARCHAR2(512)
--- EXEC :manual_id := 101
--- EXEC :new_reference := 'DEMO-101-MANUAL'
-SET DEFINE OFF
+-- Usage: @03_insert_complete_row_example_53.sql <manual_id> "<new_reference>"
+SET DEFINE ON
+SET VERIFY OFF
 SET SERVEROUTPUT ON
 WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK
+
+VARIABLE manual_id NUMBER
+VARIABLE new_reference VARCHAR2(512)
+
+DECLARE
+  l_id VARCHAR2(32767) := TRIM(q'!&1!');
+  l_reference VARCHAR2(32767) := TRIM(q'!&2!');
+BEGIN
+  IF l_id IS NULL OR NOT REGEXP_LIKE(l_id, '^[0-9]{1,38}$') OR TO_NUMBER(l_id) = 0 THEN
+    RAISE_APPLICATION_ERROR(-20903, 'The first argument must be a positive manual row ID');
+  END IF;
+  IF l_reference IS NULL OR LENGTHB(l_reference) > 512
+     OR REGEXP_LIKE(l_reference, '[[:cntrl:]]') THEN
+    RAISE_APPLICATION_ERROR(-20906, 'The second argument must be a reference of up to 512 bytes');
+  END IF;
+  :manual_id := TO_NUMBER(l_id);
+  :new_reference := l_reference;
+END;
+/
+UNDEFINE 1 2
+SET DEFINE OFF
 
 SELECT manual_id, pipeline_name, resolution_status, error_message, raw_row_json
 FROM oci_focus_remed_manual
@@ -15,12 +33,17 @@ WHERE manual_id = :manual_id;
 
 DECLARE
   l_raw_row CLOB;
+  l_original JSON_OBJECT_T;
+  l_column_count PLS_INTEGER;
   l_old_reference VARCHAR2(512);
   l_new_reference VARCHAR2(512) := TRIM(:new_reference);
   l_period_start TIMESTAMP;
 BEGIN
-  IF :manual_id IS NULL OR l_new_reference IS NULL THEN
-    RAISE_APPLICATION_ERROR(-20903, 'Set manual_id and new_reference before running this script');
+  SELECT COUNT(*) INTO l_column_count
+  FROM user_tab_cols
+  WHERE table_name = 'OCI_FOCUS_REPORTS' AND user_generated = 'YES' AND virtual_column = 'NO';
+  IF l_column_count <> 53 THEN
+    RAISE_APPLICATION_ERROR(-20904, 'This example requires the native 53-column FOCUS landing');
   END IF;
 
   SELECT raw_row_json
@@ -28,6 +51,11 @@ BEGIN
     FROM oci_focus_remed_manual
    WHERE manual_id = :manual_id
      AND resolution_status = 'PENDING';
+
+  l_original := JSON_OBJECT_T.PARSE(l_raw_row);
+  IF l_original.get_size() <> 53 THEN
+    RAISE_APPLICATION_ERROR(-20905, 'This example requires 53 original FOCUS fields');
+  END IF;
 
   SELECT TRIM(JSON_VALUE(l_raw_row, '$.X_REFERENCENUMBER' RETURNING VARCHAR2(512) ERROR ON ERROR)),
          OCI_FOCUS_REMED_TIMESTAMP(
@@ -194,3 +222,4 @@ JOIN oci_focus_reports r
   ON r.chargeperiodstart = m.resolved_chargeperiodstart
  AND r.x_referencenumber = m.resolved_oci_referencenumber
 WHERE m.manual_id = :manual_id;
+SET DEFINE ON

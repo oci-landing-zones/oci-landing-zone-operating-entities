@@ -202,7 +202,7 @@ Connect as `FOCUSPLATFORM` in a dedicated SQL*Plus or SQLcl session. Run these c
    @../monitoring/01_manual_remediation_report.sql
    ```
 
-   The report prints a proposed `INSERT` for each eligible row. It maps fields from `RAW_ROW_JSON` to the actual landing columns and preserves source nulls. Missing fields or unsupported mappings appear under `review required`. For a custom 54-column landing, all 54 fields must be present in the original row and their types must be supported. The report keeps the original value on the `EDITABLE REFERENCE` line so the operator can choose the final reference.
+   The report prints a proposed `INSERT` for each eligible row in the native 49- and 53-column FOCUS formats. It maps fields from `RAW_ROW_JSON` to the landing columns and preserves source nulls. Rows with missing fields or unsupported landing layouts appear under `review required`. The report keeps the original value on the `EDITABLE REFERENCE` line so the operator can choose the final reference.
 
 2. Compare the original charge with the matching landing rows and check which references are already in use. For example:
 
@@ -212,21 +212,23 @@ Connect as `FOCUSPLATFORM` in a dedicated SQL*Plus or SQLcl session. Run these c
    @../monitoring/02_find_reference_variants.sql
    ```
 
-   This writes `reference_variants_<UTC timestamp>.log` in the current client directory. It shows the exact reference and case-sensitive prefix matches in landing, followed by references recorded in remediation history.
+   This writes `reference_variants_<UTC timestamp>.log` in the current client directory. It shows the exact reference and case-sensitive prefix matches in native 49- and 53-column landing tables, followed by references recorded in remediation history.
 
 3. Record the outcome after reviewing the charge:
 
-   - **Distinct charge.** Set an approved new reference. For the standard 53-column landing, the maintenance example inserts the complete original row and records `INSERTED` in the same transaction:
+   - **Distinct charge.** Pass the pending `MANUAL_ID` and the approved new reference as arguments. Run the script that matches the installed FOCUS format. The script inserts the complete original row and records `INSERTED` in the same transaction.
+
+     **53 columns**
 
      ```sql
-     VARIABLE manual_id NUMBER
-     VARIABLE new_reference VARCHAR2(512)
-     EXEC :manual_id := 101
-     EXEC :new_reference := 'DEMO-101-MANUAL'
-     @02_providers/OCI/00_ingestion/maintenance/03_insert_complete_row_example_53.sql
+     @02_providers/OCI/00_ingestion/maintenance/03_insert_complete_row_example_53.sql 101 "DEMO-101-MANUAL"
      ```
 
-     For another supported landing shape, review the generated statement, set `DEFINE OFF`, and edit the `EDITABLE REFERENCE` line. Execute only the reviewed `INSERT` and call `OCI_FOCUS_RESOLVE_MANUAL_ROW` with `INSERTED`, the final landing key, and a resolution note in the same session and transaction. The procedure commits the resolution and the insert together.
+     **49 columns**
+
+     ```sql
+     @02_providers/OCI/00_ingestion/maintenance/04_insert_complete_row_example_49.sql 101 "DEMO-101-MANUAL"
+     ```
    - **Confirmed duplicate.** Call `OCI_FOCUS_RESOLVE_MANUAL_ROW` with `ACCEPTED_EXISTING`, the key of the matching landing row, and a note explaining how the duplicate was confirmed. Retain unresolved rows in `PENDING` until the source data supports a decision.
 
 The [procedure contract](../../design/02-oci-ingestion.md#oci_focus_resolve_manual_row) describes the resolution states and landing key validation.
