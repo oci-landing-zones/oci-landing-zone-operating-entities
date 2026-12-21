@@ -1,8 +1,5 @@
 -- SQL*Plus or SQLcl. Use a dedicated session as the ingestion schema owner.
--- Set the base reference in the same session:
--- VARIABLE base_reference VARCHAR2(512)
--- EXEC :base_reference := 'DEMO-101'
--- @02_find_reference_variants.sql
+-- Usage: @02_find_reference_variants.sql "<base_reference>"
 SET ECHO OFF
 SET VERIFY OFF
 SET FEEDBACK ON
@@ -12,6 +9,20 @@ SET PAGESIZE 50000
 SET TRIMSPOOL ON
 WHENEVER OSERROR EXIT FAILURE
 WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK
+
+VARIABLE base_reference VARCHAR2(512)
+
+DECLARE
+  l_input VARCHAR2(32767) := TRIM(q'!&1!');
+BEGIN
+  IF l_input IS NULL OR LENGTHB(l_input) > 512
+     OR REGEXP_LIKE(l_input, '[[:cntrl:]]') THEN
+    RAISE_APPLICATION_ERROR(-20911, 'Pass a base reference of up to 512 bytes as the first argument');
+  END IF;
+  :base_reference := l_input;
+END;
+/
+UNDEFINE 1
 
 COLUMN log_stamp NEW_VALUE log_stamp NOPRINT
 SELECT TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYYMMDD_HH24MISSFF3') AS log_stamp FROM dual;
@@ -29,10 +40,6 @@ DECLARE
   l_sources CLOB;
   l_reference VARCHAR2(261);
 BEGIN
-  IF TRIM(:base_reference) IS NULL THEN
-    RAISE_APPLICATION_ERROR(-20911, 'Set the base_reference bind variable');
-  END IF;
-
   FOR c IN (
     SELECT table_name,
            MAX(CASE WHEN column_name IN ('X_REFERENCENUMBER', 'OCI_REFERENCENUMBER') THEN column_name END) column_name

@@ -207,9 +207,7 @@ Connect as `FOCUSPLATFORM` in a dedicated SQL*Plus or SQLcl session. Run these c
 2. Compare the original charge with the matching landing rows and check which references are already in use. For example:
 
    ```sql
-   VARIABLE base_reference VARCHAR2(512)
-   EXEC :base_reference := 'DEMO-101'
-   @../monitoring/02_find_reference_variants.sql
+   @../monitoring/02_find_reference_variants.sql "DEMO-101"
    ```
 
    This writes `reference_variants_<UTC timestamp>.log` in the current client directory. It shows the exact reference and case-sensitive prefix matches in native 49- and 53-column landing tables, followed by references recorded in remediation history.
