@@ -52,6 +52,8 @@ If you want to learn more about configuring OCI Secure Desktops, we recommend ch
 
 This LZ Ext. goes beyond by configuring OCI secure desktops in a dedicated VCN connected to the HUB-and-Spoke architecture provided by the ONE-OE Landing Zone blueprint. We cover two different scenarios:
 
+In both diagrams, the green outline around the desktop subnet (`10.0.24.0/24`) indicates a public subnet. In Scenario 2, the private endpoint belongs in the separate infrastructure subnet (`10.0.25.0/24`).
+
 ### **Scenario 1**. Connection through the Internet.
 
 <img src="./content/one_oe_secure_Desktops_sc1.png" width="81%">

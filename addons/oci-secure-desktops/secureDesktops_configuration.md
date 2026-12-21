@@ -72,9 +72,14 @@ Under **Networking**, select `cmp-lz-network` for both **Virtual cloud network c
 
 <img src="./content/network.png" alt="Networking with vcn-fra-lzp-sd and sn-fra-sd-desktops selected in cmp-lz-network and private endpoint access turned off for Scenario 1" width="1000">
 
-**Scenario 2 — Private access.** Under **Private access network**, turn on **Private endpoint access only**. Select `sn-fra-sd-desktops` for the private endpoint subnet and `nsg-fra-lzp-hub-pe-sd` for its network security group. Clients connect through FastConnect or Site-to-Site VPN. See [Enabling Private Desktop Access](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).
+**Scenario 2 — Private access.** Under **Private access network**, turn on **Private endpoint access only**. For both sections, select the compartment `cmp-lz-network` and VCN `vcn-fra-lzp-sd`.
 
-<img src="./content/pe.png" alt="Private endpoint network settings for Scenario 2" width="1000">
+| Section | Subnet | Use network security groups to control traffic |
+| --- | --- | --- |
+| **Networking** | `sn-fra-sd-desktops` | Leave off. |
+| **Private access network** | `sn-fra-sd-infra` (`10.0.25.0/24`) | Turn on and select `nsg-fra-lzp-hub-pe-sd`. |
+
+Clients connect through FastConnect or Site-to-Site VPN. See [Enabling Private Desktop Access](https://docs.oracle.com/en-us/iaas/secure-desktops/private-access.htm).
 
 For either scenario, use **Device access policy** to choose which features users can access. The Scenario 1 screenshot below shows **None** for clipboard, audio and drive mapping, with camera access off. You can also allow full clipboard access while keeping audio and drive mapping disabled.
 
@@ -84,12 +89,25 @@ Under **Desktop management policy**, choose what happens when a desktop is inact
 
 <img src="./content/desktop_management_policy.png" alt="Desktop management policy with both actions set to None, empty schedules and the Tags section" width="1000">
 
-Click **Create**.
+Click **Create**. In **Desktop pools**, wait for the pool status to change to **Active**.
 
-<img src="./content/sd_creating.png" width="1000" height="auto">
+**Scenario 1 — Verify public access settings.** Open the active pool in `cmp-lz-platform-sd`.
 
+<p align="center">
+  <img src="./content/public_pool_active.png" alt="Desktop pools list showing osd-test-pool as Active in cmp-lz-platform-sd" width="1000">
+</p>
 
-<img src="./content/created.png" width="1000" height="auto">
+Under **Desktop pool network**, verify the VCN and subnet. For this example, **Network security groups** shows **None** and **Private endpoint access only** shows **No**.
+
+<p align="center">
+  <img src="./content/public_pool_network.png" alt="Public pool details showing vcn-fra-lzp-sd, sn-fra-sd-desktops, no NSGs and private endpoint access only set to No" width="600">
+</p>
+
+**Scenario 2 — Verify private access settings.** Under **Desktop pool network**, confirm that **Subnet** is `sn-fra-sd-desktops` and **Network security groups** shows **None**. Under **Private access network**, confirm that **Subnet** is `sn-fra-sd-infra` and **Network security groups** shows **1**. The endpoint should have an IP address in `10.0.25.0/24` and a domain name.
+
+<p align="center">
+  <img src="./content/private_pool_network.png" alt="Desktop subnet with no NSG and private endpoint 10.0.25.181 on the infrastructure subnet with one NSG" width="588">
+</p>
 
 ### 3. Access the Desktop Pool.
 
