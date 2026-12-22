@@ -1,5 +1,6 @@
-// Builds hybrid resources and routes.
-// function(params) -> { route_entries, network_overlay }
+// Builds hybrid resources and route contributions.
+// function(params) -> { route_entries, gateway_resources, drg_overlay }
+// params.direct_drg_routing: whether the hub DRG routes directly between attachments
 local cost_tags = import '../lib/cost_tags.libsonnet';
 local contract = import '../addons/oci-hybrid-connectivity/config.libsonnet';
 local without(o, fields) = { [k]: o[k] for k in std.objectFields(o) if !std.member(fields, k) };
@@ -9,7 +10,7 @@ function(params)
   local c = params.config;
   local n = params.naming;
   local locals = params.local_vcn_entries;
-  local direct = params.hub_kind == 'hub_e';
+  local direct_drg_routing = params.direct_drg_routing;
   local segment(name) = std.strReplace(name, '_', '-');
   local key(type, name) = n.key(type, ['HUB', segment(name)]);
   local drg_key = n.key('DRG', ['HUB']);
@@ -36,12 +37,12 @@ function(params)
   local tables = if std.length(types) == 0 then {} else {
     [hc_table]: tag_fields + {
       display_name: n.display('drgrt', ['hc']), is_ecmp_enabled: false,
-      route_rules: if direct then {} else {
+      route_rules: if direct_drg_routing then {} else {
         [n.route_rule(['hybrid', 'hc', e.name])]: {
           destination: e.vcn, destination_type: 'CIDR_BLOCK', next_hop_drg_attachment_key: hub_attachment,
         } for e in local_entries
       },
-    } + (if direct then { import_drg_route_distribution_key: key('DRGRD', 'HYBRID-LOCAL') } else {})
+    } + (if direct_drg_routing then { import_drg_route_distribution_key: key('DRGRD', 'HYBRID-LOCAL') } else {})
   };
   local resources = {
     customer_premises_equipments: {
@@ -89,29 +90,24 @@ function(params)
   local has_resources = std.length(std.flattenArrays([std.objectFields(resources[k]) for k in std.objectFields(resources)])) > 0;
   {
     route_entries: routes,
-    network_overlay: if !has_resources then {} else {
-      network_configuration+: { network_configuration_categories+: { '0-shared'+: {
-        non_vcn_specific_gateways+: resources + {
-          dynamic_routing_gateways+: { [drg_key]+: {
-            drg_route_tables+: tables,
-            drg_route_distributions+: {
-              [n.key('DRGRD', ['HUB'])]+: { statements+: imports('HUB') },
-            } + (if direct && std.length(types) > 0 then {
-              [n.key('DRGRD', ['SPOKE'])]+: { statements+: imports('SPOKE') },
-              [key('DRGRD', 'HYBRID-LOCAL')]: tag_fields + {
-                display_name: n.display('drgrd', ['hub', 'hybrid-local']), distribution_type: 'IMPORT',
-                statements: {
-                  [n.key_global('HYBRID-LOCAL', [e.name])]: {
-                    priority: i + 1, action: 'ACCEPT',
-                    match_criteria: { match_type: 'DRG_ATTACHMENT_ID', drg_attachment_key: e.drg_att_key },
-                  }
-                  for i in std.range(0, std.length(local_entries) - 1)
-                  for e in [local_entries[i]]
-                },
-              },
-            } else {}),
-          } },
+    gateway_resources: if has_resources then resources else {},
+    drg_overlay: if !has_resources then {} else {
+      drg_route_tables+: tables,
+      drg_route_distributions+: {
+        [n.key('DRGRD', ['HUB'])]+: { statements+: imports('HUB') },
+      } + (if direct_drg_routing && std.length(types) > 0 then {
+        [n.key('DRGRD', ['SPOKE'])]+: { statements+: imports('SPOKE') },
+        [key('DRGRD', 'HYBRID-LOCAL')]: tag_fields + {
+          display_name: n.display('drgrd', ['hub', 'hybrid-local']), distribution_type: 'IMPORT',
+          statements: {
+            [n.key_global('HYBRID-LOCAL', [e.name])]: {
+              priority: i + 1, action: 'ACCEPT',
+              match_criteria: { match_type: 'DRG_ATTACHMENT_ID', drg_attachment_key: e.drg_att_key },
+            }
+            for i in std.range(0, std.length(local_entries) - 1)
+            for e in [local_entries[i]]
+          },
         },
-      } } },
+      } else {}),
     },
   }

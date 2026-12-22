@@ -1,6 +1,8 @@
 // gen/defaults.libsonnet
 // Default configs for all hub types.
 // Each hub type gets a complete config that can be passed to config.normalize().
+local hub_models = import 'hub/models.libsonnet';
+
 local base = {
   region: 'eu-frankfurt-1',
   region_short_name: 'fra',
@@ -19,9 +21,6 @@ local base = {
 };
 
 {
-  hub_a: base { hub: { kind: 'hub_a', network: { vcn: '10.0.0.0/21' } } },
-  hub_b: base { hub: { kind: 'hub_b', network: { vcn: '10.0.0.0/21' } } },
-  hub_c: base { hub: { kind: 'hub_c', network: { vcn: '10.0.0.0/21' } } },
-  hub_d: base + { hub: { kind: 'hub_d', network: { vcn: '10.0.0.0/21' } } },
-  hub_e: base { hub: { kind: 'hub_e', network: { vcn: '10.0.0.0/21' } } },
+  [kind]: base + { hub: { kind: kind, network: { vcn: '10.0.0.0/21' } } }
+  for kind in std.objectFields(hub_models)
 }

@@ -3,6 +3,9 @@ local collections = import 'collections.libsonnet';
 local validation = import 'validation.libsonnet';
 
 {
+  required_vcn(network, label)::
+    cidrs.validate('%s.vcn' % label, validation.required(network, 'vcn', '%s.vcn' % label)),
+
   local validate_subnet_object(subnets, label) =
     validation.object(subnets, label),
 

@@ -1,7 +1,34 @@
-local cost_tags = import '../../lib/cost_tags.libsonnet';
+// Resolve ExaDB component and project placement and supply consistent compartment identities.
 local labels = import '../../labels.libsonnet';
 local collections = import '../../lib/collections.libsonnet';
 local validation = import '../../lib/validation.libsonnet';
+
+// Resolve either a qualified environment key or its unambiguous short name.
+local environment_lookup(scope_config) =
+  local qualified = std.get(scope_config, 'environment_entries', {}, inc_hidden=false);
+  local unqualified = std.get(scope_config, 'environment_entries_by_env_name', {}, inc_hidden=false);
+  function(key)
+    if std.objectHas(qualified, key) then qualified[key]
+    else std.get(unqualified, key, inc_hidden=false);
+
+local qualify_project_map(projects, lookup) = {
+  [if entry == null then key else entry.qualified_name]: projects[key]
+  for key in std.objectFields(projects)
+  for entry in [lookup(key)]
+};
+
+local project_specs(by_environment, scope_for) = [
+  local scope = scope_for(env_name);
+  {
+    env_key: env_name,
+    env_name: scope.scope_name,
+    qualified_name: env_name,
+    project_name: project_name,
+    scope: scope,
+  }
+  for env_name in std.objectFields(by_environment)
+  for project_name in by_environment[env_name]
+];
 
 {
   component_defaults:: { infrastructure: true, database: true },
@@ -43,40 +70,6 @@ local validation = import '../../lib/validation.libsonnet';
   platform_infra_key(product, n, scope)::
     n.key_global('CMP', $.scope_key_segments(scope) + [scope.platform_name, 'INFRA']),
 
-  platform_children(inputs)::
-    local product = inputs.product;
-    local n = inputs.naming;
-    local descriptions = inputs.descriptions;
-    local scope = inputs.scope;
-    local tag_key = inputs.tag_key;
-    local components =
-      if std.objectHas(inputs, 'components') then inputs.components
-      else self.component_defaults;
-    (if components.database then {
-      [self.platform_db_key(product, n, scope)]: {
-        name: $.platform_db_name(product, scope),
-        description: descriptions.platform_child_compartment(scope, 'Database'),
-        defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.db }),
-      },
-    } else {}) +
-    (if components.infrastructure then {
-      [self.platform_infra_key(product, n, scope)]: {
-        name: '%s-infra' % scope.compartment_name,
-        description: descriptions.platform_child_compartment(scope, 'Infrastructure'),
-        defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.infra }),
-      },
-    } else {}),
-
-  project_db_key(product, n, env_name, project_name)::
-    n.key_global('CMP', [env_name, project_name, std.asciiUpper(product.code), 'DB']),
-
-  project_db_name(product, env_name, project_name)::
-    'cmp-lz-%s-%s-%s-db' % [
-      std.asciiLower(env_name),
-      std.asciiLower(project_name),
-      product.code,
-    ],
-
   project_db_key_for_scope(product, n, scope, project_name)::
     n.key_global('CMP', $.scope_key_segments(scope) + [
       project_name,
@@ -91,154 +84,18 @@ local validation = import '../../lib/validation.libsonnet';
       product.code,
     ],
 
-  platform_compartment_overlay(inputs)::
-    local product = inputs.product;
-    local n = inputs.naming;
-    local descriptions = inputs.descriptions;
-    local scope = inputs.scope;
-    local tag_key = inputs.tag_key;
-    local platform_key = scope.compartment_key;
-    local platform_children = self.platform_children(inputs);
-    if scope.scope_type == 'shared' then {
-      'CMP-LANDINGZONE-KEY'+: {
-        children+: {
-          [n.key_global('CMP', ['PLATFORM'])]+: {
-            children+: {
-              [platform_key]+: {
-                description: descriptions.platform_compartment(scope),
-                defined_tags+: { [tag_key]: product.tags.admin },
-                children+: platform_children,
-              },
-            },
-          },
-        },
-      },
-    } else {
-      'CMP-LANDINGZONE-KEY'+: {
-        children+: {
-          [n.key_global('CMP', $.scope_key_segments(scope))]+: {
-            children+: {
-              [n.key_global('CMP', $.scope_key_segments(scope) + ['PLATFORM'])]+: {
-                children+: {
-                  [platform_key]+: {
-                    description: descriptions.platform_compartment(scope),
-                    defined_tags+: { [tag_key]: product.tags.admin },
-                    children+: platform_children,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-
-  project_compartment_overlay(inputs)::
-    local product = inputs.product;
-    local n = inputs.naming;
-    local descriptions = inputs.descriptions;
-    local model = inputs.model;
-    local tag_key = inputs.tag_key;
-    local project_children(env_key) =
-      local env_scope = model.environment_scope(env_key);
-      local env_segments = $.scope_key_segments(env_scope);
-      std.foldl(
-      function(acc, project_name) acc {
-        [n.key_global('CMP', env_segments + [project_name])]+: {
-          children+: {
-            [$.project_db_key_for_scope(product, n, env_scope, project_name)]: {
-              name: $.project_db_name_for_scope(product, env_scope, project_name),
-              description: descriptions.project_db_compartment(
-                env_scope,
-                project_name
-              ),
-              defined_tags: cost_tags.for_scope(inputs.config, product.code, env_scope.scope_name, project_name, explicit={ [tag_key]: product.tags.project_db }),
-            },
-          },
-        },
-      },
-      model.by_environment[env_key],
-      {}
+  // Combine project placements from all selected platforms in the publication.
+  publication_specs(entries, product, topo)::
+    local lookup = environment_lookup(
+      if std.length(entries) > 0 then std.get(entries[0], 'scope_config', {}, inc_hidden=false)
+      else {}
     );
-    local environment_children = std.foldl(
-      function(acc, env_key)
-        local env_scope = model.environment_scope(env_key);
-        local env_segments = $.scope_key_segments(env_scope);
-        acc {
-        [n.key_global('CMP', env_segments)]+: {
-          children+: {
-            [n.key_global('CMP', env_segments + ['PROJECTS'])]+: {
-              children+: project_children(env_key),
-            },
-          },
-        },
-      },
-      std.objectFields(model.by_environment),
-      {}
-    );
-    if std.length(model.specs) > 0 then {
-      'CMP-LANDINGZONE-KEY'+: {
-        children+: environment_children,
-      },
-    } else {},
-
-  flat_platform_compartments(inputs)::
-    local product = inputs.product;
-    local descriptions = inputs.descriptions;
-    local entries = inputs.entries;
-    local tag_key = inputs.tag_key;
-    {
-      [entry.scope.compartment_key]: {
-        local scope = entry.scope,
-        local inferred_components =
-          if std.objectHas(entry.platform_config, 'publication_components') then
-            entry.platform_config.publication_components
-          else null,
-        local components = $.normalize_components(product, entry.platform_config.extension.params, inferred_components),
-        name: scope.compartment_name,
-        description: descriptions.platform_compartment(scope),
-        parent_id: scope.parent_compartment_key,
-        defined_tags: cost_tags.for_scope(inputs.config, product.code, scope.scope_name, explicit={ [tag_key]: product.tags.admin }),
-        children: $.platform_children(inputs { scope: scope, components: components }),
-      }
-      for entry in entries
-    },
-
-  flat_project_compartments(inputs)::
-    local product = inputs.product;
-    local n = inputs.naming;
-    local descriptions = inputs.descriptions;
-    local entries = inputs.entries;
-    local tag_key = inputs.tag_key;
-    local topo = if std.objectHas(inputs, 'topology') then inputs.topology else null;
-    local scope_config =
-      if std.length(entries) > 0 && std.objectHas(entries[0], 'scope_config') then
-        entries[0].scope_config
-      else {};
-    local environment_entries =
-      if std.objectHas(scope_config, 'environment_entries') then scope_config.environment_entries
-      else {};
-    local environment_entries_by_env_name =
-      if std.objectHas(scope_config, 'environment_entries_by_env_name') then
-        scope_config.environment_entries_by_env_name
-      else {};
-    local env_entry_for_key(env_key) =
-      if std.objectHas(environment_entries, env_key) then environment_entries[env_key]
-      else if std.objectHas(environment_entries_by_env_name, env_key) then
-        environment_entries_by_env_name[env_key]
-      else null;
-    local normalize_env_key(env_key) =
-      local entry = env_entry_for_key(env_key);
-      if entry == null then env_key else entry.qualified_name;
     local entry_project_db_map(entry) =
       local params = entry.platform_config.extension.params;
       if std.objectHas(params, 'project_db_compartments')
          && params.project_db_compartments != null then
         if entry.scope.scope_type == 'shared' then
-          {
-            [normalize_env_key(env_key)]: params.project_db_compartments[env_key]
-            for env_key in std.objectFields(params.project_db_compartments)
-          }
+          qualify_project_map(params.project_db_compartments, lookup)
         else
           { [$.scope_qualified_name(entry.scope)]: params.project_db_compartments }
       else {};
@@ -264,46 +121,23 @@ local validation = import '../../lib/validation.libsonnet';
         for entry in entries
         if entry.scope.scope_type == 'environment' && $.scope_qualified_name(entry.scope) == env_key
       ];
-      local env_entry = env_entry_for_key(env_key);
+      local env_entry = lookup(env_key);
       if std.length(platform_scopes) > 0 then platform_scopes[0]
       else if env_entry != null && topo != null then topo.env_platform(env_entry, product.code)
       else if topo != null then topo.env_platform(env_key, product.code)
       else error 'cannot resolve project DB environment scope %s' % env_key;
-    {
-      [$.project_db_key_for_scope(product, n, scope_for(env_name), project_name)]: {
-        local project_scope = scope_for(env_name),
-        name: $.project_db_name_for_scope(product, project_scope, project_name),
-        description: descriptions.project_db_compartment(project_scope, project_name),
-        parent_id: n.key_global('CMP', $.scope_key_segments(project_scope) + [project_name]),
-        defined_tags: cost_tags.for_scope(inputs.config, product.code, project_scope.scope_name, project_name, explicit={ [tag_key]: product.tags.project_db }),
-      }
-      for env_name in std.objectFields(project_db_compartments)
-      for project_name in project_db_compartments[env_name]
-    },
+    project_specs(project_db_compartments, scope_for),
 
   raw_project_db_map(product, scope, cfg)::
-    local has_project_db =
-      std.objectHas(cfg, 'project_db_compartments') && cfg.project_db_compartments != null;
-    if !has_project_db then {}
-    else if product.code == 'exacc' then
-      if scope.scope_type == 'shared' then
-        assert std.type(cfg.project_db_compartments) == 'object' :
-               'exacc project_db_compartments must be an object when set on shared platforms';
-        cfg.project_db_compartments
-      else
-        assert std.type(cfg.project_db_compartments) == 'array' :
-               'exacc project_db_compartments must be an array when set on environment platforms';
-        { [$.scope_qualified_name(scope)]: cfg.project_db_compartments }
-    else if product.code == 'exacs' then
-      if scope.scope_type == 'shared' then
-        assert std.type(cfg.project_db_compartments) == 'object' :
-               'exacs project_db_compartments must be an object when set on shared platforms';
-        cfg.project_db_compartments
-      else
-        assert std.type(cfg.project_db_compartments) == 'array' :
-               'exacs project_db_compartments must be an array when set on environment platforms';
-        { [$.scope_qualified_name(scope)]: cfg.project_db_compartments }
-    else error 'Unsupported ExaDB product: %s' % product.code,
+    local projects = std.get(cfg, 'project_db_compartments', inc_hidden=false);
+    if projects == null then {} else
+    assert std.member(['exacc', 'exacs'], product.code) : 'Unsupported ExaDB product: %s' % product.code;
+    if scope.scope_type == 'shared' then
+      assert std.type(projects) == 'object' : '%s project_db_compartments must be an object when set on shared platforms' % product.code;
+      projects
+    else
+      assert std.type(projects) == 'array' : '%s project_db_compartments must be an array when set on environment platforms' % product.code;
+      { [$.scope_qualified_name(scope)]: projects },
 
   validate_project_db_map(product, raw_project_db_compartments)::
     validation.string_array_map(
@@ -314,32 +148,12 @@ local validation = import '../../lib/validation.libsonnet';
   normalize(inputs)::
     local product = inputs.product;
     local scope = inputs.scope;
-    local scope_config =
-      if std.objectHas(inputs, 'scope_config') then inputs.scope_config
-      else {};
-    local raw_project_db_compartments_unqualified = self.validate_project_db_map(
-      product,
-      self.raw_project_db_map(product, scope, inputs.cfg)
+    local scope_config = std.get(inputs, 'scope_config', {}, inc_hidden=false);
+    local lookup = environment_lookup(scope_config);
+    local raw_project_db_compartments = qualify_project_map(
+      self.validate_project_db_map(product, self.raw_project_db_map(product, scope, inputs.cfg)),
+      lookup
     );
-    local environment_entries =
-      if std.objectHas(scope_config, 'environment_entries') then scope_config.environment_entries
-      else {};
-    local environment_entries_by_env_name =
-      if std.objectHas(scope_config, 'environment_entries_by_env_name') then
-        scope_config.environment_entries_by_env_name
-      else {};
-    local env_entry_for_key(env_key) =
-      if std.objectHas(environment_entries, env_key) then environment_entries[env_key]
-      else if std.objectHas(environment_entries_by_env_name, env_key) then
-        environment_entries_by_env_name[env_key]
-      else null;
-    local normalize_env_key(env_key) =
-      local entry = env_entry_for_key(env_key);
-      if entry == null then env_key else entry.qualified_name;
-    local raw_project_db_compartments = {
-      [normalize_env_key(env_name)]: raw_project_db_compartments_unqualified[env_name]
-      for env_name in std.objectFields(raw_project_db_compartments_unqualified)
-    };
     local components =
       if std.objectHas(inputs, 'components') then inputs.components
       else self.normalize_components(product, inputs.cfg);
@@ -390,7 +204,7 @@ local validation = import '../../lib/validation.libsonnet';
       std.join(', ', unknown_projects),
     ];
     local environment_scope(env_name) =
-      local env_entry = env_entry_for_key(env_name);
+      local env_entry = lookup(env_name);
       local env_label =
         if std.objectHas(environment_labels, env_name) then environment_labels[env_name]
         else { scope_title: labels.title_case(env_name), scope_long_title: labels.title_case(env_name) };
@@ -429,18 +243,6 @@ local validation = import '../../lib/validation.libsonnet';
 
       environment_scope(env_name):: environment_scope(env_name),
 
-      specs: std.flattenArrays([
-        [
-          {
-            env_key: env_name,
-            env_name: environment_scope(env_name).scope_name,
-            qualified_name: env_name,
-            project_name: project_name,
-            scope: environment_scope(env_name),
-          }
-          for project_name in by_environment[env_name]
-        ]
-        for env_name in std.objectFields(by_environment)
-      ]),
+      specs: project_specs(by_environment, environment_scope),
     },
 }
