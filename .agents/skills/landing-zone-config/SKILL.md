@@ -89,6 +89,15 @@ Do not use this skill as the first response to an open-ended customer request su
 - For ExaDB-C@C, complete the placement decisions in `AGENTS.md`, then use the generator guide under `gen/workload-extensions/exacc/` for config and publication semantics.
 - If a requested resource is unsupported by Blueprint Factory config mode, keep unsupported resources out of generated files and mark the separate work as "Manual post-deployment configuration required."
 
+## FinOps tag configuration
+
+Use the choices from step 11 of root `AGENTS.md`. Follow the [Blueprint Factory configuration reference](../../../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-budgets) for the supported fields, budget presets and examples.
+
+- Record `cost_governance.tags_enabled` explicitly. Omitting the entire object disables FinOps tags and produces no budgets. Supplying the object enables tags unless `tags_enabled` is false. New Studio designs explicitly select the landing-zone compartment budget with tags off. To reproduce that selection in Factory config, select `BUDGET-LANDINGZONE-KEY` under `budgets`. IAM role tags remain available.
+- For enabled designs use `default_owner_email`, `cost_center_assignments` and `cost_center_business_units`; use `tag_value_lists` for customer business values. Multiple values within one scope filter are alternatives; all active dimensions must match. A null, empty or omitted filter leaves that dimension unrestricted. Two matching centers on a resource without an explicit assignment fail generation. An unmatched resource can receive `tobedefined`; review generated labels and resolve missing assignments with the customer.
+- Select each wanted budget under `budgets`; an empty map selects none. Supply confirmed common recipients in the array `default_budget_recipent_emails` or override with a budget's comma-separated `recipients`. Keep each active target unique. Preserve selected amounts, threshold percentages and any per-budget override.
+- Check the complete output's `governance.json` for the six required Tag Defaults when enabled, the reviewed budgets and their alert recipients. Use the same tag settings in the regional source and verify the resulting labels on supported DR resources. Definitions and budgets belong to Home. Check workload-specific tag propagation limits in the [One-OE cost governance guide](../../../blueprints/one-oe/runtime/one-stack/cost-governance.md).
+
 ## Verification
 
 - Run `bash gen/generate.sh --config <config_file> [output_dir]` for normal Blueprint Factory generation.
