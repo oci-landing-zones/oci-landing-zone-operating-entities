@@ -1,3 +1,4 @@
+import { inheritRegionalCostGovernance } from './regionalCostGovernance';
 import type { LzModel } from '../model/types';
 import { configuredVcnCidrs, reconcileExadata } from './exadata';
 import { platformInEnv, platformSubnetsForEnv, platformVcnForEnv, customDefaultSubnets } from './platforms';
@@ -55,5 +56,7 @@ export function syncDrEnvironments(dr: LzModel, home: LzModel): LzModel {
     }
   }
   const synced = reconcileExadata(next);
+  synced.foundation.costGovernance = home.foundation.costGovernance
+    ? inheritRegionalCostGovernance(home, synced) : undefined;
   return JSON.stringify(synced) === JSON.stringify(dr) ? dr : synced;
 }

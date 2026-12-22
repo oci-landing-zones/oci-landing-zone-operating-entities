@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractGeneratedResources } from './generatedResources';
+import { extractGeneratedResources, foundationResourceGroups } from './generatedResources';
 
 const compartments = { compartments: {
   ROOT: { name: 'enclosing', children: {
@@ -9,14 +9,15 @@ const compartments = { compartments: {
 
 const artifacts = () => ({
   'security.json': {
-    vaults_configuration: { default_compartment_id: 'SECURITY', vaults: { 'arbitrary-vault-key': { name: 'renamed vault' } }, keys: { 'not-a-vault': { name: 'encryption key' } } },
+    vaults_configuration: { default_compartment_id: 'SECURITY', vaults: { 'arbitrary-vault-key': { name: 'renamed vault' } }, keys: { 'not-a-vault': { name: 'encryption key', vault_key: 'arbitrary-vault-key' } } },
     scanning_configuration: {
       default_compartment_id: 'SECURITY',
       host_recipes: { 'host-recipe': { name: 'host scanner' } },
       container_recipes: { 'container-recipe': { name: 'container scanner', compartment_id: 'WORKLOAD' } },
       host_targets: { 'not-a-recipe': { name: 'scan target', target_compartment_id: 'WORKLOAD' } },
     },
-    security_zones_configuration: { recipes: { 'recipe-key': { name: 'shared policy recipe', compartment_id: 'SECURITY' } } },
+    cloud_guard_configuration: { targets: { 'target-one': { name: 'root guard', compartment_id: 'TENANCY-ROOT' } } },
+    security_zones_configuration: { security_zones: { 'zone-key': { name: 'protected workload', compartment_id: 'WORKLOAD' } }, recipes: { 'recipe-key': { name: 'shared policy recipe', compartment_id: 'SECURITY' } } },
   },
   'observability.json': {
     events_configuration: { default_compartment_id: 'ROOT', event_rules: { 'event-key': { event_display_name: 'resource change', compartment_id: 'WORKLOAD' } } },
@@ -39,7 +40,7 @@ describe('generated resource inventory', () => {
     expect(result.groups).toEqual([{ id: 'bastion:SECURITY', kind: 'bastion', compartmentKey: 'SECURITY', items: [{ key: 'actual-bastion-key', name: 'actualBastionName' }] }]);
   });
 
-  it('uses canonical names, keys and owner inheritance for the six requested families', () => {
+  it('uses canonical names, keys and owner inheritance for the generated resources', () => {
     const result = extractGeneratedResources(artifacts(), compartments);
     expect(result.compartments).toEqual([
       { key: 'TENANCY-ROOT', name: 'OCI Tenancy' },
@@ -47,15 +48,18 @@ describe('generated resource inventory', () => {
       { key: 'SECURITY', name: 'security', parentKey: 'ROOT' },
       { key: 'WORKLOAD', name: 'workload', parentKey: 'SECURITY' },
     ]);
-    expect(result.groups).toEqual([
+    expect(foundationResourceGroups(result).sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: 'cloudguard:TENANCY-ROOT', kind: 'cloudguard', compartmentKey: 'TENANCY-ROOT', items: [{ key: 'target-one', name: 'root guard' }] },
       { id: 'events:TENANCY-ROOT', kind: 'events', compartmentKey: 'TENANCY-ROOT', items: [{ key: 'tenancy-event', name: 'identity change' }] },
       { id: 'events:WORKLOAD', kind: 'events', compartmentKey: 'WORKLOAD', items: [{ key: 'event-key', name: 'resource change' }] },
       { id: 'flowlogs:SECURITY', kind: 'flowlogs', compartmentKey: 'SECURITY', items: [{ key: 'unrelated-key', name: 'custom flow group' }] },
       { id: 'notifications:SECURITY', kind: 'notifications', compartmentKey: 'SECURITY', items: [{ key: 'topic-key', name: 'operations' }] },
-      { id: 'scanning:SECURITY', kind: 'scanning', compartmentKey: 'SECURITY', items: [{ key: 'host-recipe', name: 'host scanner' }] },
+      { id: 'scanning:SECURITY', kind: 'scanning', compartmentKey: 'SECURITY', items: [{ key: 'host-recipe', name: 'host scanner' }, { key: 'not-a-recipe', name: 'scan target' }] },
       { id: 'scanning:WORKLOAD', kind: 'scanning', compartmentKey: 'WORKLOAD', items: [{ key: 'container-recipe', name: 'container scanner' }] },
       { id: 'securityrecipes:SECURITY', kind: 'securityrecipes', compartmentKey: 'SECURITY', items: [{ key: 'recipe-key', name: 'shared policy recipe' }] },
+      { id: 'securityzones:WORKLOAD', kind: 'securityzones', compartmentKey: 'WORKLOAD', items: [{ key: 'zone-key', name: 'protected workload' }] },
       { id: 'vault:SECURITY', kind: 'vault', compartmentKey: 'SECURITY', items: [{ key: 'arbitrary-vault-key', name: 'renamed vault' }] },
+      { id: 'vaultkeys:SECURITY', kind: 'vaultkeys', compartmentKey: 'SECURITY', items: [{ key: 'not-a-vault', name: 'encryption key' }] },
     ]);
   });
 
@@ -69,6 +73,7 @@ describe('generated resource inventory', () => {
     expect(result.groups.find((group) => group.id === 'events:SECURITY')?.items).toEqual([{ key: 'new-unfamiliar-key', name: 'new event' }]);
     expect(result.groups.find((group) => group.id === 'vault:WORKLOAD')?.items).toEqual([{ key: 'arbitrary-vault-key', name: 'new vault name' }]);
     expect(result.groups.some((group) => group.id === 'vault:SECURITY')).toBe(false);
+    expect(foundationResourceGroups(result).find((group) => group.id === 'vaultkeys:WORKLOAD')?.items).toEqual([{ key: 'not-a-vault', name: 'encryption key' }]);
   });
 
   it('uses flow-log references and hosting compartments rather than names or monitored targets', () => {

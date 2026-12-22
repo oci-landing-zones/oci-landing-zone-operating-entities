@@ -1,12 +1,16 @@
+import { foundationResourceGroups } from '../services/generatedResources';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { emptyLzModel } from '../model/defaults';
 import { generatePreview } from '../generator/preview';
 import { setAssetLoader } from '../generator/jsonnetVm';
 import { buildRouteTables } from '../services/routeTables';
+import { defaultBastion } from '../services/bastion';
+import { defaultCostGovernance } from '../services/costGovernance';
 import { toDrawioXml } from '../export/toDrawio';
 import * as graphBuilder from '../diagram/buildGraph';
 import { createDiagramGraph, REVIEW_DIAGRAM_OPTIONS } from './diagramGraph';
+import { validateDiagramLayout } from '../diagram/layoutQuality';
 import { absoluteNodeRects } from '../diagram/flowGeometry';
 import { complexHybridModel } from '../diagram/complexHybrid.testSupport';
 import type { DiagramModel } from '../model/types';
@@ -64,6 +68,60 @@ describe('generated diagram geometry and export layers', () => {
       ...initialSnapshot.model,
       foundation: { ...initialSnapshot.model.foundation, regionShortName: 'ams' },
     });
+  }, 30_000);
+
+  it('places generated security resources under their compartments on Foundation with FinOps on or off', async () => {
+    const { model, preview } = structuredClone(initialSnapshot);
+    const diagram = createDiagramGraph(model, preview)(1, {});
+    const groups = diagram.nodes.filter((node) => node.resourceKind);
+    const kinds = new Set(groups.map((node) => node.resourceKind));
+    expect(kinds).toContain('cloudguard');
+    expect(kinds).toContain('vault');
+    expect(kinds).toContain('scanning');
+    expect(kinds).toContain('securityrecipes');
+    expect(kinds).toContain('securityzones');
+    expect(kinds).toContain('vaultkeys');
+    expect(validateDiagramLayout(diagram, { foundation: true })).toEqual([]);
+    expect(kinds).not.toContain('events');
+    expect(kinds).not.toContain('notifications');
+    expect(diagram.nodes.some((node) => node.secure)).toBe(false);
+    expect(new Set(diagram.nodes.map((node) => node.kind))).toEqual(new Set(['region', 'tenancy', 'landingzone', 'compartment', 'resourcegroup']));
+    const generatedGroups = foundationResourceGroups(preview.inventory);
+    for (const card of groups) {
+      const group = generatedGroups.find((entry) => card.id === `resource-${entry.id}`)!;
+      const owner = preview.inventory.compartments.find((entry) => entry.key === group.compartmentKey)!;
+      expect(diagram.nodes.find((node) => node.id === card.parentId)?.label).toBe(owner.name);
+      expect(card.resourceItems).toEqual(group.items);
+      if (card.resourceKind === 'securityzones' || card.resourceKind === 'cloudguard') {
+        const compartments = diagram.nodes.filter((node) => node.parentId === card.parentId && node.kind === 'compartment');
+        for (const compartment of compartments) {
+          expect(card.y + card.height, `${card.id} above ${compartment.id}`).toBeLessThanOrEqual(compartment.y);
+        }
+      }
+    }
+    for (const [index, environment] of model.environments.entries()) {
+      const prefix = `cmp-lz-${environment.name}`;
+      const children = diagram.nodes.filter((node) => node.parentId === `cmp-env-${index}` && node.kind === 'compartment').sort((a, b) => a.y - b.y);
+      expect(children.map((node) => node.label)).toEqual(['network', 'security', 'platform', 'projects'].map((role) => `${prefix}-${role}`));
+    }
+    model.foundation.costGovernance = { ...defaultCostGovernance(), tagsEnabled: true };
+    const enabled = await generated(model);
+    expect(createDiagramGraph(model, enabled.preview)(1, {})).toEqual(diagram);
+  }, 30_000);
+
+  it('places Bastion once on Foundation, without routing or a VCN, and shows its subnet on Networking', async () => {
+    const model = emptyLzModel();
+    model.bastion = { ...defaultBastion(), enabled: true, clientCidrs: '203.0.113.1/32' };
+    const { preview } = await generated(model);
+    const graph = createDiagramGraph(model, preview);
+    const foundation = graph(1, {});
+    expect(foundation.nodes.filter((node) => node.resourceKind === 'bastion')).toMatchObject([{ parentId: 'cmp-security' }]);
+    expect(foundation.nodes.some((node) => ['drg', 'vcn', 'subnet', 'routetable', 'operator'].includes(node.kind))).toBe(false);
+    expect(foundation.edges).toEqual([]);
+    const network = graph(2, {});
+    const bastions = network.nodes.filter((node) => node.resourceKind === 'bastion');
+    expect(bastions).toHaveLength(1);
+    expect(network.nodes.find((node) => node.id === bastions[0].parentId)?.kind).toBe('subnet');
   }, 30_000);
 
   it('exports the chosen endpoints, table and flows after rendering a clean overview', () => {

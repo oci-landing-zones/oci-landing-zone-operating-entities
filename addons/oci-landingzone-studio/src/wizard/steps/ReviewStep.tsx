@@ -27,6 +27,7 @@ import { downloadTextFile } from '../../export/download';
 import { validatePlatformContracts } from '../../services/platformValidation';
 import { reconcileExadata, validateExadataModel } from '../../services/exadata';
 import { exadataReadiness, platformReadiness } from '../../services/platformReadiness';
+import { baseBudgetAlertError, validateCostGovernance } from '../../services/costGovernance';
 import { validateNotificationEmails } from '../../services/notificationEmails';
 import { validateRemotePeering } from '../../services/remotePeering';
 import { validateRegionalDeployment } from '../../services/regionalDeployment';
@@ -125,10 +126,12 @@ export default function ReviewStep({ designName, getDiagram, diagramReady = true
   const exacs = exadataReadiness(model, 'exacs');
   const contractErrors = useMemo(() => {
     const shortNameError = regionShortNameError(model.foundation.regionShortName);
+    const budgetError = baseBudgetAlertError(model);
     return [...new Set([
       ...(shortNameError ? [shortNameError] : []),
+      ...(budgetError ? [budgetError] : []),
       ...validatePlatformContracts(model), ...validateExadataModel(model),
-      ...validateBastion(model),
+      ...validateBastion(model), ...validateCostGovernance(model),
       ...validateNotificationEmails(model.foundation.notifications, regional),
       ...validateHybridConnectivity(model), ...validateRemotePeering(model), ...validateRegionalDeployment(model),
       ...platformReadiness(model, 'oke_simple').errors,

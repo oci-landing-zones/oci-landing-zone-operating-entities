@@ -5,6 +5,9 @@ import { defaultDrPlatformCidrs, drRegionOptions, type DrDesignDraft } from './d
 import { normalizeCidr, overlaps, validateSubnetCidr, validateVcnCidr } from './cidr';
 import { notificationEmailError, validateNotificationEmails } from './notificationEmails';
 import { drPlatformNotificationScopes } from './disasterRecoveryNotifications';
+import { validateCostGovernance } from './costGovernance';
+import { regionalCostGovernanceConfig } from './regionalCostGovernance';
+import { costCenterCoverage, costCenterCoverageError } from './costCenterCoverage';
 import { deploymentReadme } from './deployment';
 
 type EnvironmentConfig = Omit<EnvConfigEntry, 'project_network'> & { project_network?: EnvConfigEntry['project_network'] };
@@ -136,6 +139,16 @@ export function buildDrFileConfigs(model: LzModel, draft: DrDesignDraft): { home
     const id = generic ? `shared:${generic.id}` : `extension:shared:${key}`;
     if (selected.has(id)) dr.shared_platforms[key] = platformEntry(entry, id);
   }
+  if (model.foundation.costGovernance) {
+    const tagEnvironments = model.environments.filter((env) => Object.hasOwn(dr.environments, envNames.get(env.name.trim())!))
+      .map((env) => ({ ...env, name: envNames.get(env.name.trim())! }));
+    const tagProjects = model.projects.flatMap((project) => tagEnvironments.filter((env) => project.environments === 'all' || project.environments.includes(env.id))
+      .map((env) => ({ ...project, id: `${project.id}:${env.id}`, name: draft.projectNames?.[env.id]?.[project.id]?.trim() || project.name, environments: [env.id] })));
+    const projectOrigins = Object.fromEntries(model.projects.flatMap((project) => tagEnvironments.map((env) => [`${project.id}:${env.id}`, project.id])));
+    dr.cost_governance = regionalCostGovernanceConfig(model, { environments: tagEnvironments, projects: tagProjects }, projectOrigins);
+  } else {
+    delete dr.cost_governance;
+  }
   validateNetworks(home);
   validateNetworks(dr, vcnRanges(home));
   if (draft.rpcEnabled) {
@@ -152,6 +165,8 @@ function findRpcKeys(value: unknown): string[] {
 }
 
 export async function generateDrFileBundle(model: LzModel, draft: DrDesignDraft, onProgress?: (message: string) => void): Promise<Record<string, string>> {
+  const issues = validateCostGovernance(model);
+  if (issues.length) throw new Error(issues.join('\n'));
   const { home, dr } = buildDrFileConfigs(model, draft);
   const { generateFromConfigCode } = await import('../generator/generate');
   const serialize = (config: RegionalFileConfig) => `${JSON.stringify(config, null, 2)}\n`;
@@ -166,6 +181,12 @@ export async function generateDrFileBundle(model: LzModel, draft: DrDesignDraft,
   onProgress?.('Generating Stack 2 · DR…');
   const drConfig = serialize(dr);
   const drFiles = await generateFromConfigCode(drConfig);
+  if (model.foundation.costGovernance && model.foundation.costGovernance.tagsEnabled !== false) {
+    for (const files of [homeFiles, drFiles]) {
+      const error = costCenterCoverageError(costCenterCoverage(files), model);
+      if (error) throw new Error(error);
+    }
+  }
   return {
     ...Object.fromEntries(Object.entries({ 'config.jsonnet': homeConfig, ...homeFiles,
       'README.txt': deploymentReadme(home, Object.keys(homeFiles)) }).map(([name, body]) => [`Home/${name}`, body])),

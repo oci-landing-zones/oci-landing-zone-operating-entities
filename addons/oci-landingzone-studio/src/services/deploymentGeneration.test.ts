@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyLzModel } from '../model/defaults';
 import { generateDeploymentFiles, type DeploymentGenerationResult } from './deploymentGeneration';
 
+function modelWithBudgetRecipient() {
+  const model = emptyLzModel();
+  model.foundation.budgetAlertEmail = 'finops@example.test';
+  return model;
+}
+
 function installWorker() {
   const worker = {
     postMessage: vi.fn(),
@@ -16,9 +22,15 @@ function installWorker() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('deployment generation worker', () => {
+  it('asks for a budget recipient before generating a Home deployment', async () => {
+    const worker = installWorker();
+    await expect(generateDeploymentFiles({ model: emptyLzModel() }, new AbortController().signal)).rejects.toThrow(/budget/i);
+    expect(worker.postMessage).not.toHaveBeenCalled();
+  });
+
   it('forwards the request and releases the worker after receiving the files', async () => {
     const worker = installWorker();
-    const request = { model: emptyLzModel() };
+    const request = { model: modelWithBudgetRecipient() };
     const pending = generateDeploymentFiles(request, new AbortController().signal);
     const outputs = { config: '{}', files: { 'network.json': '{}' } };
 
@@ -32,7 +44,7 @@ describe('deployment generation worker', () => {
   it('terminates the worker when the request is cancelled', async () => {
     const worker = installWorker();
     const controller = new AbortController();
-    const pending = generateDeploymentFiles({ model: emptyLzModel() }, controller.signal);
+    const pending = generateDeploymentFiles({ model: modelWithBudgetRecipient() }, controller.signal);
 
     controller.abort();
 
@@ -42,7 +54,7 @@ describe('deployment generation worker', () => {
 
   it('releases the worker if its response cannot be deserialized', async () => {
     const worker = installWorker();
-    const pending = generateDeploymentFiles({ model: emptyLzModel() }, new AbortController().signal);
+    const pending = generateDeploymentFiles({ model: modelWithBudgetRecipient() }, new AbortController().signal);
 
     worker.onmessageerror?.();
 

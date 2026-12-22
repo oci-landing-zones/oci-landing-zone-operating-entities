@@ -152,6 +152,7 @@ describe('deployment downloads use the current factory', () => {
   it('keeps session keys in explicit artifacts while omitting them from the guide and browser cache', async () => {
     const model = emptyLzModel();
     model.foundation.notifications!.default = 'ops@example.com';
+    model.foundation.budgetAlertEmail = 'budget@example.test';
     const hybrid = model.hybridConnectivity = emptyHybridConnectivity();
     hybrid.customer_premises_equipments.office = { ip_address: '203.0.113.10' };
     hybrid.ipsecs.office = { ...newVpn('office'), remote_cidrs: ['172.20.0.0/16'] };
@@ -184,6 +185,7 @@ describe('deployment downloads use the current factory', () => {
   it.each(['Review', 'saved card'])('regenerates matching cached outputs for every %s download', async (surface) => {
     const model = emptyLzModel();
     model.foundation.notifications!.default = 'ops@example.com';
+    model.foundation.budgetAlertEmail = 'budget@example.test';
     const record = createLZ('Home', model).record!;
     controls.id = record.id;
     const config = serializeConfig(model);

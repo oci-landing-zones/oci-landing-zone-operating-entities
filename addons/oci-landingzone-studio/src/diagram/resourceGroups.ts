@@ -13,6 +13,9 @@ const LABELS: Record<ResourceKind, string> = {
   scanning: 'Vulnerability Scanning',
   notifications: 'Notifications',
   flowlogs: 'Flow Log Groups',
+  vaultkeys: 'Vault keys',
+  cloudguard: 'Cloud Guard',
+  securityzones: 'Security Zones',
   securityrecipes: 'Security Zone Recipes',
 };
 
@@ -25,6 +28,9 @@ const ICONS: Record<ResourceKind, string> = {
   scanning: '<path d="m18 3 13 5v11c0 8-7 14-13 17C12 33 5 27 5 19V8Z"/><path d="m12 17 4 4 8-9"/><circle cx="29" cy="29" r="8"/><path d="m35 35 7 7"/>',
   notifications: '<path d="M5 4h27v34H5Zm4 0V2h27v30m-23-1h5m-5-8h5m-5-8h5m8 16h4m-4-8h4m-4-8h4M36 13l6 4-6 4m0 8 6 4-6 4"/>',
   flowlogs: '<circle cx="28" cy="16" r="12"/><path d="m19 25-3-3L3 35l7 7 13-13-3-3m4-17h8m-8 5h8m-8 5h5"/>',
+  vaultkeys: '<circle cx="14" cy="16" r="9"/><circle cx="13" cy="14" r="2"/><path d="m21 22 17 16 3-4-4-4 2-3-3-3-3 2-8-8Z"/>',
+  cloudguard: '<path d="M12 32H10a8 8 0 0 1-1-16A12 12 0 0 1 32 13a9.5 9.5 0 0 1 3 18h-1"/><path d="m24 17 9 3v6c0 6-4 10-9 13-5-3-9-7-9-13v-6Z"/><path d="m20 27 3 3 5-6" fill="none"/>',
+  securityzones: '<path d="m22 3 16 6v12c0 10-7 16-16 21C13 37 6 31 6 21V9Z"/><path d="m14 22 6 6 11-13"/>',
   securityrecipes: '<path d="M4 14h29v27H4Z" stroke-dasharray="3 2"/><path d="m29 2 11 5v10c0 6-5 12-11 15-6-3-11-9-11-15V7Z"/><path d="M26 12v-2a3 3 0 0 1 6 0v2m-8 0h10v9H24Zm5 4v2"/>',
 };
 

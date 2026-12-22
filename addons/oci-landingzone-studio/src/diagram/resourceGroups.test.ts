@@ -14,7 +14,7 @@ describe('shared resource block rendering', () => {
     expect(narrow.height).toBeGreaterThan(narrow.bodyTop + 14 * (narrow.rows[0].lines.length - 1));
   });
 
-  it.each(['events', 'scanning', 'securityrecipes'] as const)('centres the %s icon and complete heading block, including wrapped headings', (kind) => {
+  it.each(['events', 'scanning', 'securityrecipes', 'securityzones', 'cloudguard', 'vaultkeys'] as const)('centres the %s icon and complete heading block, including wrapped headings', (kind) => {
     const layout = resourceGroupLayout(kind, [{ key: 'one', name: 'generated-name' }], 168);
     expect((layout.headingYs[0] + layout.headingYs.at(-1)!) / 2).toBe(layout.headerCenter);
     expect(layout.iconY + 12).toBe(layout.headerCenter);

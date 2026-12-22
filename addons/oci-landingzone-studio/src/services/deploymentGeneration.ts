@@ -1,4 +1,5 @@
 import type { LzModel } from '../model/types';
+import { baseBudgetAlertError } from './costGovernance';
 import type { DrDesignDraft } from './disasterRecoveryDesign';
 
 export type DeploymentGenerationRequest = {
@@ -13,6 +14,8 @@ export type DeploymentGenerationResult =
 
 export async function generateDeploymentFiles(request: DeploymentGenerationRequest, signal: AbortSignal): Promise<DeploymentFiles> {
   signal.throwIfAborted();
+  const budgetError = baseBudgetAlertError(request.model);
+  if (budgetError) throw new Error(budgetError);
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./deploymentGeneration.worker.ts', import.meta.url), { type: 'module' });
     const cleanup = () => {

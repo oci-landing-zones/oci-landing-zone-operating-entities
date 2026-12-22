@@ -72,23 +72,23 @@ describe('toDrawioXml', () => {
     expect(pages[1]).not.toContain('eu-amsterdam-1');
   });
 
-  it('embeds the exact resource block shown on the website at the model position and extent', () => {
+  it.each(['events', 'cloudguard', 'vaultkeys', 'securityzones'] as const)('embeds the same %s resource block as Studio at the model position and extent', (kind) => {
     const resourceItems = [{ key: 'added-by-generator', name: 'new-generated-resource<&>' }];
     const width = 180;
-    const height = resourceGroupLayout('events', resourceItems, width).height;
+    const height = resourceGroupLayout(kind, resourceItems, width).height;
     const group: DiagramModel['nodes'][number] = {
-      id: 'generated-events', kind: 'resourcegroup', label: 'Events', resourceKind: 'events', resourceItems,
+      id: 'generated-group', kind: 'resourcegroup', label: kind, resourceKind: kind, resourceItems,
       x: 16, y: 50, width, height, parentId: 'security',
     };
     const diagram: DiagramModel = { nodes: [
       { id: 'security', kind: 'compartment', label: 'Generated security compartment', x: 0, y: 0, width: 220, height: height + 80 }, group,
     ], edges: [] };
     const xml = toDrawioXml(diagram);
-    const encoded = xml.match(/id="generated-events"[^>]*image=data:image\/svg\+xml,([^;]+);/)?.[1];
+    const encoded = xml.match(/id="generated-group"[^>]*image=data:image\/svg\+xml,([^;]+);/)?.[1];
     expect(encoded).toBeDefined();
-    expect(decodeURIComponent(encoded!)).toBe(resourceGroupSvg('events', resourceItems, width));
+    expect(decodeURIComponent(encoded!)).toBe(resourceGroupSvg(kind, resourceItems, width));
     expect(xml).toContain(`x="16" y="50" width="180" height="${height}"`);
-    expect(xml).toMatch(/id="generated-events"[^>]*parent="security"/);
+    expect(xml).toMatch(/id="generated-group"[^>]*parent="security"/);
   });
 
   function valueAttributes(xml: string): string[] {

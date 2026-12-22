@@ -11,6 +11,7 @@ beforeAll(() => setAssetLoader(async () => ({ wasmBinary: readFileSync(resolve('
 
 function design() {
   const model = emptyLzModel();
+  model.foundation.budgetAlertEmail = 'finance@example.test';
   model.foundation.notifications = { useSingleRecipient: true, default: 'home@example.com', cloudguard: '', iam: '', network: '', security: '' };
   const draft = { ...createDrDraft(model), region: 'eu-amsterdam-1', regionConfirmed: true, hubAdded: true, hubNetwork: createDrHubNetwork(model.network.hubKind) };
   draft.notifications = { ...model.foundation.notifications, default: 'dr@example.com' };
@@ -38,7 +39,10 @@ describe('DR file generation', () => {
     const { model, draft } = design();
     const files = await generateDrFileBundle(model, draft);
     expect(files['Home/config.jsonnet']).toBeDefined();
-    expect(files['DR/config.jsonnet']).toBeDefined();
+    expect(JSON.parse(files['Home/config.jsonnet']).cost_governance).toMatchObject({
+      default_budget_recipent_emails: ['finance@example.test'], budgets: { 'BUDGET-LANDINGZONE-KEY': {} },
+    });
+    expect(JSON.parse(files['DR/config.jsonnet'])).not.toHaveProperty('cost_governance');
     expect(files['Home/iam.json']).toBeDefined();
     expect(files['Home/governance.json']).toBeDefined();
     expect(files['DR/iam.json']).toBeUndefined();

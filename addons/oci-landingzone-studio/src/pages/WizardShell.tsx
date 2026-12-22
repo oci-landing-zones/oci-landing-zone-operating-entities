@@ -102,9 +102,10 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
   const debugClicks = React.useRef(EMPTY_DEBUG_SEQUENCE);
   const [diagramOpts, setDiagramOpts] = React.useState<DiagramOptions>({});
   const formPanel = React.useRef<HTMLDivElement>(null);
-  const activeStepLabel = STEP_PROGRESS_LABELS[activeStep]
-    ?? WIZARD_STEPS.find((s) => s.id === activeStep)?.label
-    ?? '';
+  const stepName = WIZARD_STEPS.find((step) => step.id === activeStep)!.label;
+  const activeStepLabel = STEP_PROGRESS_LABELS[activeStep] ?? stepName;
+  const diagramTitle = `${stepName === 'Hub Network' ? 'Network' : stepName} diagram`;
+  const allowDiagramZoom = activeStep !== 1;
 
   // Changing step should start at the top, not wherever the previous step was scrolled.
   React.useEffect(() => {
@@ -324,7 +325,8 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                 }}
                 style={{ display: 'grid', gap: 14, alignContent: 'start' }}>
                 {activeStep === 1 ? (
-                  <FoundationStep name={name} onNameChange={onNameChange} onNameBlur={onNameBlur} nameError={nameError} />
+                  <FoundationStep name={name} onNameChange={onNameChange} onNameBlur={onNameBlur} nameError={nameError}
+                    uncoveredCostResources={routing.status === 'ready' && snapshot?.model === model ? snapshot.preview.uncoveredCostResources : undefined} />
                 ) : activeStep === 2 ? (
                   <HubNetworkStep />
                 ) : activeStep === 3 ? (
@@ -340,11 +342,11 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
 
             {showDiagram && (
               <ReactFlowProvider>
-              <section className="studio-diagram-panel" style={layout.panel}>
+              <section className="studio-diagram-panel" aria-labelledby="wizard-diagram-title" style={layout.panel}>
                 <div style={layout.panelAccent} />
                 <div style={layout.diagramHeader}>
                   <div className="studio-info-heading" style={{ marginBottom: 0 }}>
-                    <h2 style={layout.diagramTitle}>Network diagram</h2>
+                    <h2 id="wizard-diagram-title" style={layout.diagramTitle}>{diagramTitle}</h2>
                     {flowLayer && <InfoButton title="Routing tables and flows"><p>Tables come from the current Blueprint Factory configuration. Dynamic DRG rows preview the routes allowed by its import distributions. Remote peering routes are expectations based on the remote CIDRs you supplied.</p><p>This is a configuration preview, not live OCI routing state. The packet follows the network connection lines and briefly highlights the rule used at each hop.</p></InfoButton>}
                   </div>
                   {viewMode === 'split' && supportsFlowTracing && flowStepReached && (
@@ -352,7 +354,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                       Show network flows ⤢
                     </button>
                   )}
-                  <DiagramZoomControls disabled={!diagram || routing.pending} />
+                  {allowDiagramZoom && <DiagramZoomControls disabled={!diagram || routing.pending} />}
                 </div>
                 {!showForm && previewError}
                 {!!diagram?.flowErrors?.length && <div style={{ margin: '0 20px 12px' }}>
@@ -361,7 +363,7 @@ function WizardBody({ name, onNameChange, onNameBlur, nameError, saveState, save
                 <div className="studio-diagram-canvas" aria-busy={routing.pending} data-preview-state={diagramStatus}
                   style={layout.diagramCanvas}>
                   {diagram ? <div style={{ height: '100%' }} inert={routing.pending || undefined}>
-                      <LzDiagram diagram={diagram} options={effectiveOpts} onOptionsChange={flowLayer ? setDiagramLayers : undefined} flowSteps={flowSteps} showFlowControl={supportsFlowTracing} flowHint={flowHint} flowFocus={flowsOpen ? flowFocus : null}
+                      <LzDiagram diagram={diagram} allowZoom={allowDiagramZoom} options={effectiveOpts} onOptionsChange={flowLayer ? setDiagramLayers : undefined} flowSteps={flowSteps} showFlowControl={supportsFlowTracing} flowHint={flowHint} flowFocus={flowsOpen ? flowFocus : null}
                         onFlowSelect={flowsOpen ? selectFlow : undefined} onFlowHover={(group) => setFlowFocus(group ? { group } : null)} />
                   </div> : <div role="status" style={{ height: '100%', display: 'grid', placeItems: 'center', color: oracle.textMuted, fontSize: 13 }}>
                     {diagramStatus === 'error' ? 'Diagram unavailable' : routing.deferred ? 'Complete the network fields to prepare the diagram.' : 'Preparing diagram…'}

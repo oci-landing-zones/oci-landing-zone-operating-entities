@@ -4,7 +4,7 @@ import { emptyLzModel } from '../model/defaults';
 import { generateOutputs } from './generate';
 import { generatePreview } from './preview';
 import { setAssetLoader } from './jsonnetVm';
-import { extractGeneratedResources } from '../services/generatedResources';
+import { extractGeneratedResources, foundationResourceGroups } from '../services/generatedResources';
 import { newPlatform } from '../services/platforms';
 import * as virtualFs from './virtualFs';
 import { defaultBastion } from '../services/bastion';
@@ -28,9 +28,9 @@ describe('canonical diagram preview', () => {
     expect(network).toEqual(outputs['network.json']);
     expect(inventory).toEqual(extractGeneratedResources(outputs, outputs['iam.json'].compartments_configuration));
     if (cisLevel === 2) {
-      expect([...new Set(inventory.groups.map((group) => group.kind))].sort()).toEqual(['bastion', 'events', 'flowlogs', 'notifications', 'scanning', 'securityrecipes', 'vault']);
+      expect([...new Set(foundationResourceGroups(inventory).map((group) => group.kind))].sort()).toEqual(['bastion', 'cloudguard', 'events', 'flowlogs', 'notifications', 'scanning', 'securityrecipes', 'securityzones', 'vault', 'vaultkeys']);
       expect(inventory.groups.find((group) => group.kind === 'vault')?.items).toEqual([{ key: 'VLT-LZ-SHARED-SECURITY-KEY', name: 'vlt-lz-shared-security' }]);
-      expect(inventory.groups.find((group) => group.compartmentKey === 'TENANCY-ROOT')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
+      expect(inventory.groups.find((group) => group.compartmentKey === 'TENANCY-ROOT' && group.kind === 'events')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
     }
     const group = inventory.groups.find((entry) => entry.kind === 'bastion')!;
     expect(group.items).toEqual(Object.entries(security.bastions).map(([key, value]) => ({ key,
@@ -47,7 +47,7 @@ describe('canonical diagram preview', () => {
     expect(decodeURIComponent(encoded!)).toBe(resourceGroupSvg('bastion', group.items, node.width));
   }, 60_000);
 
-  it('matches the selected deployable final artifacts and produces all six CIS2 resource families', async () => {
+  it('matches the selected deployable final artifacts and produces the CIS2 resource families', async () => {
     const model = emptyLzModel();
     const preview = await generatePreview(model);
     const generated = await generateOutputs(model);
@@ -55,9 +55,10 @@ describe('canonical diagram preview', () => {
     const outputs = Object.fromEntries(Object.entries(generated.files).map(([name, value]) => [name, JSON.parse(value)]));
     expect(preview.network).toEqual(outputs['network.json']);
     expect(preview.inventory).toEqual(extractGeneratedResources(outputs, outputs['iam.json'].compartments_configuration));
+    expect([...new Set(foundationResourceGroups(preview.inventory).map((group) => group.kind))].sort()).toEqual(['cloudguard', 'events', 'flowlogs', 'notifications', 'scanning', 'securityrecipes', 'securityzones', 'vault', 'vaultkeys']);
     expect([...new Set(preview.inventory.groups.map((group) => group.kind))].sort()).toEqual(['events', 'flowlogs', 'notifications', 'scanning', 'securityrecipes', 'vault']);
     expect(preview.inventory.groups.find((group) => group.kind === 'vault')?.items).toEqual([{ key: 'VLT-LZ-SHARED-SECURITY-KEY', name: 'vlt-lz-shared-security' }]);
-    expect(preview.inventory.groups.find((group) => group.compartmentKey === 'TENANCY-ROOT')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
+    expect(preview.inventory.groups.find((group) => group.compartmentKey === 'TENANCY-ROOT' && group.kind === 'events')?.items.map((item) => item.name)).toContain('rul-lz-notify-on-iam-changes');
   }, 60_000);
 
   it('uses canonical CIS1 conditions instead of showing CIS2 vaults', async () => {
