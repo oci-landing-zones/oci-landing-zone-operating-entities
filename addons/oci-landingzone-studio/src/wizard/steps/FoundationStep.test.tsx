@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { emptyLzModel } from '../../model/defaults';
+import { defaultCostGovernance } from '../../services/costGovernance';
 import { WizardProvider } from '../wizardContext';
 import FoundationStep from './FoundationStep';
 import type { LzModel } from '../../model/types';
@@ -151,6 +152,8 @@ describe('observability fields', () => {
     expect(html).toMatch(/type="checkbox"[^>]*checked/);
     expect(html).toMatch(/id="lz-observability-default"[^>]*required/);
     expect(html).toContain('Enter at least one notification email address.');
+    expect(html.indexOf('Use the same recipients for all topics')).toBeGreaterThan(html.indexOf('id="lz-observability-default"'));
+    expect(html.indexOf('Cloud Guard, IAM, Network and Security topics.')).toBeGreaterThan(html.indexOf('Use the same recipients for all topics'));
     expect(html).not.toContain('id="lz-observability-cloudguard"');
   });
   it('keeps the switch above topic inputs when separate recipients are selected', () => {
@@ -166,6 +169,39 @@ describe('observability fields', () => {
   it('clears the field error for a valid shared recipient', () => {
     const model = emptyLzModel();
     model.foundation.notifications!.default = 'ops@example.com';
-    expect(render(model)).not.toContain('role="alert"');
+    expect(render(model)).not.toContain('id="lz-observability-default-error"');
+  });
+});
+
+describe('Foundation budget alert recipients', () => {
+  it('requires an address below the Governance help when customization is off', () => {
+    const model = emptyLzModel();
+    const html = render(model);
+    expect(html.indexOf('id="foundation-budget-alert-email"')).toBeGreaterThan(html.indexOf('id="foundation-governance-intro"'));
+    const field = html.match(/<input id="foundation-budget-alert-email"[^>]+>/)?.[0];
+    expect(field).toContain('required');
+    expect(field).toContain('value=""');
+    expect(field).toContain('placeholder="ops@example.com"');
+    expect(html).toMatch(/id="foundation-budget-alert-email-error"[^>]*><div>Enter one or more email addresses for budget alerts, separated by commas\./);
+    expect(field).toContain('aria-invalid="true"');
+    expect(field).toContain('foundation-budget-alert-email-error');
+    model.foundation.budgetAlertEmail = 'finance@example.com, ops@example.com';
+    expect(render(model)).not.toContain('id="foundation-budget-alert-email-error"');
+    model.foundation.budgetAlertEmail = 'invalid';
+    expect(render(model)).toContain('id="foundation-budget-alert-email-error"');
+  });
+
+  it('provides one shared field with Governance on and hides the field in DR', () => {
+    const model = emptyLzModel();
+    model.foundation.costGovernance = { ...defaultCostGovernance(), recipients: 'ops@example.com, finance@example.com' };
+    const html = render(model);
+    expect(html).not.toContain('id="foundation-budget-alert-email"');
+    expect(html).toContain('id="cost-budget-shared-email"');
+    expect(html).toMatch(/id="cost-budget-shared-email-help"[^>]*>Enter one or more email addresses for budget alerts, separated by commas\./);
+    expect(html).not.toContain('id="cost-budget-shared-email-error"');
+    model.foundation.stackScope = 'regional';
+    const regional = render(model);
+    expect(regional).not.toContain('id="foundation-budget-alert-email"');
+    expect(regional).not.toContain('id="cost-budget-shared-email"');
   });
 });

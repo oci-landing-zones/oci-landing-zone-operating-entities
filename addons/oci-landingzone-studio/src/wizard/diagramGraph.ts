@@ -2,6 +2,11 @@ import { buildGraph } from '../diagram/buildGraph';
 import { withFlowFocus } from '../diagram/flowFocus';
 import type { DiagramModel, DiagramOptions, LzModel } from '../model/types';
 import type { DiagramPreview } from '../services/diagramPreview.worker';
+import { foundationResourceGroups, type ResourceKind } from '../services/generatedResources';
+
+const foundationSecurity = new Set<ResourceKind>([
+  'bastion', 'cloudguard', 'vault', 'vaultkeys', 'scanning', 'securityrecipes', 'securityzones',
+]);
 
 /** Review exports the full static routing design independently of live view choices. */
 export const REVIEW_DIAGRAM_OPTIONS: DiagramOptions = {
@@ -22,7 +27,11 @@ export function createDiagramGraph(model: LzModel, preview: DiagramPreview) {
     const key = JSON.stringify([step, layers]);
     let diagram = graphs.get(key);
     if (!diagram) {
-      diagram = buildGraph(model, step, layers, undefined, preview.tables, preview.inventory);
+      const foundation = step === 1;
+      const inventory = foundation
+        ? { ...preview.inventory, groups: foundationResourceGroups(preview.inventory).filter((group) => foundationSecurity.has(group.kind)) }
+        : preview.inventory;
+      diagram = buildGraph(model, step, layers, foundation ? { foundation } : undefined, preview.tables, inventory);
       if (graphs.size === 2) graphs.delete(graphs.keys().next().value!);
       graphs.set(key, diagram);
     }

@@ -29,6 +29,8 @@
 import type { HubKind, LzModel, PlatformConfig } from '../model/types';
 import { envNetworkDefaults } from '../model/defaults';
 import { platformSubnetsForEnv, platformVcnForEnv } from './platforms';
+import { activeProjectNames, baseBudgetConfig, budgetRecipientError, costGovernanceConfig } from './costGovernance';
+import { regionalCostGovernanceConfig } from './regionalCostGovernance';
 import { exadataEntries } from './exadata';
 import { bastionClientCidrs } from './bastion';
 import { hybridConfig, stripInlineSecrets } from './hybridConnectivity';
@@ -49,6 +51,7 @@ export interface EnvConfigEntry {
 }
 
 export interface LzConfig {
+  cost_governance?: import('./costGovernance').CostGovernanceConfig;
   bastion?: { client_cidr_block_allow_list: string[]; max_session_ttl_in_seconds: number };
   stack_scope?: 'complete' | 'regional';
   dr_region?: string;
@@ -137,8 +140,18 @@ function platformEntryFor(platform: PlatformConfig, envId: string, index: number
   return { network, extension: { type: platform.type } };
 }
 
+function governanceSettings(model: LzModel): LzConfig['cost_governance'] {
+  const { costGovernance, stackScope, budgetAlertEmail } = model.foundation;
+  if (costGovernance) return stackScope === 'regional'
+    ? regionalCostGovernanceConfig(model)
+    : costGovernanceConfig(costGovernance, activeProjectNames(model), model);
+  if (stackScope === 'regional' || !budgetAlertEmail || budgetRecipientError(budgetAlertEmail)) return undefined;
+  return baseBudgetConfig(budgetAlertEmail);
+}
+
 export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
   const f = model.foundation;
+  const governance = governanceSettings(model);
   const notification_emails: NonNullable<LzConfig['notification_emails']> = {};
   const singleRecipient = f.notifications?.useSingleRecipient ?? Boolean(f.notifications?.default);
   for (const topic of (singleRecipient ? ['default'] : ['cloudguard', 'iam', 'network', 'security']) as Array<keyof NonNullable<LzConfig['notification_emails']>>) {
@@ -221,6 +234,7 @@ export function buildConfig(model: LzModel, includeExadata = true): LzConfig {
     region: f.region,
     region_short_name: f.regionShortName,
     cis_level: f.cisLevel,
+    ...(governance && { cost_governance: governance }),
     ...(Object.keys(notification_emails).length ? { notification_emails } : {}),
     hub: {
       kind: model.network.hubKind,
@@ -399,6 +413,7 @@ export function serializeConfig(model: LzModel, upToStep = Infinity, redactSecre
     `  region: ${quote(c.region)},`,
     `  region_short_name: ${quote(c.region_short_name)},`,
     `  cis_level: ${c.cis_level},`,
+    ...(c.cost_governance ? [`  cost_governance: ${jsonnetValue(c.cost_governance)},`] : []),
     ...(c.stack_scope ? [`  stack_scope: ${quote(c.stack_scope)},`] : []),
     ...(c.dr_region ? [`  dr_region: ${quote(c.dr_region)},`] : []),
     ...(c.notification_emails ? [`  notification_emails: ${jsonnetValue(c.notification_emails)},`] : []),

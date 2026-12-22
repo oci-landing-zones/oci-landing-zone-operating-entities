@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { emptyLzModel } from '../model/defaults';
+import { defaultCostGovernance } from '../services/costGovernance';
 import { getLZ } from '../services/lzStore';
 import { buildGraph } from '../diagram/buildGraph';
 import { useDiagramPreview } from '../wizard/useDiagramPreview';
@@ -22,6 +23,45 @@ beforeEach(() => {
   }));
 });
 
+describe('Foundation governance section', () => {
+  function renderFoundation(model: ReturnType<typeof emptyLzModel>) {
+    vi.mocked(getLZ).mockReturnValue({ id: 'test', name: 'Test design', createdAt: '', updatedAt: '', model });
+    vi.mocked(buildGraph).mockReturnValue({ nodes: [], edges: [] });
+    return renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test']}>
+      <Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes>
+    </MemoryRouter>);
+  }
+
+  it.each([false, true])('shows governance before Bastion with its controls enabled: %s', (enabled) => {
+    const model = emptyLzModel();
+    if (enabled) model.foundation.costGovernance = defaultCostGovernance();
+    const html = renderFoundation(model);
+    expect(html).toContain('>Foundation diagram</h2>');
+    const bastion = html.indexOf('id="foundation-bastion-title"');
+    expect(bastion).toBeGreaterThan(-1);
+    const governance = html.indexOf('id="foundation-governance-title"');
+    expect(governance).toBeGreaterThan(-1);
+    expect(bastion).toBeGreaterThan(governance);
+    const toggle = html.match(/<button[^>]*aria-label="Enable Governance"[^>]*>/)?.[0];
+    expect(toggle).toContain('role="switch"');
+    expect(toggle).toContain(`aria-checked="${enabled}"`);
+    expect(html.includes('aria-label="Configure and enforce FinOps tags"')).toBe(enabled);
+    expect(html.includes('id="cost-budgets-title"')).toBe(enabled);
+  });
+
+  it('omits the Home-owned governance panel for a regional design', () => {
+    const model = emptyLzModel();
+    model.foundation.stackScope = 'regional';
+    model.foundation.costGovernance = defaultCostGovernance();
+    const html = renderFoundation(model);
+    expect(html).toContain('id="lz-region-short-name"');
+    expect(html).not.toContain('id="foundation-governance-title"');
+    expect(html).not.toContain('aria-label="Enable Governance"');
+    expect(html).not.toContain('id="cost-budgets-title"');
+    expect(html).not.toContain('aria-label="Configure and enforce FinOps tags"');
+  });
+});
+
 describe('diagram layout error recovery', () => {
   it('shows generation errors in the form while rendering the previous complete diagram', () => {
     const previous = emptyLzModel();
@@ -34,7 +74,7 @@ describe('diagram layout error recovery', () => {
     const html = renderToStaticMarkup(<MemoryRouter initialEntries={['/lz/test']}>
       <Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes>
     </MemoryRouter>);
-    expect(buildGraph).toHaveBeenLastCalledWith(previous, expect.anything(), expect.anything(), undefined, [], { compartments: [], groups: [] });
+    expect(buildGraph).toHaveBeenLastCalledWith(previous, 1, expect.anything(), { foundation: true }, [], { compartments: [], groups: [] });
     expect(html).toContain('Remote networks are required.');
     expect(html).toContain('react-flow');
     expect(html).toContain('id="diagram-preview-error" class="field-error" aria-live="polite"');
@@ -58,6 +98,7 @@ describe('diagram layout error recovery', () => {
       <Routes><Route path="/lz/:id" element={<WizardShell />} /></Routes>
     </MemoryRouter>);
     expect(html).toContain('Review your landing zone');
+    expect(html).toContain('>Review diagram</h2>');
     expect(html).toContain('new_extension.json');
     expect(html).not.toContain('id="lz-region-short-name"');
   });

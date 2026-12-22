@@ -460,9 +460,10 @@ export function DiagramZoomControls({ disabled = false }: { disabled?: boolean }
   );
 }
 
-export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps, showFlowControl = true, flowHint, flowFocus, onFlowSelect, onFlowHover, minZoom = 0.05 }: {
+export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps, showFlowControl = true, flowHint, flowFocus, onFlowSelect, onFlowHover, minZoom = 0.05, allowZoom = true }: {
   diagram: DiagramModel;
   minZoom?: number;
+  allowZoom?: boolean;
   options?: DiagramOptions;
   onOptionsChange?: (next: DiagramOptions) => void;
   /** Per-flow packet step: null/absent = auto-play, a number = that 0-based hop. */
@@ -497,8 +498,8 @@ export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps
   }, []);
   useEffect(() => {
     if (!cooperative || !container.current) return;
-    return attachCooperativeGestures(container.current, { getViewport, setViewport, onHint: showGestureHint, minZoom, maxZoom: 4 });
-  }, [cooperative, getViewport, setViewport, showGestureHint, minZoom]);
+    return attachCooperativeGestures(container.current, { getViewport, setViewport, onHint: showGestureHint, minZoom, maxZoom: 4, allowZoom });
+  }, [cooperative, getViewport, setViewport, showGestureHint, minZoom, allowZoom]);
   useEffect(() => () => clearTimeout(hintTimer.current), []);
   // Flow overlay inputs: the waypoint edges + the diagram's outer bounds.
   const flowEdges = useMemo(() => diagram.edges.filter((e) => !!e.waypoints), [diagram]);
@@ -590,7 +591,8 @@ export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps
   const lastFitKey = useRef('');
   useLayoutEffect(() => {
     if (paneWidth <= 0 || paneHeight <= 0 || !viewportInitialized || !modelBounds.width || !modelBounds.height) return;
-    const key = `${layoutKey}|${Math.round(paneHeight)}|${flowKey}|${flowBoundsKey}`;
+    const fixedView = allowZoom ? '' : [modelBounds.x, modelBounds.y, modelBounds.width, modelBounds.height].join(':');
+    const key = `${layoutKey}|${Math.round(paneHeight)}|${flowKey}|${flowBoundsKey}|${fixedView}`;
     if (framed && key === lastFitKey.current) return;
     lastFitKey.current = key;
     // Model bounds are already final; fit them before revealing the first frame.
@@ -600,7 +602,7 @@ export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps
     void setViewport(viewport, { duration: framed ? (flowBounds ? 350 : 250) : 0 })
       .then(() => { if (!cancelled && !framed) setFramed(true); });
     return () => { cancelled = true; };
-  }, [layoutKey, flowKey, flowBoundsKey, flowBounds, paneWidth, paneHeight, viewportInitialized, framed, modelBounds, setViewport, minZoom]);
+  }, [layoutKey, flowKey, flowBoundsKey, flowBounds, paneWidth, paneHeight, viewportInitialized, framed, modelBounds, setViewport, minZoom, allowZoom]);
 
   return (
     <RtContext.Provider value={toggleTables}>
@@ -618,10 +620,11 @@ export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps
       onPaneClick={() => { if (options?.focusFlow) onFlowSelect?.(null); }}
       nodesDraggable={false}
       nodesConnectable={false}
-      zoomOnScroll={!cooperative}
-      preventScrolling={!cooperative || modifierPressed}
-      zoomActivationKeyCode={cooperative ? ZOOM_KEYS : undefined}
-      zoomOnDoubleClick={!cooperative}
+      zoomOnScroll={allowZoom && !cooperative}
+      zoomOnPinch={allowZoom}
+      preventScrolling={allowZoom && (!cooperative || modifierPressed)}
+      zoomActivationKeyCode={allowZoom ? (cooperative ? ZOOM_KEYS : undefined) : null}
+      zoomOnDoubleClick={allowZoom && !cooperative}
       minZoom={minZoom}
       maxZoom={4}
       proOptions={{ hideAttribution: true }}
@@ -639,14 +642,14 @@ export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps
             onSelect={onFlowSelect} onHover={onFlowHover} onRulesChange={setActiveRules} />
         </ViewportPortal>
       )}
-      <MiniMap
+      {allowZoom && <MiniMap
         nodeColor={miniMapNodeColor}
         nodeStrokeColor={oracle.ink}
         nodeStrokeWidth={2}
         pannable={!cooperative}
         zoomable={!cooperative}
         style={{ width: 140, height: 96, border: `1px solid ${oracle.border}`, borderRadius: 6, pointerEvents: cooperative ? 'none' : undefined }}
-      />
+      />}
       {onOptionsChange && (
         <Panel position="top-right" className="diagram-layer-controls">
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: 'calc(100vw - 64px)' }}>
@@ -685,9 +688,9 @@ export default function LzDiagram({ diagram, options, onOptionsChange, flowSteps
         </Panel>
       )}
     </ReactFlow>
-    {cooperative && gestureHint && <div className="diagram-gesture-hint" role="status">
+    {cooperative && gestureHint && (allowZoom || gestureHint === 'touch') && <div className="diagram-gesture-hint" role="status">
       {gestureHint === 'touch'
-        ? 'Use two fingers to move the diagram. Pinch to zoom.'
+        ? (allowZoom ? 'Use two fingers to move the diagram. Pinch to zoom.' : 'Use two fingers to move the diagram.')
         : `Hold ${navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'} and scroll to zoom the diagram.`}
     </div>}
     </div>

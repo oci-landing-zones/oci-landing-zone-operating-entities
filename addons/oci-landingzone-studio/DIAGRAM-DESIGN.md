@@ -4,7 +4,7 @@ The diagram presents the generated landing zone as a readable architecture drawi
 
 ## Composition
 
-- Foundation is a compartment overview. Environment cards use content-measured, readable widths and one vertical column. Cards share the same left edge and stack in configuration order with a 12px gap and their actual content heights.
+- Foundation shows compartments and their generated resources. Cloud Guard and Security Zones appear directly below their owning compartment or tenancy header, above child compartments. Environment cards use content-measured, readable widths and one vertical column. Cards share the same left edge and stack in configuration order with a 12px gap and their actual content heights.
 - Shared network, security and platform compartments have equal widths and align on the same left edge. Their heights follow their contents. Shared and environment sections align at the top.
 - Environment cards in the same view have equal widths. Generated child compartments reserve enough space for their resource groups before the cards are positioned.
 - Network views retain the hub, attachment and environment topology. Route-table lanes and connector channels reserve their own space. A height limit must never hide real networks, routes or generated resources.
@@ -23,7 +23,7 @@ The diagram presents the generated landing zone as a readable architecture drawi
 
 ## Routing and updates
 
-- An enabled OCI Bastion appears once inside its generated hub management subnet and VCN, including in Foundations. This is network placement; its IAM compartment remains shared security in the generated configuration. An external operator connects to the managed service through a dynamic SSH session. Do not draw a separate shared-security service block, invent an endpoint IP or show a Bastion VM. The flow stage adds destination previews.
+- Foundation shows an enabled OCI Bastion once in its security compartment. Network views show Bastion in its hub management subnet and VCN, with an external operator connecting through a dynamic SSH session. The flow stage adds destination previews.
 - Bastion route choices use generated private subnet associations from project, environment-platform and shared-platform networks, including designs with project networking disabled. Platforms without generated subnets have no invented destination. Attachment-to-VCN references and matched route rows determine the path in both the live graph and Draw.io.
 - The external operator uses an unboxed teal laptop glyph, a bold workstation label and a secondary connection caption. A connected cloud labelled Internet makes its external access location explicit. Studio and Draw.io share the same SVG and source connector geometry; it must not resemble a deployed compartment or VM.
 - Bastion flows are labelled route previews. Their details require session, target NSG/security-rule and firewall-policy validation and state that routed spoke access is beyond Oracle's documented Bastion VCN boundary. A missing route, unresolved attachment or route that ends at an Internet gateway cannot be shown as delivery to the private target.

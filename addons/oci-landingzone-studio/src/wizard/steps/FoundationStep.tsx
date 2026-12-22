@@ -10,6 +10,7 @@ import { useWizard } from '../wizardContext';
 import Switch from '../../components/Switch';
 import DeleteButton from '../../components/DeleteButton';
 import FieldError from '../../components/FieldError';
+import BudgetEmailHint from './BudgetEmailHint';
 import InfoButton from '../../components/InfoButton';
 import { configKeyError, fieldErrorProps } from '../../services/fieldErrors';
 import { createModelId, envNetworkDefaults } from '../../model/defaults';
@@ -24,6 +25,9 @@ import {
 import type { Environment, FoundationConfig, OneOeNotifications } from '../../model/types';
 import { s as form } from './networkEditorStyles';
 import BastionSettings from './BastionSettings';
+import GovernanceStep from './GovernanceStep';
+import { activeProjectNames, budgetRecipientError, defaultCostGovernance, setFinOpsTagsEnabled } from '../../services/costGovernance';
+import type { UncoveredCostResource } from '../../services/costCenterCoverage';
 
 const s: Record<string, React.CSSProperties> = {
   col:     form.col,
@@ -56,15 +60,18 @@ const topicHelp: Record<Exclude<keyof OneOeNotifications, 'default' | 'useSingle
   security: 'Security events and alarms for audit and infrastructure resources.',
 };
 
-export default function FoundationStep({ name, onNameChange, onNameBlur, nameError }: {
+export default function FoundationStep({ name, onNameChange, onNameBlur, nameError, uncoveredCostResources }: {
   name: string;
   onNameChange: (name: string) => void;
   onNameBlur: () => void;
   nameError?: string | null;
+  uncoveredCostResources?: readonly UncoveredCostResource[];
 }) {
   const { model, setField, homeSource } = useWizard();
   const f = model.foundation;
   const regional = f.stackScope === 'regional';
+  const budgetEmail = f.budgetAlertEmail ?? '';
+  const budgetEmailError = budgetRecipientError(budgetEmail);
   const singleRecipient = f.notifications?.useSingleRecipient ?? Boolean(f.notifications?.default);
   const envs = model.environments;
   const environmentGrid = regional ? { gridTemplateColumns: 'minmax(0, 1fr) 64px' } : {};
@@ -81,6 +88,17 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
 
   function setFoundation(patch: Partial<FoundationConfig>) {
     setField('foundation', { ...f, ...patch });
+  }
+  function toggleGovernance(enabled: boolean) {
+    if (enabled) {
+      const config = f.costGovernanceDraft ?? setFinOpsTagsEnabled(defaultCostGovernance(activeProjectNames(model)), false);
+      setFoundation({ costGovernance: { ...config, recipients: f.budgetAlertEmail ?? config.recipients }, costGovernanceDraft: undefined });
+    } else {
+      const config = f.costGovernance;
+      const defaultEmail = config?.useSingleRecipient ? config.recipients
+        : f.budgetAlertEmail ?? config?.importedDefaultBudgetRecipients?.join(', ') ?? config?.recipients ?? '';
+      setFoundation({ costGovernance: undefined, costGovernanceDraft: config, budgetAlertEmail: defaultEmail });
+    }
   }
   function setDeploymentType(stackScope: 'complete' | 'regional') {
     const region = stackScope === 'complete' && !f.region ? getDefaultRegionForRealm(f.realm) : undefined;
@@ -320,12 +338,20 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
         <div style={s.body}>
           <h2 id="foundation-observability-title" style={s.title}>Notifications</h2>
           <p style={form.intro}>Choose who receives events and alarms. Enter email addresses separated by commas.</p>
+          {singleRecipient && <div style={{ ...s.field, marginBottom: 8 }}>
+            <label style={s.label} htmlFor="lz-observability-default">Notification emails</label>
+            <input id="lz-observability-default" style={s.input} type="text" inputMode="email"
+              required {...fieldErrorProps('lz-observability-default-error', notificationEmailError(f.notifications?.default), 'lz-observability-topic-help')}
+              placeholder="ops@example.com" value={f.notifications?.default ?? ''}
+              onChange={(e) => setNotification('default', e.target.value)} />
+            <FieldError id="lz-observability-default-error" error={notificationEmailError(f.notifications?.default)} />
+          </div>}
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 700, color: oracle.ink }}>
               <input type="checkbox" checked={singleRecipient} onChange={(e) => setSingleRecipient(e.target.checked)} />
               Use the same recipients for all topics
             </label>
-            <div style={{ ...s.help, marginTop: 6 }}>{regional ? 'Network and Security topics.' : 'Cloud Guard, IAM, Network and Security topics.'}</div>
+            <div id="lz-observability-topic-help" style={{ ...s.help, marginTop: 6 }}>{regional ? 'Network and Security topics.' : 'Cloud Guard, IAM, Network and Security topics.'}</div>
           </div>
           {!singleRecipient && <div>
             {([
@@ -347,16 +373,28 @@ export default function FoundationStep({ name, onNameChange, onNameBlur, nameErr
               </div>
             ))}
           </div>}
-          {singleRecipient && <div style={{ ...s.field, marginTop: 16, marginBottom: 0 }}>
-            <label style={s.label} htmlFor="lz-observability-default">Notification emails</label>
-            <input id="lz-observability-default" style={s.input} type="text" inputMode="email"
-              required aria-invalid={!!notificationEmailError(f.notifications?.default)} aria-describedby={notificationEmailError(f.notifications?.default) ? 'lz-observability-default-error' : undefined}
-              placeholder="ops@example.com" value={f.notifications?.default ?? ''}
-              onChange={(e) => setNotification('default', e.target.value)} />
-            <FieldError id="lz-observability-default-error" error={notificationEmailError(f.notifications?.default)} />
-          </div>}
         </div>
       </section>
+      {!regional && (
+        <section style={form.panel} aria-labelledby="foundation-governance-title">
+          <div style={form.accent} />
+          <div style={form.body}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+              <h2 id="foundation-governance-title" style={form.title}>Governance</h2>
+              <Switch checked={Boolean(f.costGovernance)} onChange={toggleGovernance}
+                label={f.costGovernance ? 'On' : 'Off'} ariaLabel="Enable Governance" describedBy="foundation-governance-intro" />
+            </div>
+            <p id="foundation-governance-intro" style={form.intro}>Customize budgets and FinOps tags.</p>
+            {f.costGovernance ? <GovernanceStep uncoveredCostResources={uncoveredCostResources} /> : <div>
+              <label style={s.label} htmlFor="foundation-budget-alert-email">Budget alert email(s)</label>
+              <input id="foundation-budget-alert-email" style={s.input} type="text" inputMode="email" placeholder="ops@example.com" required
+                value={budgetEmail} onChange={(event) => setField('foundation.budgetAlertEmail', event.target.value)}
+                aria-invalid={Boolean(budgetEmailError)} aria-describedby={budgetEmailError ? 'foundation-budget-alert-email-error' : 'foundation-budget-alert-email-help'} />
+              <BudgetEmailHint fieldId="foundation-budget-alert-email" invalid={Boolean(budgetEmailError)} />
+            </div>}
+          </div>
+        </section>
+      )}
       <BastionSettings />
     </div>
   );

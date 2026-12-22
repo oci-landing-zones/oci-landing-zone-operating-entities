@@ -2,11 +2,19 @@
 import { emptyLzModel } from '../model/defaults';
 import type { ExadataNotifications, HubKind, LzModel, OkePlatformParams, PlatformConfig, Subnet } from '../model/types';
 import { buildConfig } from './lzConfig';
+import { activeProjectNames, baseBudgetConfig, importCostGovernance } from './costGovernance';
 import { exadataNotificationSource } from './exadata';
 import { validateBastion } from './bastion';
 
 type ObjectValue = Record<string, unknown>;
-export interface ImportedConfig { model: LzModel; warnings: string[] }
+export interface ImportedConfig { model: LzModel; warnings: string[]; requiresFinOpsChoice?: boolean }
+
+export function resolveImportedFinOps(imported: ImportedConfig, choice: boolean | null): LzModel {
+  if (imported.requiresFinOpsChoice && choice === null) throw new Error('Choose whether to keep FinOps tags before importing this design.');
+  const model = structuredClone(imported.model);
+  if (imported.requiresFinOpsChoice) model.foundation.costGovernance!.tagsEnabled = choice!;
+  return model;
+}
 
 function invalid(path: string): never {
   throw new Error(`Cannot import ${path}: invalid or unsupported configuration. Use a config.jsonnet exported by Studio.`);
@@ -276,6 +284,23 @@ export function importConfig(value: unknown): ImportedConfig {
   if (model.foundation.stackScope === 'regional') warnings.push('Choose the Home Region in Foundation and review its dependencies in Review before deploying this DR stack.');
   restoreExadata(model, 'exacc', shared, envs, warnings);
   restoreExadata(model, 'exacs', shared, envs, warnings);
+  let requiresFinOpsChoice = false;
+  if (config.cost_governance === undefined) {
+    delete model.foundation.costGovernance;
+  } else {
+    const costSettings = object(config.cost_governance, 'cost_governance');
+    const governance = importCostGovernance(costSettings, activeProjectNames(model), model);
+    if (governance.recipients && !difference(costSettings, baseBudgetConfig(governance.recipients))) {
+      model.foundation.budgetAlertEmail = governance.recipients;
+      delete model.foundation.costGovernance;
+    } else {
+      model.foundation.costGovernance = governance;
+    }
+    // Older Studio exports recorded tag metadata or nested budget alerts without recording the tag switch.
+    const legacyFinOps = ['require_tag_values', 'tag_resource_labels', 'owner_email', 'additional_budgets'].some((key) => Object.hasOwn(costSettings, key))
+      || Object.values((costSettings.budgets ?? {}) as ObjectValue).some((entry) => entry && typeof entry === 'object' && Object.hasOwn(entry, 'alert_rule'));
+    requiresFinOpsChoice = costSettings.tags_enabled === undefined && costSettings.enable_tags === undefined && legacyFinOps;
+  }
   const expected: ObjectValue = { ...config, cis_level: config.cis_level ?? 2, environments: Object.fromEntries(Object.entries(envs).map(([name, value]) => {
     const env = object(value, `environments.${name}`);
     const platforms = Object.fromEntries(Object.entries(object(env.platforms ?? {}, `environments.${name}.platforms`)).map(([key, value]) => {
@@ -294,7 +319,8 @@ export function importConfig(value: unknown): ImportedConfig {
   })), security_targets: securityTargets, shared_platforms: config.shared_platforms ?? {} };
   if (config.bastion === null) delete expected.bastion;
   if (bastion) expected.bastion = { ...bastion, max_session_ttl_in_seconds: bastion.max_session_ttl_in_seconds ?? 3600 };
-  const diff = difference(expected, buildConfig(model));
+  const canonical = buildConfig(model);
+  const diff = difference({ ...expected, ...(canonical.cost_governance ? { cost_governance: canonical.cost_governance } : {}) }, canonical);
   if (diff) invalid(diff);
-  return { model, warnings };
+  return { model, warnings, ...(requiresFinOpsChoice ? { requiresFinOpsChoice: true } : {}) };
 }

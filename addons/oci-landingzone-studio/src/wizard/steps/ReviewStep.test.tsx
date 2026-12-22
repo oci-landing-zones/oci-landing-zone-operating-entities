@@ -60,6 +60,7 @@ describe('Resource Manager deployment link', () => {
   it('summarizes enabled Bastion access and blocks downloads for an invalid client allowlist', () => {
     const model = emptyLzModel();
     model.foundation.notifications!.default = 'ops@example.com';
+    model.foundation.budgetAlertEmail = 'budget@example.test';
     model.bastion = { enabled: true, clientCidrs: '203.0.113.10/32', maxSessionTtlInSeconds: 3600 };
     const render = () => renderToStaticMarkup(<MemoryRouter><WizardProvider initialModel={model}><ReviewStep designName="Bastion" /></WizardProvider></MemoryRouter>);
     expect(render()).toContain('Hub management subnet');

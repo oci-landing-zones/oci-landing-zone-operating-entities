@@ -22,6 +22,13 @@ it('renders the same workstation glyph and readable caption in Studio and Draw.i
   expect(decodeURIComponent(encoded!)).toBe(operatorWorkstationSvg(node));
 });
 
+it.each([true, false])('only shows the zoomable minimap when manual zoom is enabled: %s', (allowZoom) => {
+  const html = renderToStaticMarkup(<ReactFlowProvider initialWidth={800} initialHeight={600}>
+    <LzDiagram diagram={{ nodes: [], edges: [] }} allowZoom={allowZoom} />
+  </ReactFlowProvider>);
+  expect(html.includes('react-flow__minimap')).toBe(allowZoom);
+});
+
 it('escapes workstation text in the shared SVG', () => {
   const svg = operatorWorkstationSvg({ width: 240, height: 80, label: 'Operator <team>\nSOCKS5 & SSH' });
   expect(svg).toContain('Operator &lt;team&gt;');

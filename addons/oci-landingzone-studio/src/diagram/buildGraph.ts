@@ -152,7 +152,7 @@ const vcnHeight = (subnets: SubnetSpec[]) =>
   VCN_PAD;
 const wrapHeight = (childHeight: number) => TITLE + PAD + childHeight + PAD;
 
-function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResourceInventory): void {
+function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResourceInventory, placement: 'top' | 'bottom' = 'bottom'): void {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const compartments = new Map(inventory.compartments.map((compartment) => [compartment.key, compartment]));
   const widthRequirements = minimumOwnerWidths(inventory);
@@ -213,7 +213,9 @@ function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResour
     const width = Math.min(280, (available - (columns - 1) * COMP_GAP) / columns);
     const groups = unordered.map((group) => ({ group, layout: resourceGroupLayout(group.kind, group.items, width) }))
       .sort((a, b) => b.layout.height - a.layout.height || a.group.id.localeCompare(b.group.id));
-    const top = Math.max(TITLE + PAD, owner.height - PAD, ...children(owner.id).map((child) => child.y + child.height + COMP_GAP));
+    const siblings = children(owner.id);
+    const top = placement === 'top' ? TITLE + PAD
+      : Math.max(TITLE + PAD, owner.height - PAD, ...siblings.map((child) => child.y + child.height + COMP_GAP));
     const bottoms = Array<number>(columns).fill(top);
     for (const { group, layout } of groups) {
       const column = bottoms.indexOf(Math.min(...bottoms));
@@ -224,7 +226,12 @@ function pushGeneratedResources(nodes: DiagramNode[], inventory: GeneratedResour
       });
       bottoms[column] += layout.height + COMP_GAP;
     }
-    grow(owner, Math.max(...bottoms) - COMP_GAP + PAD);
+    const nextRow = Math.max(...bottoms);
+    if (placement === 'top' && siblings.length) {
+      const offset = Math.max(0, nextRow - Math.min(...siblings.map((child) => child.y)));
+      for (const child of siblings) child.y += offset;
+    }
+    grow(owner, Math.max(nextRow - COMP_GAP, ...siblings.map((child) => child.y + child.height)) + PAD);
   }
 }
 
@@ -321,6 +328,7 @@ function decorateHubSubnet(name: string, cidr: string, regionTok: string): Subne
  * compartments render as plain rows; the network nesting appears from step 2.
  */
 export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: DiagramOptions = {}, projection?: {
+  foundation?: boolean;
   exadata?: ReturnType<typeof exadataDiagramPlatforms>;
   projectEnvironmentIds?: string[];
   environmentLayout?: Record<string, { networkHeight: number; platformTop: number }>;
@@ -338,7 +346,9 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   // compartment, their Service Gateways, the spoke attachments — plus the
   // endpoints and the whole route-table layer. Before step 3 the environment
   // compartments are empty rows.
-  const bastion = generatedBastionTopology(model, routeTables, inventory);
+  const foundation = projection?.foundation === true;
+  // Foundation places Bastion in its owning compartment. Networking binds it to its subnet.
+  const bastion = foundation ? undefined : generatedBastionTopology(model, routeTables, inventory);
   const showHub = (upToStep >= 2 || !!bastion) && hubImplemented;
   const showSpokes = upToStep >= 3 && hubImplemented;
   // Platforms (step 4) build on the spoke layer: the shared platform row outside
@@ -448,6 +458,18 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   const envs = model.environments.map((e, i) => {
     const hasProjectNetwork = e.projectNetworkEnabled !== false && (!projection?.projectEnvironmentIds || projection.projectEnvironmentIds.includes(e.id));
     const name = e.name.trim() || `env${i + 1}`;
+    const label = generatorNames.environmentCompartment(name);
+    const foundationChildren: { id: string; label: string; container?: boolean }[] = [];
+    if (foundation) {
+      foundationChildren.push({ id: `cmp-env-${i}-network`, label: generatorNames.environmentChildCompartment(name, 'network') });
+      const environment = inventory?.compartments.find((entry) => entry.name === label
+        && generatedCompartments.get(entry.parentKey ?? '')?.name === generatorNames.landingZone);
+      const children = inventory && environment ? inventory.compartments.filter((entry) => entry.parentKey === environment.key) : [];
+      for (const role of ['security', 'platform', 'projects']) {
+        const child = children.find((entry) => entry.name === generatorNames.environmentChildCompartment(name, role));
+        if (child) foundationChildren.push({ id: `cmp-generated-${child.key}`, label: child.name, container: true });
+      }
+    }
     // Stale in-memory records may predate Environment.network — fall back to defaults.
     const net = e.network ?? envNetworkDefaults(i);
     const subnets: SubnetSpec[] = net.subnets.map((sn, subnetIndex) => {
@@ -515,8 +537,9 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       id: `cmp-env-${i}`,
       sourceId: e.id,
       name,
-      label: generatorNames.environmentCompartment(name),
-      secure: model.foundation.stackScope !== 'regional' && e.securityZone,
+      label,
+      foundationChildren,
+      secure: !foundation && model.foundation.stackScope !== 'regional' && e.securityZone,
       netLabel: generatorNames.environmentChildCompartment(name, 'network'),
       vcnLabel: `${generatorNames.environmentVcn(regionTok, name)}\n${net.vcnCidr}`,
       subnets,
@@ -533,7 +556,8 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
       platformCompTop,
       hasPlatforms,
       hasProjectNetwork,
-      compH: showSpokes ? wrapHeight(Math.max(netH, rightColH)) : COMP_H,
+      compH: foundation ? wrapHeight(foundationChildren.length * COMP_H + (foundationChildren.length - 1) * COMP_GAP)
+        : showSpokes ? wrapHeight(Math.max(netH, rightColH)) : COMP_H,
     };
   });
   const gutterItems: { id: string; label: string; vcn: string }[] = [];
@@ -641,7 +665,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   const nodes: DiagramNode[] = [
     { id: 'region', kind: 'region', label: region ? `OCI Region · ${region}` : 'OCI Region', x: 0, y: 0, width: regWidth, height: regHeight },
     { id: 'tenancy', kind: 'tenancy', label: 'OCI Tenancy', parentId: 'region', x: PAD, y: innerTop, width: tenWidth, height: tenHeight },
-    { id: 'landingzone', kind: 'landingzone', secure: f.stackScope !== 'regional', container: true, label: generatorNames.landingZone, parentId: 'tenancy', x: PAD, y: innerTop, width: lzWidth, height: lzHeight },
+    { id: 'landingzone', kind: 'landingzone', secure: !foundation && f.stackScope !== 'regional', container: true, label: generatorNames.landingZone, parentId: 'tenancy', x: PAD, y: innerTop, width: lzWidth, height: lzHeight },
   ];
   const edges: DiagramEdge[] = [];
   const pushExadataChildren = (parentId: string, parentLabel: string, parentWidth: number, children: Array<'db' | 'infra'>) => {
@@ -654,7 +678,7 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   };
 
   // network compartment › hub VCN › gateways + hub subnets (step 2+, implemented hub kinds only)
-  nodes.push({ id: 'cmp-network', kind: 'compartment', tone: 'yellow', secure: f.stackScope !== 'regional', container: showHub || undefined, label: generatorNames.networkCompartment, parentId: 'landingzone', x: leftX, y: innerTop + leftOffset, width: netCompW, height: netCompH });
+  nodes.push({ id: 'cmp-network', kind: 'compartment', tone: 'yellow', secure: !foundation && f.stackScope !== 'regional', container: showHub || undefined, label: generatorNames.networkCompartment, parentId: 'landingzone', x: leftX, y: innerTop + leftOffset, width: netCompW, height: netCompH });
   if (showHub) {
     const placed = pushVcn(nodes, 'hub-vcn', 'cmp-network', hubVcnLabel, hubSubnets, centeredVcnX);
     // Gateways straddle the left boundary: IGW by the first subnet,
@@ -802,8 +826,12 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   let envY = innerTop + rightOffset;
   envs.forEach((env) => {
     const compTop = envY;
-    nodes.push({ id: env.id, kind: 'compartment', tone: 'green', secure: env.secure, container: showSpokes || undefined, label: env.label, parentId: 'landingzone', x: rightX, y: compTop, width: envCompW, height: env.compH });
+    nodes.push({ id: env.id, kind: 'compartment', tone: 'green', secure: env.secure, container: showSpokes || foundation || undefined, label: env.label, parentId: 'landingzone', x: rightX, y: compTop, width: envCompW, height: env.compH });
     envY = compTop + env.compH + COMP_GAP;
+    for (const [index, child] of env.foundationChildren.entries()) {
+      nodes.push({ ...child, kind: 'compartment', tone: 'yellow', parentId: env.id,
+        x: PAD, y: TITLE + PAD + index * (COMP_H + COMP_GAP), width: envCompW - 2 * PAD, height: COMP_H });
+    }
     if (!showSpokes) return;
     nodes.push({ id: `${env.id}-network`, kind: 'compartment', tone: 'yellow', container: true, label: env.netLabel, parentId: env.id, x: PAD, y: TITLE + PAD, width: NET_COMP_W, height: env.netH });
     const placed = env.hasProjectNetwork ? pushVcn(nodes, `${env.id}-vcn`, `${env.id}-network`, env.vcnLabel, env.subnets, (NET_COMP_W - VCN_W) / 2) : [];
@@ -917,7 +945,10 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   };
   const outerResourceOwners = new Set(inventory?.compartments.filter((compartment) =>
     nodes.some((node) => ['landingzone', 'tenancy'].includes(node.kind) && matchesCompartmentPath(compartment.key, node))).map((compartment) => compartment.key));
-  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => group.kind !== 'bastion' && !outerResourceOwners.has(group.compartmentKey)) });
+  const isFoundationHeader = (group: GeneratedResourceInventory['groups'][number]) =>
+    foundation && (group.kind === 'securityzones' || group.kind === 'cloudguard');
+  const bodyGroups = inventory?.groups.filter((group) => !isFoundationHeader(group) && (foundation || group.kind !== 'bastion')) ?? [];
+  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: bodyGroups.filter((group) => !outerResourceOwners.has(group.compartmentKey)) });
   if (!showSpokes) stackEnvironments(nodes, envs.map((env) => env.id), rightX, innerTop);
 
   if (showHub && model.remotePeeringConnections?.length) {
@@ -1157,7 +1188,10 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
   }
 
   // Wrapper-owned resources follow the final table lanes as well as the compartments.
-  if (inventory) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter((group) => group.kind !== 'bastion' && outerResourceOwners.has(group.compartmentKey)) });
+  if (inventory) {
+    pushGeneratedResources(nodes, { ...inventory, groups: bodyGroups.filter((group) => outerResourceOwners.has(group.compartmentKey)) });
+    if (foundation) pushGeneratedResources(nodes, { ...inventory, groups: inventory.groups.filter(isFoundationHeader) }, 'top');
+  }
 
   if (showHub && bastion) {
     const rects = absoluteNodeRects(nodes);
