@@ -3,7 +3,7 @@ import { overlaps, parseCidr } from "./cidr";
 import { describe, expect, it } from 'vitest';
 import {
   PLATFORM_TYPES, okeProfileCidrError, setOkeEnvironmentCidr, applyPlatformPatch, newPlatform, newSharedPlatform, okeDefaultParams, okeDefaultSubnets, okeNetworkProfilePatch,
-  okeProfileSubnets, placementsOverlap, platformEnvInstances, platformSubnetsForEnv, platformVcnForEnv,
+  okeProfileSubnets, okeServiceSubnetPatch, placementsOverlap, platformEnvInstances, platformSubnetsForEnv, platformVcnForEnv,
 } from './platforms';
 import { validateOkePlatform } from './okeValidation';
 
@@ -25,7 +25,7 @@ describe('newPlatform', () => {
     expect(p.subnets).toEqual([]);
     expect(p.okeParams?.createNodePools).toBe(false);
     expect(p.okeParams?.clusterSize).toBe('small');
-    expect(p.okeParams?.kubernetesVersion).toBe('v1.36.4');
+    expect(p.okeParams?.kubernetesVersion).toBe('v1.37.1');
     expect(p.okeParams?.workerImage).toBe('9\\.[0-9]+');
   });
 
@@ -105,6 +105,25 @@ describe('OKE profile to manual subnets', () => {
     expect(validateOkePlatform(manual)).toEqual([]);
     expect(manual.subnets.some((subnet) => subnet.name === 'fss')).toBe(createFss);
   });
+});
+
+it('adds and removes optional OKE subnet rows without moving manual CIDRs', () => {
+  const created = newPlatform('oke_simple', []);
+  const manual = { ...created, ...okeNetworkProfilePatch(created, undefined) };
+  const enabled = {
+    ...manual,
+    ...okeServiceSubnetPatch(manual, { ...manual.okeParams!, createDbSubnet: true, createMsgSubnet: true }),
+  };
+  expect(validateOkePlatform(enabled)).toEqual([]);
+  expect(enabled.subnets.slice(0, manual.subnets.length)).toEqual(manual.subnets);
+  const messaging = enabled.subnets.find(({ name }) => name === 'messaging');
+  expect(messaging).toBeDefined();
+  const disabled = {
+    ...enabled,
+    ...okeServiceSubnetPatch(enabled, { ...enabled.okeParams!, createDbSubnet: false }),
+  };
+  expect(disabled.subnets).toEqual([...manual.subnets, messaging]);
+  expect(validateOkePlatform(disabled)).toEqual([]);
 });
 
 describe('environment placement overlap', () => {

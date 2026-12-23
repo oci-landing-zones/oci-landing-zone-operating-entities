@@ -98,6 +98,39 @@ const OKE_PROFILE_SUBNETS = {
   large: { 'control-plane': 29, 'int-lb': 24, workers: 19, pods: 17, fss: 24 },
 } as const;
 
+export const OKE_SERVICE_SUBNETS = [
+  { name: 'database', flag: 'createDbSubnet', slot: 2 },
+  { name: 'messaging', flag: 'createMsgSubnet', slot: 1 },
+] as const;
+
+type OkeServiceSubnetFlags = Pick<OkePlatformParams, typeof OKE_SERVICE_SUBNETS[number]['flag']>;
+
+export function syncOkeServiceSubnets(vcnCidr: string, subnets: Subnet[], params: OkeServiceSubnetFlags): Subnet[] {
+  const enabled = OKE_SERVICE_SUBNETS.filter(({ flag }) => params[flag]);
+  const result = subnets.filter(({ name }) => !OKE_SERVICE_SUBNETS.some((role) => role.name === name)
+    || enabled.some((role) => role.name === name));
+  for (const { name } of enabled) {
+    if (result.some((subnet) => subnet.name === name)) continue;
+    result.push({ name, cidr: firstFreeBlock(vcnCidr, result.map((subnet) => subnet.cidr), 26) ?? '', locked: true });
+  }
+  return result;
+}
+
+export function okeServiceSubnetPatch(platform: PlatformConfig, params: OkePlatformParams): Partial<PlatformConfig> {
+  if (params.clusterSize) return { okeParams: params };
+  return {
+    okeParams: params,
+    subnets: syncOkeServiceSubnets(platform.vcnCidr, platform.subnets, params),
+    overrides: Object.fromEntries(Object.entries(platform.overrides ?? {}).map(([id, override]) => [
+      id,
+      override.subnets ? {
+        ...override,
+        subnets: syncOkeServiceSubnets(override.vcnCidr ?? platform.vcnCidr, override.subnets, params),
+      } : override,
+    ])),
+  };
+}
+
 /**
  * Generator-owned OKE profile layout. The order mirrors oke_builder.libsonnet's
  * subnet_order, so the diagram previews the same non-overlapping allocation the
@@ -108,6 +141,7 @@ export function okeProfileSubnets(
   size: NonNullable<OkePlatformParams['clusterSize']>,
   cniType: OkePlatformParams['cniType'],
   createFss: boolean,
+  serviceSubnets: OkeServiceSubnetFlags = {},
 ): Subnet[] {
   const prefix = OKE_PROFILE_PREFIX[size];
   const parsed = parseCidr(vcnCidr);
@@ -124,6 +158,13 @@ export function okeProfileSubnets(
     const cidr = firstFreeBlock(vcnCidr, allocated.map((sn) => sn.cidr), profile[name]);
     if (!cidr) return [];
     allocated.push({ name, cidr, locked: true });
+  }
+  const servicePrefix = profile.fss;
+  for (const { name, flag, slot } of OKE_SERVICE_SUBNETS) {
+    if (serviceSubnets[flag]) {
+      const cidr = `${formatIp(parsed.end + 1 - slot * totalIps(servicePrefix))}/${servicePrefix}`;
+      allocated.push({ name, cidr, locked: true });
+    }
   }
   return allocated;
 }
@@ -155,8 +196,8 @@ export function okeNetworkProfilePatch(platform: PlatformConfig, size: OkePlatfo
   }
   const previousSize = platform.okeParams?.clusterSize;
   const manual = (vcn: string) => previousSize
-    ? okeProfileSubnets(vcn, previousSize, okeParams.cniType, okeParams.createFss)
-    : okeDefaultSubnets(vcn).filter((sn) => okeParams.cniType === 'native' || sn.name !== 'pods');
+    ? okeProfileSubnets(vcn, previousSize, okeParams.cniType, okeParams.createFss, okeParams)
+    : syncOkeServiceSubnets(vcn, okeDefaultSubnets(vcn).filter((sn) => okeParams.cniType === 'native' || sn.name !== 'pods'), okeParams);
   return { okeParams, subnets: manual(platform.vcnCidr), overrides: Object.fromEntries(
     Object.entries(platform.overrides ?? {}).map(([id, override]) => [id, { ...override,
       subnets: previousSize && override.vcnCidr === undefined ? undefined : manual(override.vcnCidr ?? platform.vcnCidr),
@@ -342,7 +383,7 @@ export function platformSubnetsForEnv(platform: PlatformConfig, envId: string, i
     // A selected profile owns its complete subnet map. Ignore any stale manual
     // per-environment override so the diagram remains identical to serialized
     // config (which deliberately omits profile-owned subnets).
-    return okeProfileSubnets(envVcn, platform.okeParams.clusterSize, platform.okeParams.cniType, platform.okeParams.createFss);
+    return okeProfileSubnets(envVcn, platform.okeParams.clusterSize, platform.okeParams.cniType, platform.okeParams.createFss, platform.okeParams);
   }
   const ov = platform.overrides?.[envId]?.subnets;
   if (ov !== undefined) return ov;

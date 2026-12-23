@@ -70,8 +70,10 @@ local cidr_ingress(description, protocol, src_cidr, port_fields={}) = {
   cidr: {
     tcp_egress(description, dst_cidr):: cidr_egress(description, 'TCP', dst_cidr),
     tcp_ingress(description, src_cidr):: cidr_ingress(description, 'TCP', src_cidr),
+    tcp_egress_dst(description, dst_cidr, port):: cidr_egress(description, 'TCP', dst_cidr, dst_port(port)),
     tcp_egress_src(description, dst_cidr, port):: cidr_egress(description, 'TCP', dst_cidr, src_port(port)),
     tcp_ingress_dst(description, src_cidr, port):: cidr_ingress(description, 'TCP', src_cidr, dst_port(port)),
+    tcp_ingress_src(description, src_cidr, port):: cidr_ingress(description, 'TCP', src_cidr, src_port(port)),
     tcp_egress_src_range(description, dst_cidr, port_min, port_max):: cidr_egress(description, 'TCP', dst_cidr, src_port_range(port_min, port_max)),
     tcp_ingress_dst_range(description, src_cidr, port_min, port_max):: cidr_ingress(description, 'TCP', src_cidr, dst_port_range(port_min, port_max)),
     udp_egress(description, dst_cidr):: cidr_egress(description, 'UDP', dst_cidr),

@@ -2,6 +2,8 @@
 
 local cidrs = import '../../../lib/cidrs.libsonnet';
 local public_lb = import './oke_public_load_balancer.libsonnet';
+local database = import './oke_database.libsonnet';
+local streaming = import './oke_streaming.libsonnet';
 
 {
   build(params, metadata)::
@@ -220,6 +222,8 @@ local public_lb = import './oke_public_load_balancer.libsonnet';
     hub_lb_cidr: hub_lb_cidr,
     public_load_balancer: public_load_balancer,
     create_fss: create_fss,
+    database: database.settings(params.config_params),
+    streaming: streaming.settings(params.config_params),
     platform_tag_value: public_lb.platform_tag_value(scope.qualified_name, plat),
     internet_default_target: internet_default_target,
     peer_vcn_cidrs:

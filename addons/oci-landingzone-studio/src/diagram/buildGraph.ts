@@ -22,6 +22,8 @@ import { providerServicesForRegion } from '../services/connectivityCatalog';
 import { FIREWALL_BACKEND_GAP } from './firewallBackends';
 import { optimizeTablePlacement, tableAssociations } from './tablePlacement';
 import { generatedBastionTopology } from '../services/bastionTopology';
+import { okeDatabaseDiagram } from '../services/okeDatabase';
+import { okeStreamingDiagram } from '../services/okeStreaming';
 
 /**
  * Pure: canonical LzModel → renderer-agnostic DiagramModel.
@@ -476,8 +478,8 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
           .map((p, slot) => {
             const vcnCidr = platformVcnForEnv(p, e.id, i);
             const key = p.key.trim() || p.id;
-            const subnetSpecs: SubnetSpec[] = platformSubnetsForEnv(p, e.id, i)
-              .map((sn, j) => {
+            const subnets = platformSubnetsForEnv(p, e.id, i);
+            const subnetSpecs: SubnetSpec[] = subnets.map((sn, j) => {
                 const spec: SubnetSpec = {
                   name: generatorNames.environmentPlatformSubnet(regionTok, name, key, sn.name, p.type),
                   cidr: sn.cidr,
@@ -486,12 +488,22 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
                 if (p.type !== 'oke_simple' || !((['workers', 'pods'].includes(sn.name) && showAllEndpoints) || (['workers', 'pods', 'control-plane'].includes(sn.name) && flowEndpointIds.has(nodeId)))) return spec;
                 return { ...spec, endpoint: { name: sn.name === 'control-plane' ? `${name}-${key}-API Server` : `${name}-${key}-${sn.name}`, ip: hostIpInSubnet(sn.cidr, 10) } };
               });
+            const params = p.type === 'oke_simple' ? p.okeParams : undefined;
+            const accessPanels = params ? [
+              { suffix: 'database-access', access: okeDatabaseDiagram(params) },
+              { suffix: 'streaming-access', access: okeStreamingDiagram(params) },
+            ].flatMap(({ suffix, access }) => access ? [{
+              suffix, ...access,
+              layout: resourceGroupLayout(access.kind, access.items, SUB_W),
+              sourceIndex: subnets.findIndex((sn) => sn.name === access.sourceRole),
+            }] : []) : [];
             const vcnName = generatorNames.environmentPlatformVcn(regionTok, name, key);
             return {
               id: p.id, name: key, type: p.type, vcnName,
               vcnLabel: `${vcnName}\n${vcnCidr}`,
               attachLabel: generatorNames.environmentPlatformAttachment(regionTok, name, key),
-              subnetSpecs, vcnH: vcnHeight(subnetSpecs),
+              subnetSpecs, accessPanels,
+              vcnH: vcnHeight(subnetSpecs) + accessPanels.reduce((height, panel) => height + SUB_GAP + panel.layout.height, 0),
             };
           })
       : [];
@@ -811,6 +823,24 @@ export function buildGraphLayout(model: LzModel, upToStep = Infinity, opts: Diag
     env.platformInstances.forEach((pl, k) => {
       const platformVcnId = `${env.id}-plat-${k}`;
       const platformPlaced = pushVcn(nodes, platformVcnId, `${env.id}-network`, pl.vcnLabel, pl.subnetSpecs, (NET_COMP_W - VCN_W) / 2, platformY);
+      const vcn = nodes.find(({ id }) => id === platformVcnId)!;
+      let panelY = vcn.height - VCN_PAD;
+      vcn.height = pl.vcnH;
+      for (const panel of pl.accessPanels) {
+        const panelId = `${platformVcnId}-${panel.suffix}`;
+        panelY += SUB_GAP;
+        nodes.push({
+          id: panelId, kind: 'resourcegroup', label: panel.layout.label,
+          resourceKind: panel.kind, resourceItems: panel.items,
+          parentId: platformVcnId, x: SUB_X, y: panelY,
+          width: SUB_W, height: panel.layout.height,
+        });
+        panelY += panel.layout.height;
+        if (panel.sourceIndex >= 0) edges.push({
+          id: `e-${panelId}`, source: `${platformVcnId}-sn-${panel.sourceIndex}`,
+          target: panelId, sourceSide: 'right', targetSide: 'right',
+        });
+      }
       const platformFirstAnchor = platformPlaced[0]
         ? platformPlaced[0].y + platformPlaced[0].height / 2
         : VCN_TITLE + PAD;

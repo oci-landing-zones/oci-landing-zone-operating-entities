@@ -1,4 +1,4 @@
-export type ResourceKind = 'bastion' | 'events' | 'vault' | 'scanning' | 'notifications' | 'flowlogs' | 'securityrecipes';
+export type ResourceKind = 'bastion' | 'events' | 'vault' | 'scanning' | 'notifications' | 'flowlogs' | 'securityrecipes' | 'databaseaccessshared' | 'databaseaccessseparate' | 'streamingaccess';
 
 export const GENERATED_RESOURCE_COLLECTIONS = [
   { kind: 'bastion', configuration: 'bastions_configuration', collection: 'bastions' },
