@@ -65,7 +65,7 @@ The [`runtime`](./runtime/) directory contains the published Frankfurt/Amsterdam
 
 For cross-region DR, manage each target region as an independent deployment unit. Use a distinct OCI Resource Manager stack or Terraform state/workspace per region so that regional network and observability resources can be planned, applied, and operated independently.
 
-The complete-scope home directory contains the normal complete Blueprint Factory output set, with the acceptor in its canonical network files. The regional-scope DR directory contains regional network, security, observability, and selected workload-extension files, with the requester in its canonical network files. Platforms and registered extensions follow their normal placement contracts. The complete home stack must provision every required compartment, governance resource, and extension IAM policy before regional deployment. Hub A, Hub B, and Hub C each deploy complete networking from `network.json` using Orchestrator v2.4.1 resource-key routing. Hub C also emits `network_backends.json` for designs with third-party firewall backends.
+The complete-scope home directory contains the normal complete Blueprint Factory output set, with the acceptor in its canonical network files. The regional-scope DR directory contains regional network, security, observability, and selected workload-extension files, with the requester in its canonical network files. Platforms and registered extensions follow their normal placement contracts. The complete home stack must provision every required compartment, governance resource, and extension IAM policy before regional deployment. Hub A, Hub B, and Hub C each deploy complete networking from `network.json` using Orchestrator v2.4.2 resource-key routing. Hub C also emits `network_backends.json` for designs with third-party firewall backends.
 
 IAM compartments, identity resources, tenancy-wide governance, Cloud Guard, and Security Zones remain home-owned and are omitted from the generated DR directory. CIS2 regional security files deploy Vaults and keys in the DR region, including selected extension keys.
 
@@ -85,7 +85,7 @@ When deploying the published Frankfurt/Amsterdam preset with ORM, follow these s
 1. Update the home stack with `oneoe_bcdr_home_iam.json` and the matching complete `oneoe_bcdr_home_network_hub_*.json` file so it authorizes DR Object Storage and creates the RPC acceptor. Save its compartment and network dependency outputs.
 2. Replicate the required One-OE output dependency files from a home-region Object Storage bucket to a DR-region bucket. This is separate from the replication described in [Configure Service Connector bucket replication](#413-configure-service-connector-bucket-replication).
 3. Stage the reviewed generated DR files in a customer-controlled private Object Storage bucket or approved private Git source, then create the DR stack in `eu-amsterdam-1` (Netherlands Northwest, Amsterdam).
-4. Use the pinned [Orchestrator v2.4.1](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.4.1) source and set the working directory to `rms-facade`.
+4. Use the pinned [Orchestrator v2.4.2](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/tree/v2.4.2) source and set the working directory to `rms-facade`.
 5. Set the stack name you prefer.
 6. Set the Terraform version to 1.5.x. Click Next.
 7. Review the selected generated JSON configuration files and confirm that they match the intended hub and CIS level. Click Next.
@@ -97,7 +97,7 @@ When deploying the published Frankfurt/Amsterdam preset with ORM, follow these s
 
 #### 4.1.1. Deploy complete hub networking
 
-Hub A and Hub B deploy their matching complete home or DR network file in one network apply. Managed firewall route targets use resource keys resolved by Orchestrator v2.4.1. Home files use the `oneoe_bcdr_home_network_*` prefix; DR files use `oneoe_bcdr_network_*`.
+Hub A and Hub B deploy their matching complete home or DR network file in one network apply. Managed firewall route targets use resource keys resolved by Orchestrator v2.4.2. Home files use the `oneoe_bcdr_home_network_*` prefix; DR files use `oneoe_bcdr_network_*`.
 
 Hub C follows the same complete-network process. Use `oneoe_bcdr_network_hub_c.json` for the standard design, or `oneoe_bcdr_network_hub_c_backends.json` when the design uses third-party firewall backend resources. Replace the example backend IP addresses and private-IP OCIDs with the reviewed firewall endpoints before deploying the backend variant.
 

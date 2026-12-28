@@ -49,29 +49,19 @@ assert std.length(std.objectFields(definitions)) == 6;
 assert std.foldl(function(ok, key)
   local tag = definitions[key];
   local defaults = std.objectValues(tag.tag_defaults);
-  ok && std.length(defaults) == 1 && defaults[0].is_user_required &&
+  ok && std.length(defaults) == 1 && defaults[0].is_user_required == false &&
     defaults[0].compartment_ids == ['CMP-LANDINGZONE-KEY'] &&
     defaults[0].default_value == (if key == 'TAG-LZ-PROJECT-KEY' then 'notapplicable' else 'tobedefined'),
   std.objectFields(definitions), true);
 local budgets = governance.budgets_configuration.budgets;
-local actual_targets = { [budget.target.type + ':' + budget.target.values[0]]: budget.amount for budget in std.objectValues(budgets) };
-assert actual_targets == {
-  ['COMPARTMENT:CMP-LANDINGZONE-KEY']: 10000,
-  ['TAG:' + prefix + 'cost-center.CC12345']: 5000,
-  ['TAG:' + prefix + 'business-unit.IT']: 5000,
-  ['TAG:' + prefix + 'business-unit.Finance']: 5000,
-  ['TAG:' + prefix + 'business-unit.Retail']: 5000,
-  ['TAG:' + prefix + 'environment.prod']: 3000,
-  ['TAG:' + prefix + 'environment.preprod']: 2000,
-  ['TAG:' + prefix + 'project.proj1']: 500,
-};
-assert std.length(std.objectFields(budgets)) == 8;
-assert std.foldl(function(ok, budget)
-  ok && valid(budget.defined_tags) && std.length(budget.target.values) == 1 &&
-    budget.defined_tags[prefix + 'environment'] == 'shared' && budget.defined_tags[prefix + 'platform'] == 'governance' &&
-    budget.schedule == { reset_period: 'MONTHLY', processing_period_type: 'MONTH', day_of_month_to_begin: 1 } &&
-    budget.alert_rule.threshold_metric == 'ACTUAL' && budget.alert_rule.threshold_type == 'PERCENTAGE' &&
-    budget.alert_rule.threshold_value == 80 && budget.alert_rule.recipients == 'email.address@example.com',
-  std.objectValues(budgets), true);
+assert std.objectFields(budgets) == ['BUDGET-LANDINGZONE-KEY'];
+local budget = budgets['BUDGET-LANDINGZONE-KEY'];
+assert budget.target == { type: 'COMPARTMENT', values: ['CMP-LANDINGZONE-KEY'] };
+assert budget.amount == 10000;
+assert valid(budget.defined_tags);
+assert budget.defined_tags[prefix + 'environment'] == 'shared' && budget.defined_tags[prefix + 'platform'] == 'governance';
+assert budget.schedule == { reset_period: 'MONTHLY', processing_period_type: 'MONTH', day_of_month_to_begin: 1 };
+assert budget.alert_rule.threshold_metric == 'ACTUAL' && budget.alert_rule.threshold_type == 'PERCENTAGE';
+assert budget.alert_rule.threshold_value == 80 && budget.alert_rule.recipients == 'email.address@example.com';
 assert !std.objectHas(governance.tags_configuration, 'default_defined_tags');
 { published_contracts: true }

@@ -53,8 +53,8 @@ function(ctx)
         compartment_id: proj_cmp_key,
         statements: [
           grp + ' to read all-resources in compartment ' + proj_cmp,
-          grp + ' to read bucket in compartment ' + proj_cmp,
-          grp + ' to inspect object in compartment ' + proj_cmp,
+          grp + ' to read buckets in compartment ' + proj_cmp,
+          grp + ' to inspect objects in compartment ' + proj_cmp,
           grp + ' to read audit-events in compartment ' + proj_cmp,
           grp + ' to read work-requests in compartment ' + proj_cmp,
           grp + ' to read instance-agent-plugins in compartment ' + proj_cmp,

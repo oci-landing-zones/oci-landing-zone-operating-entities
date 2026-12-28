@@ -1,0 +1,200 @@
+{
+    "identity_domain_groups_configuration": {
+        "default_identity_domain_id"             : "COMMON-DOMAIN",
+        "ignore_external_membership_updates"     : true,
+
+        "groups": {
+            "GRP-STR-LZ-PROD-PROJ1-ADMIN-KEY": {
+                "name"                           : "grp-str-lz-prod-proj1-admin",
+                "description"                    : "Regional administrator for project proj1 in the Production environment."
+            },
+
+            "GRP-STR-OE-NETWORK-ADMINS": {
+                "name"                           : "grp-str-network-admins",
+                "description"                    : "GRP.06 Network administrators for the One-OE landing zone in Frankfurt (eu-frankfurt-2)."
+            },
+
+            "GRP-STR-OE-SECURITY-ADMINS": {
+                "name"                           : "grp-str-security-admins",
+                "description"                    : "GRP.07 Security administrators for the One-OE landing zone in Frankfurt (eu-frankfurt-2)."
+            }
+        }
+    },
+
+    "policies_configuration": {
+        "enable_cis_benchmark_checks"            : "false",
+
+        "supplied_policies": {
+            "PCY-OE-SECURITY-ADMINISTRATION": {
+                "name"                           : "pcy-security-administration",
+                "description"                    : "POL.07 Grants Frankfurt security administrators read access throughout cmp-landingzone and security administration permissions at tenancy and compartment scope for requests in Frankfurt.",
+                "compartment_id"                 : "TENANCY-ROOT",
+
+                "statements": [
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to use cloud-shell in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read usage-budgets in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read usage-reports in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read objectstorage-namespaces in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage cloudevents-rules in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage cloud-guard-family in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read tenancies in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to use tag-namespaces in tenancy where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage tag-namespaces in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage tag-defaults in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage repos in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read audit-events in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read app-catalog-listing in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read instance-images in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to inspect buckets in tenancy where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read all-resources in compartment cmp-landingzone where request.region='str'",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage instance-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage volume-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin')), request.permission != 'VOLUME_BACKUP_DELETE', request.permission != 'VOLUME_DELETE', request.permission != 'BOOT_VOLUME_BACKUP_DELETE'}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage object-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin')), request.permission != 'OBJECT_DELETE', request.permission != 'BUCKET_DELETE'}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage file-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin')), request.permission != 'FILE_SYSTEM_DELETE', request.permission != 'MOUNT_TARGET_DELETE', request.permission != 'EXPORT_SET_DELETE', request.permission != 'FILE_SYSTEM_DELETE_SNAPSHOT', request.permission != 'FILE_SYSTEM_NFSv3_UNEXPORT'}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage vaults in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage keys in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage secret-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage logging-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage serviceconnectors in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage streams in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage ons-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage functions-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage waas-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage security-zone in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage orm-stacks in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage orm-jobs in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage orm-config-source-providers in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage vss-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read work-requests in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read instance-agent-plugins in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage cloudevents-rules in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage alarms in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage metrics in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to use key-delegate in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage operator-control-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read virtual-network-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to use subnets in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to use network-security-groups in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to use vnics in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to manage private-ips in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-security-admins' to read keys in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}"
+                ]
+            },
+
+            "PCY-STR-LZ-NETWORK-ADMIN-KEY": {
+                "name"                           : "pcy-str-lz-network-admin",
+                "description"                    : "One-OE network administration permissions for Frankfurt.",
+                "compartment_id"                 : "CMP-LANDINGZONE-KEY",
+
+                "statements": [
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read all-resources in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage virtual-network-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage dns in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage load-balancers in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage alarms in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage metrics in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage orm-stacks in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage orm-jobs in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage orm-config-source-providers in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read audit-events in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read work-requests in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage instance-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage volume-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'VOLUME_BACKUP_DELETE', request.permission != 'VOLUME_DELETE', request.permission != 'BOOT_VOLUME_BACKUP_DELETE'}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage object-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'OBJECT_DELETE', request.permission != 'BUCKET_DELETE'}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage file-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin')), request.permission != 'FILE_SYSTEM_DELETE', request.permission != 'MOUNT_TARGET_DELETE', request.permission != 'EXPORT_SET_DELETE', request.permission != 'FILE_SYSTEM_DELETE_SNAPSHOT', request.permission != 'FILE_SYSTEM_NFSv3_UNEXPORT'}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage cloudevents-rules in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read instance-agent-plugins in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage keys in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to use key-delegate in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage secret-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage repos in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read vss-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-network-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read ons-topics in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to use vaults in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read logging-family in compartment cmp-landingzone where all {request.region = 'str', sets-intersect(target.resource.compartment.tag.tagns-lz-role.tag-lz-role, ('lz-security-admin'))}",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to manage network-security-groups in compartment cmp-landingzone where request.region = 'str'"
+                ]
+            },
+
+            "PCY-STR-LZ-PROD-PROJ1-ADMIN-KEY": {
+                "name"                           : "pcy-str-lz-prod-proj1-admin",
+                "description"                    : "Grants grp-str-lz-prod-proj1-admin administration access in the Project 1 compartment in the Production environment.",
+                "compartment_id"                 : "CMP-LZ-PROD-PROJ1-KEY",
+
+                "statements": [
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read all-resources in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read buckets in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to inspect objects in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read audit-events in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read work-requests in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read instance-agent-plugins in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage network-security-groups in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use load-balancers in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use vnics in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use key-delegate in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage api-gateway-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage streams in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage cluster-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage alarms in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage metrics in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage logging-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage instance-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage volume-family in compartment cmp-lz-prod-proj1 where all{request.permission != 'VOLUME_BACKUP_DELETE', request.permission != 'VOLUME_DELETE', request.permission != 'BOOT_VOLUME_BACKUP_DELETE', request.region = 'str'}",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage object-family in compartment cmp-lz-prod-proj1 where all{request.permission != 'OBJECT_DELETE', request.permission != 'BUCKET_DELETE', request.region = 'str'}",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage file-family in compartment cmp-lz-prod-proj1 where all{request.permission != 'FILE_SYSTEM_DELETE', request.permission != 'MOUNT_TARGET_DELETE', request.permission != 'EXPORT_SET_DELETE', request.permission != 'FILE_SYSTEM_DELETE_SNAPSHOT', request.permission != 'FILE_SYSTEM_NFSv3_UNEXPORT', request.region = 'str'}",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage repos in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage orm-stacks in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage orm-jobs in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage orm-config-source-providers in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage cloudevents-rules in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage keys in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage secret-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage database-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage autonomous-database-family in compartment cmp-lz-prod-proj1 where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage data-safe-family in compartment cmp-lz-prod-proj1 where request.region = 'str'"
+                ]
+            },
+
+            "PCY-STR-LZ-PROD-PROJ1-ADMIN-NET-KEY": {
+                "name"                           : "pcy-str-lz-prod-proj1-admin-net",
+                "description"                    : "Grants grp-str-lz-prod-proj1-admin shared network resource usage in the Production environment network compartment.",
+                "compartment_id"                 : "CMP-LZ-PROD-NETWORK-KEY",
+
+                "statements": [
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use virtual-network-family in compartment cmp-lz-prod-network where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use subnets in compartment cmp-lz-prod-network where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use vnics in compartment cmp-lz-prod-network where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage private-ips in compartment cmp-lz-prod-network where request.region = 'str'"
+                ]
+            },
+
+            "PCY-STR-LZ-PROD-PROJ1-ADMIN-SEC-KEY": {
+                "name"                           : "pcy-str-lz-prod-proj1-admin-sec",
+                "description"                    : "Grants grp-str-lz-prod-proj1-admin shared security resource usage in the Production environment security compartment.",
+                "compartment_id"                 : "CMP-LZ-PROD-SECURITY-KEY",
+
+                "statements": [
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read ons-topics in compartment cmp-lz-prod-security where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use vaults in compartment cmp-lz-prod-security where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to manage instance-images in compartment cmp-lz-prod-security where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to use vss-family in compartment cmp-lz-prod-security where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-lz-prod-proj1-admin' to read logging-family in compartment cmp-lz-prod-security where request.region = 'str'"
+                ]
+            },
+
+            "PCY-STR-NETWORK-TENANCY-KEY": {
+                "name"                           : "pcy-str-network-tenancy",
+                "description"                    : "Tenancy permissions for the Frankfurt regional network administrators.",
+                "compartment_id"                 : "TENANCY-ROOT",
+
+                "statements": [
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to use cloud-shell in tenancy where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to use cloud-shell-public-network in tenancy where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read usage-budgets in tenancy where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read usage-reports in tenancy where request.region = 'str'",
+                    "allow group 'id_lz_common'/'grp-str-network-admins' to read objectstorage-namespaces in tenancy where request.region = 'str'"
+                ]
+            }
+        }
+    }
+}

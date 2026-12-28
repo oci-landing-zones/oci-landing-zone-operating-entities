@@ -16,7 +16,7 @@ This workload extension uses the [One-OE](https://github.com/oracle-quickstart/t
 
 ## **3. Deployment Options**
 
-Only released Orchestrator **v2.4.1** with CIS OKE **v0.3.0** is supported. Both published deployment options and Blueprint Factory generation now emit one `oke.json`: `oke_configuration` maps each cluster key to `cluster_configuration` and `workers_configuration.worker_pools` (keyed by node-pool key). The publication still includes a sample managed worker pool. Clusters are enhanced with private API endpoints; basic/public flags and `add_ons` are not supported.
+Only released Orchestrator **v2.4.2** with CIS OKE **v0.3.0** is supported. Both published deployment options and Blueprint Factory generation now emit one `oke.json`: `oke_configuration` maps each cluster key to `cluster_configuration` and `workers_configuration.worker_pools` (keyed by node-pool key). The publication still includes a sample managed worker pool. Clusters are enhanced with private API endpoints; basic/public flags and `add_ons` are not supported.
 
 > **Migration warning:** Existing deployments require Terraform state and input migration from the legacy split OKE contract. Do not simply apply the new generated files to existing state; back up state and review the migration and plan first.
 

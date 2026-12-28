@@ -22,5 +22,6 @@ local base = {
   hub_a: base { hub: { kind: 'hub_a', network: { vcn: '10.0.0.0/21' } } },
   hub_b: base { hub: { kind: 'hub_b', network: { vcn: '10.0.0.0/21' } } },
   hub_c: base { hub: { kind: 'hub_c', network: { vcn: '10.0.0.0/21' } } },
+  hub_d: base + { hub: { kind: 'hub_d', network: { vcn: '10.0.0.0/21' } } },
   hub_e: base { hub: { kind: 'hub_e', network: { vcn: '10.0.0.0/21' } } },
 }

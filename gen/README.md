@@ -24,7 +24,7 @@ Regular clones, submodules, and linked Git worktrees are supported. Hook paths a
 Config-mode network artifacts use one canonical final file: `network.json`. Managed NFW/NLB route targets use resource keys.
 Generate a regional DR design as two independent configs. The complete home config owns the RPC acceptor and sets `dr_region` for the DR Object Storage key-use grant; the regional DR config owns the RPC requester. Run `--config` once for each source and use separate output directories. Regional scope supports platforms and registered workload extensions and emits their workload, network, security, and observability contributions. CIS2 creates regional Vaults and keys. Shared IAM and governance prerequisites must already exist in the complete home stack; cross-tenancy RPCs remain rejected in regional scope.
 Config-mode security and observability artifacts follow `cis_level`: omit it for the default CIS level 2 files, or set `cis_level: 1` to emit the CIS level 1 files instead. Use the observability file on the initial apply to create flow logs with the network.
-Config-mode extension outputs are emitted as additional files from `result.extra`; for example, OKE emits one `oke.json` with an `oke_configuration` map keyed by cluster. Each entry contains `cluster_configuration` and `workers_configuration.worker_pools`. Only Orchestrator v2.4.1 with CIS OKE v0.3.0 is supported. Existing deployments require state and input migration; do not simply apply the new generated files to existing state.
+Config-mode extension outputs are emitted as additional files from `result.extra`; for example, OKE emits one `oke.json` with an `oke_configuration` map keyed by cluster. Each entry contains `cluster_configuration` and `workers_configuration.worker_pools`. Only Orchestrator v2.4.2 with CIS OKE v0.3.0 is supported. Existing deployments require state and input migration; do not simply apply the new generated files to existing state.
 If you set `hub.network.subnets` explicitly, provide the full canonical subnet set for that hub kind; partial hub subnet overrides are rejected during normalization.
 For networked extension-backed platforms, explicit `platform.network.subnets` overrides must match the extension metadata-defined subnet set exactly; otherwise omit subnets and let the extension auto-allocate. Extensions declare network behavior with `metadata.network_mode`: `required`, `forbidden`, or `optional`. Optional-network extensions may omit `platform.network` for IAM/observability-only contributions, or include it to contribute an internal `network` fragment to the final network.
 Generated IAM is checked against a 400-statement safety budget per root-to-leaf
@@ -44,10 +44,18 @@ the environment network compartment, and the factory does not generate
 per-subnet IAM conditions. Use dedicated allocations for separate CIDR and
 operational management. Prefer shared subnets for address efficiency.
 
-`subnet_routing` defaults to `vcn`. Set `hub` with Hub A, B, or C to route
+`subnet_routing` defaults to `vcn`. Set `hub` with Hub A, B, C, or D to route
 traffic between different subnets through the hub firewall; Hub E rejects it.
 Same-subnet traffic remains local and requires NSGs and security lists. Hub C
 requires real firewall backend targets in place of the generated non-working placeholders. NLB backends support VM primary and qualified secondary-interface keys; see the [Hub C backend contract](../addons/oci-hub-models/hub_c/readme.md#backend-targets).
+
+### Hub D: Active/Passive third-party firewalls
+
+Use `hub.kind: 'hub_d'` for the network infrastructure supporting a separately deployed firewall pair. The initial `network.json` omits routes to floating private IPs. After deploying and testing the firewalls, set both `hub.floating_ip_targets.trust` and `hub.floating_ip_targets.untrust` to the actual private-IP OCIDs or dependency references and regenerate the network input for the existing stack.
+
+The default subnets are `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns` (each `/24`) and `ha` (`/28`). An explicit subnet map must supply all seven. Firewall appliances, floating IPs, HA automation and firewall IAM remain externally managed.
+
+The published entrypoints `oneoe_network_hub_d.jsonnet` and `oneoe_network_hub_d_fw.jsonnet` select the base and firewall profiles. The latter uses illustrative OCID placeholders which must be replaced before deployment. Both reuse the shared builders and cost-governance configuration.
 
 ### Optional hub Bastion
 

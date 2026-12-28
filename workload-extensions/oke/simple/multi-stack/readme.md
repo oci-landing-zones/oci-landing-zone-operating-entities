@@ -1,7 +1,5 @@
 # OKE Workload Extension - Multi-Stack Deployment  <!-- omit from toc -->
 
-Supported releases: Orchestrator **v2.4.1** with CIS OKE **v0.3.0** only.
-
 > **Migration warning:** Existing deployments require Terraform state and input migration from the legacy split OKE contract. Do not simply apply the new generated files to existing state; back up state and review the migration and plan first.
 
 - [**1. Summary**](#1-summary)
@@ -83,15 +81,15 @@ Select the observability file that matches the existing Landing Zone's CIS level
 Prefer ORM with configuration files staged in a customer-controlled private OCI Object Storage bucket. Terraform CLI and customer-controlled CI/CD remain supported alternatives.
 
 1. **Create ORM Stack**
-   - Use Orchestrator `v2.4.1` with CIS OKE `v0.3.0` and set the working directory to `rms-facade`.
+   - Use Orchestrator `v2.4.2` with CIS OKE `v0.3.0` and set the working directory to `rms-facade`.
 
 2. **Stage Configuration Files in a Private Source**
    - Upload the four core files and the observability file for the selected CIS level to a customer-controlled private OCI Object Storage bucket, or make them available from an approved private GitHub source.
-   - If you depend on outputs from a previously deployed landing zone, stage those dependency files in the same controlled source.
+   - Stage `compartments_output.json` and `network_output.json` from the existing Hub E stack in the same controlled source. The published configuration uses keys from both files.
 
 3. **Configure ORM Variables**
    - Set the configuration source to match the private location you chose.
-   - Point the stack at the five staged JSON files and any required dependency files.
+   - Point the stack at the five staged configuration files. List both dependency files in `oci_dependency_objects` for Object Storage or `github_dependency_files` for GitHub.
 
 4. **Review Configuration Keys**
 
@@ -125,17 +123,18 @@ Use this alternative when local Terraform or customer-controlled CI/CD is requir
    ```bash
    git clone https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator.git
    cd terraform-oci-modules-orchestrator
-   git checkout tags/v2.4.1
+   git checkout tags/v2.4.2
+   cd rms-facade
    ```
 
-2. **Copy Configuration Files**
-   Copy the four core files and the observability file for the selected CIS level to the Orchestrator directory.
+2. **Configure Deployment Inputs**
+   In `terraform.tfvars`, set `configuration_source = "file"`. List the absolute paths to the four core files and the selected observability file in `local_config_file_paths`. List the Hub E stack's `compartments_output.json` and `network_output.json` in `local_dependency_file_paths`. Configure the tenancy, region and provider authentication. [Terraform CLI deployment guide](../../../../commons/content/terraform.md)
 
 3. **Initialize and Deploy**
    ```bash
    terraform init
-   terraform plan
-   terraform apply
+   terraform plan -out=oke.tfplan
+   terraform apply oke.tfplan
    ```
 
 &nbsp;

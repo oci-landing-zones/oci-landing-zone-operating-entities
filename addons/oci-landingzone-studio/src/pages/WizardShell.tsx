@@ -55,7 +55,7 @@ const STEP_PROGRESS_LABELS: Record<number, string> = {
 const layout = {
   app:     { minHeight: '100vh', background: oracle.appBg, fontFamily: FONT, color: oracle.text } as React.CSSProperties,
 
-  page:    { maxWidth: 1440, margin: '0 auto', padding: '20px 24px 56px' } as React.CSSProperties,
+  page:    { maxWidth: 1440, margin: '0 auto', padding: '20px 24px var(--studio-feedback-clearance)' } as React.CSSProperties,
   header:  { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', margin: '8px 0 22px' } as React.CSSProperties,
   title:   { fontSize: 24, fontWeight: 700, marginBottom: 4, color: oracle.ink } as React.CSSProperties,
   sub:     { color: oracle.textMuted, fontSize: 14 } as React.CSSProperties,

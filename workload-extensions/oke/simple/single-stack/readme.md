@@ -1,6 +1,6 @@
 # OKE Workload Extension - Single-Stack Deployment <!-- omit from toc -->
 
-Supported releases: Orchestrator **v2.4.1** with CIS OKE **v0.3.0** only.
+Supported releases: Orchestrator **v2.4.2** with CIS OKE **v0.3.0** only.
 
 > **Migration warning:** Existing deployments require Terraform state and input migration from the legacy split OKE contract. Do not simply apply the new generated files to existing state; back up state and review the migration and plan first.
 
@@ -156,7 +156,7 @@ For optional Recipe 02 environment zones, deploy the [Security Zones add-on](../
 **Required:**
 - OCI tenancy with administrative access
 - OCI CLI configured (for Terraform CLI deployment) or access to OCI Console (for ORM deployment)
-- Terraform 1.0+ installed (for CLI deployment)
+- Terraform 1.5.x installed (for CLI deployment)
 
 **Not Required:**
 - No existing Landing Zone needed
@@ -167,7 +167,7 @@ For optional Recipe 02 environment zones, deploy the [Security Zones add-on](../
 
 1. **Create ORM Stack**
 
-   Use Orchestrator `v2.4.1` with CIS OKE `v0.3.0` and set the working directory to `rms-facade`. Prefer ORM with configuration files staged in a customer-controlled private OCI Object Storage bucket.
+   Use Orchestrator `v2.4.2` with CIS OKE `v0.3.0` and set the working directory to `rms-facade`. Prefer ORM with configuration files staged in a customer-controlled private OCI Object Storage bucket.
 
 2. **Stage Configuration Files in a Private Source**
    - Upload the four core files, the security file, and the observability file matching your CIS profile to a customer-controlled private OCI Object Storage bucket, or make them available from an approved private GitHub source.
@@ -222,23 +222,31 @@ After successful apply:
 ```bash
 git clone https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator.git
 cd terraform-oci-modules-orchestrator
-git checkout tags/v2.4.1
+git checkout tags/v2.4.2
+cd rms-facade
 ```
 
-#### Step 2: Copy Configuration Files <!-- omit from toc -->
-
-For the first plan, copy the four core files, the security file, and the observability file to the Orchestrator directory. Choose the same CIS level for the security and observability files.
-
-#### Step 3: Configure Provider <!-- omit from toc -->
+#### Step 2: Configure Deployment Inputs <!-- omit from toc -->
 
 Create `terraform.tfvars`:
 
 ```hcl
 tenancy_ocid = "ocid1.tenancy.oc1..aaaa..."
 region       = "eu-frankfurt-1"
+configuration_source = "file"
+local_config_file_paths = [
+  "/path/to/oke_identity.json",
+  "/path/to/oke_network.json",
+  "/path/to/oke_governance.json",
+  "/path/to/oke.json",
+  "/path/to/oke_security_cis1.json",
+  "/path/to/oke_observability_cis1.json",
+]
 ```
 
-#### Step 4: Initialize and Deploy <!-- omit from toc -->
+Use the security and observability files for your CIS level. Configure provider authentication for your tenancy. [Terraform CLI deployment guide](../../../../commons/content/terraform.md)
+
+#### Step 3: Initialize and Deploy <!-- omit from toc -->
 
 ```bash
 terraform init
@@ -620,7 +628,7 @@ To destroy all resources:
 ### Via Terraform CLI: <!-- omit from toc -->
 
 ```bash
-cd /path/to/terraform-oci-modules-orchestrator
+cd /path/to/terraform-oci-modules-orchestrator/rms-facade
 terraform destroy
 ```
 

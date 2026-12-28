@@ -163,7 +163,7 @@ notification_emails: {
 
 ### Cost tags and budgets
 
-Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions and their compartment Tag Defaults. List the monthly budgets you want in `cost_governance.budgets`. Omitting `cost_governance` preserves the existing role-tag configuration. The published One-OE blueprint sets `tags_enabled: true` and lists its eight budgets explicitly.
+Add `cost_governance` to a complete One-OE configuration to generate the six cost-tag definitions and their compartment Tag Defaults. List the monthly budgets you want in `cost_governance.budgets`. Omitting `cost_governance` preserves the existing role-tag configuration. The published One-OE blueprint sets `tags_enabled: true` and selects only the compartment budget (`BUDGET-LANDINGZONE-KEY`).
 
 ```jsonnet
 cost_governance: {
@@ -189,14 +189,14 @@ cost_governance: {
 | `budgets` | Select preset budgets by key or define new ones. Each entry can set `name`, `amount`, `threshold_value`, `recipients` and `tag`. An omitted or empty map generates no budgets. |
 | `default_budget_recipent_emails` | A non-empty array with one email address per entry. Budgets use these addresses unless the budget sets `recipients`. If both settings are omitted, the generated alert uses `email.address@example.com`. |
 
-Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) lists the presets selected by the published blueprint.
+Use the same tag settings in the regional source to label DR resources. The complete stack owns the namespace, Tag Defaults and budgets. The [One-OE cost governance guide](../../blueprints/one-oe/runtime/one-stack/cost-governance.md) describes the monthly budget included in the published blueprint.
 
 #### Define a budget for a tag value
 
 A tag budget tracks actual spend across the tenancy for resources carrying one defined tag key and value. For example, separate budgets can track `tag-lz-environment=prod` and `tag-lz-environment=shared`. A resource with both an environment tag and a cost-center tag can contribute to budgets for both. Creating a budget does not assign its tag to resources.
 
 1. Choose the value as it appears on the resources you want to track. In the budget's `tag` object, set `name` to one of `tag-lz-cost-center`, `tag-lz-business-unit`, `tag-lz-owner`, `tag-lz-platform`, `tag-lz-environment` or `tag-lz-project`. Set `value` to a single string. Factory supplies the `tagns-lz-cost-governance` namespace.
-2. Select a [preset key](../../blueprints/one-oe/runtime/one-stack/cost-governance.md#monthly-budgets) under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
+2. Select a preset key, such as `BUDGET-ENV-PROD-KEY`, under `cost_governance.budgets`. Use `{}` to accept all preset values or supply the fields you want to override. Omitting `tag` keeps the preset target. Providing `tag` changes it to that tag value. For a custom budget, use a `BUDGET-CUSTOM-<ID>-KEY` key and supply `name` and `amount`. A custom entry without `tag` targets the landing-zone compartment and its descendants. Factory allows one active budget per target. To remove a budget or use a different key for the same target, omit the original key from the map.
 3. Set `amount` to a positive whole number in the tenancy's rate-card currency. The budget resets on the first of each month. The alert defaults to 80% of actual spending. Set `default_budget_recipent_emails` once for the teams that handle most alerts. A budget can set its own percentage with `threshold_value` and replace the default recipients with a comma-separated string in `recipients`.
 
 #### Allocate costs across shared services and production projects
@@ -250,6 +250,7 @@ The hub is the landing zone's central network. Its `kind` selects the supported 
 | `hub_a` | Dual-firewall hub. | `fw-dmz`, `lb`, `fw-int`, `mgmt`, `mon`, `dns` |
 | `hub_b` | Single OCI Network Firewall hub. | `lb`, `fw`, `mgmt`, `mon`, `dns` |
 | `hub_c` | Third-party firewall hub. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns` |
+| `hub_d` | Active/Passive third-party firewall hub with floating private-IP route targets. | `untrust`, `trust`, `lb`, `mgmt`, `mon`, `dns`, `ha` |
 | `hub_e` | No-firewall, DRG-based hub. | `lb`, `mgmt`, `mon`, `dns` |
 
 ```jsonnet
@@ -262,7 +263,9 @@ hub: {
 },
 ```
 
-`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+`network.vcn` is always required and must be a valid CIDR. When `hub.network.subnets` is omitted, the factory allocates the canonical `/24` subnet layout, except for Hub D’s `/28` HA subnet. If it is supplied, it must contain the complete key set for the selected hub, use valid non-overlapping CIDRs, and remain inside the hub VCN.
+
+Hub D allocates six `/24` subnets and a dedicated `/28` HA subnet by default. Omit `hub.floating_ip_targets` for the initial network. To enable inspection routes, provide both `trust` and `untrust` as non-empty private-IP OCIDs or dependency references in `hub.floating_ip_targets`. This option is supported only with Hub D. Deploy and configure the firewall pair and HA IAM separately; test failover and replace the network input in the existing stack.
 
 ## 3. Environments
 
@@ -300,7 +303,7 @@ environments: {
 
 A non-empty shared-subnet map is authoritative: the factory emits exactly those entries and does not add standard subnets around them. Every subnet CIDR must be canonical, contained by the project VCN, and non-overlapping.
 
-`subnet_routing: 'vcn'` retains OCI local routing. `hub` routes traffic between different subnets through the generated firewall path and is supported with Hub A, Hub B, and Hub C. Hub E rejects `hub` because it has no firewall. Hub C requires real firewall targets in place of the generated non-working backend placeholders. NLB backends support VM primary and qualified secondary-interface keys in NLB backend `target_id`; see the [Hub C backend contract](/addons/oci-hub-models/hub_c/readme.md#backend-targets).
+`subnet_routing: 'vcn'` retains OCI local routing. `hub` routes traffic between different subnets through the generated firewall path and is supported with Hub A, Hub B, Hub C, and Hub D. Hub E rejects `hub` because it has no firewall. Hub C requires real firewall targets in place of the generated non-working backend placeholders. NLB backends support VM primary and qualified secondary-interface keys in NLB backend `target_id`; see the [Hub C backend contract](/addons/oci-hub-models/hub_c/readme.md#backend-targets).
 
 ## 5. Projects
 
@@ -407,8 +410,6 @@ The Factory emits `network.json`, the security files and one complete observabil
 ## 9. VPN and FastConnect
 
 Use `hybrid_connectivity` at the top level alongside `hub` and `environments`. It is optional; omitting it leaves existing landing zone generation unchanged. All four resource maps default to `{}`. Configure either service independently, or both for redundant private connectivity.
-
-This section documents the factory input, not the full downstream networking-module schema. Resource display names, compartments, DRG references, static VPN routes and attachment route-table assignments are generated. Do not add module-only fields such as `drg_id`, `gateway_key`, `static_routes`, `display_name` or `default_drg_route_tables` to these input objects.
 
 VPN tunnel and private FastConnect attachments share the generated `hc` (Hybrid Connectivity) DRG ingress table. Its local routes preserve the hub's inspection policy, providing the same ingress routing on either connection.
 
@@ -553,7 +554,7 @@ Create the physical group/ports first, complete cabling and activation, then add
 - The factory assigns tables to managed attachments. It does not change DRG-wide defaults for future attachments outside this configuration. ECMP is disabled; actual BGP advertisements and OCI route selection decide the active path.
 - VPN `shared_secret` accepts a literal key or existing secret OCID. Literal VPN keys use letters, digits and spaces. BGP MD5 keys are literal values only. There is no separate secrets file or automatic copy into the LZ Vault.
 - In Studio, entered keys are session-only and masked in previews; exports contain the actual values. Saved designs require key re-entry, and secret-bearing outputs are not cached.
-- Use the same pinned Orchestrator v2.2.0 `rms-facade` workflow as the rest of the landing zone, with Networking v0.9.0. Resource Manager with a private configuration source is the default; Terraform CLI with the facade's local file source remains an alternative. Follow the [Studio deployment workflow](../oci-landingzone-studio/README.md#4-review-and-deployment) for phase selection. Existing secret references and physical connections must be ready before their connectivity apply.
+- Use Orchestrator v2.4.2 through `rms-facade` for hybrid connectivity. Resource Manager with a private configuration source is the default. The Terraform CLI can use the facade's local file source. Existing secret references and physical connections must be ready before their connectivity apply. [Studio deployment workflow](../oci-landingzone-studio/README.md#4-review-and-deployment)
 
 **Manual post-deployment configuration required:** configure peer equipment and advertisements, complete carrier work, and permit approved traffic in firewall policy, NSGs and security lists. The customer owns those resources' lifecycle, drift management and compliance review.
 

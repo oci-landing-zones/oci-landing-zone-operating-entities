@@ -227,7 +227,7 @@ function(ctx)
           tbac_allow(grp_security_lz, 'manage', 'operator-control-family', cmp_lz, tag_security),
         ] + (if ctx.bastion != null then [
           'allow group %s to manage bastion-family in compartment %s' % [
-            domain_grp(grp_security_lz), n.compartment_path(['security']),
+            domain_grp(grp_security_lz), n.display_global('cmp', ['security']),
           ],
         ] else []),
       } + tags,
