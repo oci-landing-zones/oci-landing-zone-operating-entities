@@ -11,12 +11,14 @@ Reference for the policies currently defined in [finops_iam.json](infrastructure
 
 ## Provisioned policies and principals
 
-The three policies are created at the tenancy root; their statements define the actual resource scope.
+The three policies are created at the tenancy root; their statements define the actual resource scope. Each policy carries the six FinOps cost tags explicitly. The two administrator groups and the ADB dynamic group use the tag defaults in their respective configuration blocks.
+
+For existing deployments, check both administrator groups after applying the change. With the supplied `ignore_external_membership_updates: true` setting, IAM module v0.3.5 preserves existing group attributes, including tags. Apply any missing cost tags directly to those groups.
 
 | Policy | Principal | Purpose |
 | --- | --- | --- |
-| `pcy-lz-finops-db-admins` | `id_lz_common/grp-lz-finops-db-admins` | ADB administration, database connectivity and required shared-network/Bastion session access. |
-| `pcy-lz-finops-oac-admins` | `id_lz_common/grp-lz-finops-oac-admins` | OAC administration, private data-source connectivity and required shared-network/Bastion session access. |
+| `pcy-lz-finops-db-admin` | `id_lz_common/grp-lz-finops-db-admin` | ADB administration, database connectivity and required shared-network/Bastion session access. |
+| `pcy-lz-finops-oac-admin` | `id_lz_common/grp-lz-finops-oac-admin` | OAC administration, private data-source connectivity and required shared-network/Bastion session access. The group can list tag namespaces in the Console and apply defined tags from `tagns-lz-cost-governance` to resources it can tag, including the FinOps OAC instance. |
 | `pcy-lz-finops-adb-rp` | `id_lz_common/dg-lz-finops-adb` | ADB Resource Principal access to reports, module APIs and Notifications. |
 
 The domain is reused from One-OE. The Dynamic Group matches Autonomous Databases by **FinOps compartment**, rather than by a single database OCID. See [roles and compartment scope](one-oe-integration.md#roles-and-compartment-scope) for the administrator grants and boundaries. Database users and SQL grants are separate from these IAM principals.
@@ -26,7 +28,7 @@ The domain is reused from One-OE. The Dynamic Group matches Autonomous Databases
 | Grant in the JSON | Consumer / purpose | Statement scope |
 | --- | --- | --- |
 | `define tenancy reporting` and `endorse ... read objects in tenancy reporting` | Ingestion: Oracle-managed FOCUS files in OC1. | Oracle reporting tenancy; all matching Dynamic Group members. |
-| `{ONS_TOPIC_PUBLISH}` | Shared Core operational notifications. | `cmp-landingzone:cmp-lz-platform:cmp-finops`; matching Dynamic Group members. |
+| `{ONS_TOPIC_PUBLISH}` | Shared Core operational notifications. | `cmp-landingzone:cmp-lz-platform:cmp-lz-finops`; matching Dynamic Group members. |
 | `read tag-namespaces` | Tag catalog and governed reporting profiles. | Tenancy, restricted to the specified ADB OCID. |
 | `read usage-budgets` | Optional Budgets collector. | Tenancy, restricted to the specified ADB OCID. |
 | `read optimizer-api-family` | Optional Cloud Advisor collector. | Tenancy, restricted to the specified ADB OCID. |

@@ -3,6 +3,15 @@
         "default_compartment_id"                               : "CMP-LZ-NETWORK-KEY",
         "default_enable_cis_checks"                            : false,
 
+        "default_defined_tags": {
+            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+            "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
+            "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
+        },
+
         "network_configuration_categories": {
             "finops": {
                 "category_compartment_id"                      : "CMP-LZ-NETWORK-KEY",
@@ -86,7 +95,7 @@
                                 "ingress_rules": {
                                     "hub_mgmt_https": {
                                         "description"          : "Private access to Database Actions.",
-                                        "src"                  : "10.0.1.0/24",
+                                        "src"                  : "10.0.3.0/24",
                                         "src_type"             : "CIDR_BLOCK",
                                         "dst_port_min"         : 443,
                                         "dst_port_max"         : 443,
@@ -96,7 +105,7 @@
 
                                     "hub_mgmt_mtls": {
                                         "description"          : "Private administration connections to Autonomous Database.",
-                                        "src"                  : "10.0.1.0/24",
+                                        "src"                  : "10.0.3.0/24",
                                         "src_type"             : "CIDR_BLOCK",
                                         "dst_port_min"         : 1522,
                                         "dst_port_max"         : 1522,
@@ -134,7 +143,7 @@
                                 "ingress_rules": {
                                     "hub_mgmt_https": {
                                         "description"          : "Private access to the OAC dashboard endpoint.",
-                                        "src"                  : "10.0.1.0/24",
+                                        "src"                  : "10.0.3.0/24",
                                         "src_type"             : "CIDR_BLOCK",
                                         "dst_port_min"         : 443,
                                         "dst_port_max"         : 443,
@@ -177,6 +186,15 @@
                                 "DRGATT-FRA-LZ-FINOPS-KEY": {
                                     "display_name"             : "drgatt-fra-lz-finops",
                                     "drg_route_table_key"      : "DRGRT-FRA-LZ-SPOKES-KEY",
+
+                                    "defined_tags": {
+                                        "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
+                                        "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+                                        "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+                                        "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+                                        "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
+                                        "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
+                                    },
 
                                     "network_details": {
                                         "type"                 : "VCN",

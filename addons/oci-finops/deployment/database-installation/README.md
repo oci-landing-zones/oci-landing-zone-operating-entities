@@ -35,6 +35,8 @@ Store each password exactly as supplied, without trimming or adding a line break
 
 The [security configuration](../landing-zone-extension/infrastructure-config/finops_security.json) provisions the Vault and encryption key, **not the Secrets**. After provisioning, create the following Secrets in **`vlt-lz-finops`**, in **`cmp-lz-security`**, in the same region as the ADB. Use the single encryption key `key-lz-finops-adb-admin`, created during infrastructure deployment, for all three Secrets. Follow the [OCI procedure for creating a Secret](https://docs.oracle.com/en-us/iaas/Content/secret-management/Tasks/create-secret.htm).
 
+When creating each Secret, apply all six defined tags from `tagns-lz-cost-governance`. Use the approved values from the Vault in your deployment copy of [finops_security.json](../landing-zone-extension/infrastructure-config/finops_security.json).
+
 | Secret name | Content | Purpose |
 | --- | --- | --- |
 | `sec-lz-finops-adb-admin` | The **new, current ADMIN password**, after the change above. | Connect to the existing ADB as ADMIN. It must match the database password, not the bootstrap value. |

@@ -20,7 +20,7 @@ OAC and the optional customer-managed report bucket are shown for context and ar
 
 ### Prerequisites
 
-**One-OE deployment with required cost-governance tags:** A [One-OE Landing Zone](../../../../blueprints/one-oe/runtime/one-stack/readme.md) must already be deployed in the tenancy with `is_user_required: true` in all six cost-governance `tag_defaults` entries in `oneoe_governance.json`. Follow the [One-OE cost-governance guide](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/tags-updates/blueprints/one-oe/runtime/one-stack/cost-governance.md) for the supported Orchestrator version, approved tag values and deployment instructions.
+Deploy One-OE in the OCI parent tenancy with `is_user_required` set to `true` on all six cost tag defaults for `cmp-landingzone`. Follow [installation step 1](../../README.md#installation) for the Blueprint Factory and published JSON options. See the [One-OE cost-governance guide](../../../../blueprints/one-oe/runtime/one-stack/cost-governance.md) for the supported Orchestrator version and tag values.
 
 ### Input configurations
 
@@ -35,7 +35,17 @@ The FinOps deployment uses the JSON files below. Before deployment, edit private
 | [finops_observability.json](infrastructure-config/finops_observability.json) | Notifications topic and email subscriptions. | Replace `email.address@example.com` in `subscriptions[].values` with the operational recipients. |
 | [finops_bastion.json](infrastructure-config/finops_bastion.json) | Central Bastion in `cmp-lz-security`. | Replace `<YOUR_IP>/32` in `cidr_block_allow_list` with approved source IPs/CIDRs. Confirm the existing hub management subnet. Keep `default_compartment_id=CMP-LZ-SECURITY-KEY`; the compartment is not a deployment choice. |
 
-**Tags — all selected files:** Replace `tobedefined` and verify every tag value, including `shared`, `finops`, `security` and `notapplicable`, belongs to the organization's controlled lists. Update both defaults and any per-resource `defined_tags` overrides.
+**Tags — all selected files:** Replace `tobedefined` and verify every tag value, including `shared`, `finops`, `security` and `notapplicable`, belongs to the organization's controlled lists. Update both defaults and any per-resource `defined_tags` overrides. In `finops_network.json`, keep the six `defined_tags` on the FinOps DRG attachment in sync with `network_configuration.default_defined_tags`. The attachment to the existing hub DRG reads its tags directly from the attachment configuration.
+
+### One-OE dependency files
+
+After a successful Apply, collect all three output files from the same One-OE stack that provides the landing zone for this add-on.
+
+| One-OE output file | What FinOps uses it for |
+| --- | --- |
+| `compartments_output.json` | Locate the existing platform, network and security compartments. |
+| `identity_domains_output.json` | Resolve `COMMON-DOMAIN`, the identity domain for the FinOps administrator groups and the ADB dynamic group. |
+| `network_output.json` | Resolve the hub DRG and its spoke route table. When creating the central Bastion, also resolve the hub management subnet. |
 
 ### Deployment methods
 
@@ -54,7 +64,7 @@ ORM is the recommended managed execution option. Keep configuration and dependen
 
 2. **Create the FinOps stack.** Use the [Orchestrator v2.4.1 source archive](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator/archive/refs/tags/v2.4.1.zip), set the working directory to `rms-facade`, and select the target tenancy and region. Keep automatic apply disabled until the plan has been reviewed.
 
-3. **Configure the private sources.** Set `configuration_source` to `ocibucket` and `oci_configuration_bucket` to the private bucket name. In `oci_configuration_objects`, list the selected FinOps JSON objects; in `oci_dependency_objects`, list the One-OE dependency objects from the same bucket.
+3. **Configure the private sources.** Set `configuration_source` to `ocibucket` and `oci_configuration_bucket` to the private bucket name. Set `oci_configuration_objects` to the selected FinOps JSON object names. Set `oci_dependency_objects` to the object names of the three [One-OE dependency files](#one-oe-dependency-files) in the same bucket.
 
 4. **Run the deployment sequence.** Follow [Deploy and verify](#deploy-and-verify) to complete both phases and the final checks in this ORM stack.
 
@@ -71,7 +81,7 @@ Use this alternative for local Terraform or organization-controlled CI/CD, with 
    cd finops-orchestrator/rms-facade
    ```
 
-2. **Prepare the configuration files.** Keep the reviewed FinOps JSONs and One-OE dependency outputs in a private workspace. In `rms-facade`, create a private `finops.auto.tfvars.json` with `tenancy_ocid`, `region`, `configuration_source: "file"`, `local_config_file_paths` and `local_dependency_file_paths`. Point the path lists to your private files. See the [Terraform guidance](../../../../commons/content/terraform.md) for environment setup.
+2. **Prepare the configuration files.** Keep the reviewed FinOps JSONs and One-OE dependency outputs in a private workspace. In `rms-facade`, create a private `finops.auto.tfvars.json` with `tenancy_ocid`, `region`, `configuration_source: "file"`, `local_config_file_paths` and `local_dependency_file_paths`. Use `local_config_file_paths` for the FinOps JSON files and `local_dependency_file_paths` for the local paths to the three [One-OE dependency files](#one-oe-dependency-files). See the [Terraform guidance](../../../../commons/content/terraform.md) for environment setup.
 
 3. **Initialize and deploy.**
 

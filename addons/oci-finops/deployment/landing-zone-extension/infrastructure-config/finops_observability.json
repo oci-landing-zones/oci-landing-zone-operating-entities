@@ -1,6 +1,15 @@
 {
     "notifications_configuration": {
         "default_compartment_id": "CMP-FINOPS-KEY",
+        "default_defined_tags": {
+            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+            "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
+            "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
+        },
+
         "topics": {
             "NOTT-LZ-FINOPS-KEY": {
                 "name": "nott-lz-finops",

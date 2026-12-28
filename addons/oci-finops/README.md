@@ -16,8 +16,6 @@
 
 ## Overview
 
-The OCI report source is FOCUS 1.0. Its native [49- and 53-column ingestion structures](design/02-oci-ingestion.md#supported-source-structures) are selected during Python configuration.
-
 The **OCI FinOps Add-on** extends the One-OE blueprint of the OCI Operating Entities Landing Zone with cost governance, financial allocation and cloud cost optimisation. Designed to support multicloud FinOps through FOCUS reports and additional data sources, the current implementation integrates OCI data in **Oracle Autonomous Database (ADB)** and presents it through **Oracle Analytics Cloud (OAC)**. Other providers can be integrated by extending the ingestion and data mappings.
 
 The default dashboards support executives, finance and business owners, FinOps practitioners, engineering teams and auditors, providing a shared view of cloud spending, cost allocation and optimisation opportunities.
@@ -56,7 +54,7 @@ Select an image to view it at full size.
 
 The OCI FinOps Add-on extends the Landing Zone foundation deployed using the [**One-OE blueprint templates**](https://github.com/oci-landing-zones/oci-landing-zone-operating-entities/blob/master/blueprints/one-oe/runtime/one-stack/readme.md). Its architecture combines dedicated FinOps infrastructure, shared Landing Zone services and database modules that prepare cost and usage data for reporting.
 
-We recommend using [OCI Landing Zone Studio](../oci-landingzone-studio/README.md) to design the One-OE Landing Zone. You can also define the configuration directly with [OCI LZ Blueprint Factory](../oci-lz-blueprint-factory/README.md). The One-OE foundation provides the six [cost-governance tags](#finops-tagging) that the FinOps add-on uses to allocate costs and report on spending.
+The One-OE foundation provides the six [cost-governance tags](#finops-tagging) that the FinOps add-on uses to allocate costs and report on spending.
 
 The following sections describe how the add-on integrates with the Landing Zone and how data flows through the platform.
 
@@ -66,7 +64,7 @@ A dedicated FinOps VCN connects to the existing One-OE hub. Private subnets and 
 
 OAC is a separate presentation service. Its private access channel connects to the private ADB endpoint; dashboard access is controlled separately through OAC endpoint configuration and application roles.
 
-<img src="images/OCI_FinOps_Arch.png" width="900" alt="One-OE FinOps architecture with private Autonomous Database, Oracle Analytics Cloud, and an optional Object Storage bucket">
+<img src="images/OCI_FinOps_Arch.png" width="900" alt="One-OE Hub A connected to the FinOps VCN, with separate private subnets for the Oracle Analytics Cloud private access channel and Autonomous Database.">
 
 | Resource | Purpose | Provisioning |
 | --- | --- | --- |
@@ -90,7 +88,7 @@ See the [Landing Zone extension deployment guide](deployment/landing-zone-extens
 
 The database solution combines three layers:
 
-1. **Ingestion:** uses ADB's native pipelines, through `DBMS_CLOUD_PIPELINE`, to load FOCUS report files into landing tables. Database routines reconcile rejected files and rows.
+1. **Ingestion:** ADB uses `DBMS_CLOUD_PIPELINE` to load OCI FOCUS 1.0 cost reports into landing tables. During setup, select the [49- or 53-column format](design/02-oci-ingestion.md#supported-source-structures) that matches your reports. Database routines reconcile rejected files and rows.
 2. **Data preparation:** makes existing tag data available for analysis, incorporates account and contract context, and provides optional budgets, recommendations, anomalies and forecasts.
 3. **Reporting:** publishes database views and materialized views that OAC consumes as datasets for dashboards.
 
@@ -104,7 +102,7 @@ See [Design](design/README.md) for the solution's internal operation: component 
 
 The FinOps tagging strategy complements the One-OE compartment hierarchy with consistent financial ownership and cost-allocation metadata. The add-on uses the `tagns-lz-cost-governance` namespace provided and managed by One-OE.
 
-All six tags are **mandatory** and use **controlled lists of values defined in advance by the organization**. One-OE tag defaults can populate these required tags when resources are provisioned.
+All six tags are **mandatory** and use **controlled lists of values defined in advance by the organization**. With user-required tag defaults, supply a value for each tag when creating a taggable resource in the landing zone.
 
 | Tag | Purpose |
 | --- | --- |
@@ -129,7 +127,10 @@ The namespace, tag definitions, controlled values and defaults belong to One-OE 
 
 Set up the FinOps add-on in four stages. The FinOps add-on extends an existing Landing Zone; it does not deploy the One-OE foundation.
 
-1. **Prerequisite — deploy the One-OE Landing Zone.** Design your landing zone in a version of [OCI Landing Zone Studio](../oci-landingzone-studio/README.md) that includes the **Governance** tab. In **Governance**, select **Enable FinOps tags** and configure your organization’s values for the six [cost-governance tags](#finops-tagging). In **Review**, download the deployment ZIP and follow its `README.txt` to deploy the landing zone in the OCI parent tenancy before installing FinOps.
+1. **Deploy One-OE with the six required cost-governance tags.** Choose one of the following options for the OCI parent tenancy:
+
+   - **Blueprint Factory (recommended).** Set `cost_governance.tags_enabled` to `true` in your [Blueprint Factory configuration](../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-budgets), configure your organization's tag values, then generate and deploy One-OE. Factory sets `is_user_required` to `true` on all six cost tag defaults.
+   - **Published blueprint JSON files.** Select the [One-OE blueprint files for your hub](../../blueprints/one-oe/runtime/one-stack/readme.md) and work on a private copy. In `oneoe_governance.json`, check all six cost tag defaults for `CMP-LANDINGZONE-KEY`. Set `is_user_required` to `true` wherever needed, review the [tag values](../../blueprints/one-oe/runtime/one-stack/cost-governance.md#tag-values), and deploy One-OE using the reviewed files.
 
 2. **Deploy the FinOps add-on — extend the Landing Zone.** Follow the [FinOps infrastructure deployment steps](deployment/landing-zone-extension/README.md) to provision the FinOps compartment, IAM, private networking, ADB, Vault/key and notifications, integrating with the existing One-OE services. Provision central Bastion access when needed, or reuse an existing managed central Bastion.
 

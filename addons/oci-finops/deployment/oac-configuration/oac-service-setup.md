@@ -20,7 +20,8 @@ Create or reuse Oracle Analytics Cloud (OAC), then connect it to the Landing Zon
 1. In OCI Console, open **Analytics Cloud → Create Instance** and select the approved compartment.
 2. Enter the name, edition, capacity and license; verify the identity domain and administrators.
 3. Select public or private user access. For a private endpoint, select the intended VCN, subnet and NSGs.
-4. Review, create and wait until the instance is available. Confirm its URL is reachable from the intended user's network.
+4. Under **Tags**, apply the six defined tags from `tagns-lz-cost-governance` using the approved values for this OAC instance. For a dedicated FinOps instance, use the same allocation as the [FinOps database](../landing-zone-extension/infrastructure-config/finops_database.json) in your deployment copy.
+5. Review, create and wait until the instance is available. Confirm its URL is reachable from the intended user's network.
 
 If reusing an instance, verify the same settings. See Oracle's [service creation procedure](https://docs.oracle.com/en/cloud/paas/analytics-cloud/acoci/create-service-using-console.html).
 

@@ -35,8 +35,8 @@ These are discovery requirements in `deployment/database-installation/python/fin
 | Resource | Required name or value | Required condition |
 | --- | --- | --- |
 | OCI region | Region recognized by the installed OCI SDK | Its short key determines the ADB name; `eu-frankfurt-1` becomes `fra`. |
-| ADB compartment | `cmp-finops` | Active, accessible and unambiguous in the tenancy. |
-| Existing ADB | `adb-<region-key>-lz-finops`; Frankfurt: `adb-fra-lz-finops` | `AVAILABLE` in `cmp-finops` in the selected region. Display name or database name must match; comparison is case-insensitive. |
+| ADB compartment | `cmp-lz-finops` | Active, accessible and unambiguous in the tenancy. |
+| Existing ADB | `adb-<region-key>-lz-finops`; Frankfurt: `adb-fra-lz-finops` | `AVAILABLE` in `cmp-lz-finops` in the selected region. Display name or database name must match; comparison is case-insensitive. |
 | Vault compartment | `cmp-lz-security` | Active, accessible and unambiguous in the tenancy. |
 | Vault | `vlt-lz-finops` | Exactly one `ACTIVE` Vault with that display name in `cmp-lz-security`, in the selected region. |
 | ADMIN password Secret | `sec-lz-finops-adb-admin` | `ACTIVE` in that Vault; `CURRENT` raw password must match the existing ADB's ADMIN password. |
