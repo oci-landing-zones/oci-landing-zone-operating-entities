@@ -1,6 +1,7 @@
 {
     "notifications_configuration": {
-        "default_compartment_id": "CMP-FINOPS-KEY",
+        "default_compartment_id"                           : "CMP-FINOPS-KEY",
+
         "default_defined_tags": {
             "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
             "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
@@ -12,13 +13,14 @@
 
         "topics": {
             "NOTT-LZ-FINOPS-KEY": {
-                "name": "nott-lz-finops",
-                "description": "Topic for FinOps platform operational notifications.",
-                "compartment_id": "CMP-FINOPS-KEY",
+                "name"                                     : "nott-lz-finops",
+                "description"                              : "Topic for FinOps platform operational notifications.",
+                "compartment_id"                           : "CMP-FINOPS-KEY",
+
                 "subscriptions": [
-                     {
-                        "protocol"                          : "EMAIL",
-                        "values"                            : ["email.address@example.com"]
+                    {
+                        "protocol"                         : "EMAIL",
+                        "values"                           : ["email.address@example.com"]
                     }
                 ]
             }

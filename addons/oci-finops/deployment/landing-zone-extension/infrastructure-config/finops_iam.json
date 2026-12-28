@@ -1,12 +1,82 @@
 {
     "compartments_configuration": {
-        "default_parent_id"                 : "CMP-LZ-PLATFORM-KEY",
-        "enable_delete"                     : false,
+        "default_parent_id"                                        : "CMP-LZ-PLATFORM-KEY",
+        "enable_delete"                                            : false,
 
         "compartments": {
             "CMP-FINOPS-KEY": {
-                "name"                      : "cmp-lz-finops",
-                "description"               : "FinOps platform services.",
+                "name"                                             : "cmp-lz-finops",
+                "description"                                      : "FinOps platform services.",
+                "parent_id"                                        : "CMP-LZ-PLATFORM-KEY",
+
+                "defined_tags": {
+                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
+                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
+                }
+            }
+        }
+    },
+
+    "identity_domain_dynamic_groups_configuration": {
+        "default_identity_domain_id"                               : "COMMON-DOMAIN",
+
+        "default_defined_tags": {
+            "tagns-lz-cost-governance.tag-lz-business-unit"        : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center"          : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment"          : "shared",
+            "tagns-lz-cost-governance.tag-lz-owner"                : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform"             : "finops",
+            "tagns-lz-cost-governance.tag-lz-project"              : "notapplicable"
+        },
+
+        "dynamic_groups": {
+            "DG-LZ-FINOPS-ADB": {
+                "name"                                             : "dg-lz-finops-adb",
+                "description"                                      : "Autonomous Databases that ingest FinOps reports.",
+                "matching_rule"                                    : "ALL {resource.type = 'autonomousdatabase', resource.compartment.id = '<FINOPS_COMPARTMENT_OCID>'}"
+            }
+        }
+    },
+
+    "identity_domain_groups_configuration": {
+        "default_identity_domain_id"                               : "COMMON-DOMAIN",
+        "ignore_external_membership_updates"                       : true,
+
+        "default_defined_tags": {
+            "tagns-lz-cost-governance.tag-lz-business-unit"        : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center"          : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment"          : "shared",
+            "tagns-lz-cost-governance.tag-lz-owner"                : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform"             : "finops",
+            "tagns-lz-cost-governance.tag-lz-project"              : "notapplicable"
+        },
+
+        "groups": {
+            "GRP-LZ-FINOPS-DB-ADMINS": {
+                "name"                                             : "grp-lz-finops-db-admin",
+                "description"                                      : "Autonomous Database administration and database connectivity."
+            },
+
+            "GRP-LZ-FINOPS-OAC-ADMINS": {
+                "name"                                             : "grp-lz-finops-oac-admin",
+                "description"                                      : "Oracle Analytics Cloud administration and private data-source connectivity."
+            }
+        }
+    },
+
+    "policies_configuration": {
+        "enable_cis_benchmark_checks"                              : false,
+
+        "supplied_policies": {
+            "PCY-LZ-FINOPS-ADB-RESOURCE-PRINCIPAL": {
+                "name"                                             : "pcy-lz-finops-adb-rp",
+                "description"                                      : "Allow FinOps Autonomous Databases to read OCI cost and usage reports and publish operational notifications.",
+                "compartment_id"                                   : "TENANCY-ROOT",
+
                 "defined_tags": {
                     "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
                     "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
@@ -16,67 +86,24 @@
                     "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
                 },
 
-                "parent_id"                 : "CMP-LZ-PLATFORM-KEY"
-            }
-        }
-    },
-
-    "identity_domain_groups_configuration": {
-        "default_identity_domain_id"        : "COMMON-DOMAIN",
-        "ignore_external_membership_updates": true,
-
-        "default_defined_tags": {
-            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-            "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
-            "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-        },
-
-        "groups": {
-            "GRP-LZ-FINOPS-DB-ADMINS": {
-                "name"                      : "grp-lz-finops-db-admin",
-                "description"               : "Autonomous Database administration and database connectivity."
+                "statements": [
+                    "define tenancy reporting as ocid1.tenancy.oc1..aaaaaaaaned4fkpkisbwjlr56u7cj63lf3wffbilvqknstgtvzub7vhqkggq",
+                    "endorse dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read objects in tenancy reporting",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to {ONS_TOPIC_PUBLISH} in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-finops",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read tag-namespaces in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read usage-budgets in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read optimizer-api-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read costad-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read usage-report in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read organizations-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
+                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to {ORGANIZATIONS_SUBSCRIPTION_INSPECT, SUBSCRIPTION_INFO_READ, SUBSCRIBED_SERVICE_INSPECT} in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'"
+                ]
             },
 
-            "GRP-LZ-FINOPS-OAC-ADMINS": {
-                "name"                      : "grp-lz-finops-oac-admin",
-                "description"               : "Oracle Analytics Cloud administration and private data-source connectivity."
-            }
-        }
-    },
-
-     "identity_domain_dynamic_groups_configuration": {
-        "default_identity_domain_id"              : "COMMON-DOMAIN",
-
-        "default_defined_tags": {
-            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-            "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
-            "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-        },
-
-        "dynamic_groups": {
-            "DG-LZ-FINOPS-ADB": {
-                "name"                            : "dg-lz-finops-adb",
-                "description"                     : "Autonomous Databases that ingest FinOps reports.",
-                "matching_rule"                   : "ALL {resource.type = 'autonomousdatabase', resource.compartment.id = '<FINOPS_COMPARTMENT_OCID>'}"
-            }
-        }
-    },
-
-
-    "policies_configuration": {
-        "enable_cis_benchmark_checks"       : false,
-
-        "supplied_policies": {
             "PCY-LZ-FINOPS-DB-ADMINS": {
-                "name"                      : "pcy-lz-finops-db-admin",
-                "description"               : "Autonomous Database administration and database connectivity.",
-                "compartment_id"            : "TENANCY-ROOT",
+                "name"                                             : "pcy-lz-finops-db-admin",
+                "description"                                      : "Autonomous Database administration and database connectivity.",
+                "compartment_id"                                   : "TENANCY-ROOT",
 
                 "defined_tags": {
                     "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
@@ -112,9 +139,9 @@
             },
 
             "PCY-LZ-FINOPS-OAC-ADMINS": {
-                "name"                      : "pcy-lz-finops-oac-admin",
-                "description"               : "Oracle Analytics Cloud administration and private data-source connectivity.",
-                "compartment_id"            : "TENANCY-ROOT",
+                "name"                                             : "pcy-lz-finops-oac-admin",
+                "description"                                      : "Oracle Analytics Cloud administration and private data-source connectivity.",
+                "compartment_id"                                   : "TENANCY-ROOT",
 
                 "defined_tags": {
                     "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
@@ -147,34 +174,6 @@
                     "Allow group 'id_lz_common'/'grp-lz-finops-oac-admin' to use vcns in compartment cmp-landingzone:cmp-lz-network",
                     "Allow group 'id_lz_common'/'grp-lz-finops-oac-admin' to use subnets in compartment cmp-landingzone:cmp-lz-network",
                     "Allow group 'id_lz_common'/'grp-lz-finops-oac-admin' to use network-security-groups in compartment cmp-landingzone:cmp-lz-network"
-                ]
-            },
-
-            "PCY-LZ-FINOPS-ADB-RESOURCE-PRINCIPAL": {
-                "name"                            : "pcy-lz-finops-adb-rp",
-                "description"                     : "Allow FinOps Autonomous Databases to read OCI cost and usage reports and publish operational notifications.",
-                "compartment_id"                  : "TENANCY-ROOT",
-
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform"     : "finops",
-                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
-                },
-
-                "statements": [
-                    "define tenancy reporting as ocid1.tenancy.oc1..aaaaaaaaned4fkpkisbwjlr56u7cj63lf3wffbilvqknstgtvzub7vhqkggq",
-                    "endorse dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read objects in tenancy reporting",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to {ONS_TOPIC_PUBLISH} in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-finops",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read tag-namespaces in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read usage-budgets in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read optimizer-api-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read costad-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read usage-report in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to read organizations-family in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'",
-                    "Allow dynamic-group 'id_lz_common'/'dg-lz-finops-adb' to {ORGANIZATIONS_SUBSCRIPTION_INSPECT, SUBSCRIPTION_INFO_READ, SUBSCRIBED_SERVICE_INSPECT} in tenancy where request.principal.id = '<FINOPS_ADB_OCID>'"
                 ]
             }
         }
