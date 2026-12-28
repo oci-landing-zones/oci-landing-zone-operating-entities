@@ -1,66 +1,69 @@
 {
     "compartments_configuration": {
-        "enable_delete"                         : "true",
+        "enable_delete"                                            : "true",
 
         "compartments": {
             "CMP-LZP-PLATFORM-SD-KEY": {
-                "name"                          : "cmp-lz-platform-sd",
-                "description"                   : "Platform compartment Secure Desktops",
-                "defined_tags"                  : {
+                "name"                                             : "cmp-lz-platform-sd",
+                "description"                                      : "Platform compartment Secure Desktops",
+                "freeform_tags"                                    : null,
+                "parent_id"                                        : "CMP-LZ-PLATFORM-KEY",
+
+                "defined_tags": {
                     "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment": "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform": "apps",
-                    "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
-                },
-                "freeform_tags"                 : null,
-                "parent_id"                     : "CMP-LZ-PLATFORM-KEY"
+                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-platform"     : "apps",
+                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
+                }
             }
         }
     },
 
     "dynamic_groups_configuration": {
-        "default_defined_tags"                  : {
-            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-environment": "shared",
-            "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-platform": "apps",
-            "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
+        "default_freeform_tags"                                    : null,
+
+        "default_defined_tags": {
+            "tagns-lz-cost-governance.tag-lz-business-unit"        : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center"          : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment"          : "shared",
+            "tagns-lz-cost-governance.tag-lz-owner"                : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform"             : "apps",
+            "tagns-lz-cost-governance.tag-lz-project"              : "notapplicable"
         },
-        "default_freeform_tags"                 : null,
 
         "dynamic_groups": {
             "DG-LZP-SD-PROD": {
-                "name"                          : "dg-lzp-sd",
-                "description"                   : "Secure Desktops Dynamic Group",
-                "matching_rule"                 : "All {resource.type = 'desktoppool'}"
+                "name"                                             : "dg-lzp-sd",
+                "description"                                      : "Secure Desktops Dynamic Group",
+                "matching_rule"                                    : "All {resource.type = 'desktoppool'}"
             }
         }
     },
 
     "identity_domain_groups_configuration": {
+        "default_identity_domain_id"                               : "COMMON-DOMAIN",
+        "ignore_external_membership_updates"                       : true,
+
         "default_defined_tags": {
-            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-environment": "shared",
-            "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-platform": "apps",
-            "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
+            "tagns-lz-cost-governance.tag-lz-business-unit"        : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center"          : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment"          : "shared",
+            "tagns-lz-cost-governance.tag-lz-owner"                : "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform"             : "apps",
+            "tagns-lz-cost-governance.tag-lz-project"              : "notapplicable"
         },
-        "default_identity_domain_id"            : "COMMON-DOMAIN",
-        "ignore_external_membership_updates"    : true,
 
         "groups": {
             "grp-lzp-secure-desktop-admin": {
-                "name"                          : "grp-lzp-secure-desktop-admin",
-                "description"                   : "Secure Desktops administrators"
+                "name"                                             : "grp-lzp-secure-desktop-admin",
+                "description"                                      : "Secure Desktops administrators"
             },
 
             "grp-lzp-secure-desktop-users": {
-                "name"                          : "grp-lzp-secure-desktop-users",
-                "description"                   : "Secure Desktops users"
+                "name"                                             : "grp-lzp-secure-desktop-users",
+                "description"                                      : "Secure Desktops users"
             }
         }
     },
@@ -68,17 +71,18 @@
     "policies_configuration": {
         "supplied_policies": {
             "pcy-secure-desktop-admin-and-users": {
-                "name"                          : "pcy-secure-desktop-admin-and-users",
-                "description"                   : "Permissions for Secure Desktops administrators and users",
+                "name"                                             : "pcy-secure-desktop-admin-and-users",
+                "description"                                      : "Permissions for Secure Desktops administrators and users",
+                "compartment_id"                                   : "TENANCY-ROOT",
+
                 "defined_tags": {
                     "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment": "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform": "apps",
-                    "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
+                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-platform"     : "apps",
+                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
                 },
-                "compartment_id"                : "TENANCY-ROOT",
 
                 "statements": [
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to manage desktop-pool-family in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
@@ -94,17 +98,18 @@
             },
 
             "pcy-secure-desktop-dg": {
-                "name"                          : "pcy-secure-desktop-dg",
-                "description"                   : "Permissions for the Secure Desktops dynamic group",
+                "name"                                             : "pcy-secure-desktop-dg",
+                "description"                                      : "Permissions for the Secure Desktops dynamic group",
+                "compartment_id"                                   : "TENANCY-ROOT",
+
                 "defined_tags": {
                     "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment": "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform": "apps",
-                    "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
+                    "tagns-lz-cost-governance.tag-lz-cost-center"  : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-environment"  : "shared",
+                    "tagns-lz-cost-governance.tag-lz-owner"        : "tobedefined",
+                    "tagns-lz-cost-governance.tag-lz-platform"     : "apps",
+                    "tagns-lz-cost-governance.tag-lz-project"      : "notapplicable"
                 },
-                "compartment_id"                : "TENANCY-ROOT",
 
                 "statements": [
                     "allow dynamic-group dg-lzp-sd to {DOMAIN_READ} in tenancy",
