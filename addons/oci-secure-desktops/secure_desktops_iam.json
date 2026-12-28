@@ -6,14 +6,7 @@
             "CMP-LZP-PLATFORM-SD-KEY": {
                 "name"                          : "cmp-lz-platform-sd",
                 "description"                   : "Platform compartment Secure Desktops",
-                "defined_tags"                  : {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment": "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform": "apps",
-                    "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
-                },
+                "defined_tags"                  : null,
                 "freeform_tags"                 : null,
                 "parent_id"                     : "CMP-LZ-PLATFORM-KEY"
             }
@@ -21,14 +14,7 @@
     },
 
     "dynamic_groups_configuration": {
-        "default_defined_tags"                  : {
-            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-environment": "shared",
-            "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-platform": "apps",
-            "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
-        },
+        "default_defined_tags"                  : null,
         "default_freeform_tags"                 : null,
 
         "dynamic_groups": {
@@ -41,14 +27,6 @@
     },
 
     "identity_domain_groups_configuration": {
-        "default_defined_tags": {
-            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-environment": "shared",
-            "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-            "tagns-lz-cost-governance.tag-lz-platform": "apps",
-            "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
-        },
         "default_identity_domain_id"            : "COMMON-DOMAIN",
         "ignore_external_membership_updates"    : true,
 
@@ -70,21 +48,11 @@
             "pcy-secure-desktop-admin-and-users": {
                 "name"                          : "pcy-secure-desktop-admin-and-users",
                 "description"                   : "Permissions for Secure Desktops administrators and users",
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment": "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform": "apps",
-                    "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
-                },
                 "compartment_id"                : "TENANCY-ROOT",
 
                 "statements": [
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to manage desktop-pool-family in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to manage app-catalog-listing in tenancy",
-                    "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to inspect tag-namespaces in tenancy",
-                    "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to use tag-namespaces in tenancy where target.tag-namespace.name = 'tagns-lz-cost-governance'",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to read all-resources in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to use virtual-network-family in compartment cmp-landingzone:cmp-lz-network",
                     "allow group 'id_lz_common'/'grp-lzp-secure-desktop-admin' to use instance-images in compartment cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd",
@@ -96,14 +64,6 @@
             "pcy-secure-desktop-dg": {
                 "name"                          : "pcy-secure-desktop-dg",
                 "description"                   : "Permissions for the Secure Desktops dynamic group",
-                "defined_tags": {
-                    "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-environment": "shared",
-                    "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
-                    "tagns-lz-cost-governance.tag-lz-platform": "apps",
-                    "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
-                },
                 "compartment_id"                : "TENANCY-ROOT",
 
                 "statements": [

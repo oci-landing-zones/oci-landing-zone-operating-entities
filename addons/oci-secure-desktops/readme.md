@@ -83,14 +83,6 @@ It includes the following resources:
 
 Both scenarios use One-OE with Hub A. If you use another hub, check its routing and management subnet before deploying Secure Desktops. For Scenario 2, also verify the DNS listener address and forwarding rules. See [One-OE hub options for Secure Desktops](./hub-options.md).
 
-### FinOps tags
-
-Both scenarios use the six defined tags in the One-OE namespace `tagns-lz-cost-governance`. Before uploading your copies of the IAM and network JSON files, check that the namespace and keys exist. Use the same allocation values in both files, including the DRG attachment. Replace every `tobedefined` with an approved value for `tag-lz-business-unit`, `tag-lz-cost-center` and `tag-lz-owner`. The examples use `shared` for `tag-lz-environment`, `apps` for `tag-lz-platform` and `notapplicable` for `tag-lz-project`. Adjust these to match your deployment and the values allowed by your landing zone.
-
-If you customized the namespace name, update both the tag keys and the namespace condition in the desktop administrator policy. For existing deployments, check the tags on both Secure Desktops groups (administrators and users) after applying the update. The IAM module preserves existing identity domain groups when external membership updates are ignored. Apply any missing tags to those groups directly.
-
-In Scenario 2, the DNS resolver inherits the network tags. The pinned networking module does not expose a tag setting for its forwarding endpoint.
-
 ### Scenario 1 with ORM
 
 1. **Deploy One-OE with Hub A.** The button deploys the standard CIS Level 1 configuration. Skip this step if Hub A is already deployed.
