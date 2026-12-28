@@ -129,7 +129,6 @@ For either hub, in the private configuration's `DRGRD-FRA-LZ-HUB-KEY`, add an im
     "priority": 30,
     "match_criteria": {
         "match_type": "DRG_ATTACHMENT_ID",
-        "attachment_type": "VCN",
         "drg_attachment_id": "<FINOPS_DRG_ATTACHMENT_OCID>"
     }
 }

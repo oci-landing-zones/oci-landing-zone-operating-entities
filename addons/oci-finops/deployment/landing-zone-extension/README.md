@@ -30,7 +30,7 @@ The FinOps deployment uses the JSON files below. Before deployment, edit private
 | --- | --- | --- |
 | [finops_iam.json](infrastructure-config/finops_iam.json) | FinOps compartment, administrator groups, ADB Dynamic Group and policies; see the [IAM policy reference](iam-policies.md). | Confirm `COMMON-DOMAIN`, domain/compartment names in policy strings and the FinOps CIDR condition. Follow the two-phase IAM sequence in [Deploy and verify](#deploy-and-verify). |
 | [finops_network.json](infrastructure-config/finops_network.json) | FinOps VCN, private subnets, NSGs, service gateway and attachment to the existing hub DRG. | Review regional names/keys, non-overlapping VCN/subnet CIDRs, `hub_mgmt_*` source CIDRs and hub DRG/route-table references. Complete hub routing and attachment imports following the [One-OE integration reference](one-oe-integration.md). |
-| [finops_database.json](infrastructure-config/finops_database.json) | Private Autonomous Database. | Replace `<ADB_ADMIN_PASSWORD>` in `admin_password` with a password meeting the [ADB requirements](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/db/autonomous-database/create.html#cmdoption-admin-password). Review sizing and networking. Follow the [credential preparation steps](../database-installation/README.md#step-1-prepare-database-credentials-and-secrets) after creation. |
+| [finops_database.json](infrastructure-config/finops_database.json) | Private Autonomous Database. | Replace `<ADB_ADMIN_PASSWORD>` in `admin_password` with a password that is **12–30 characters long** and meets the other [ADB password requirements](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/db/autonomous-database/create.html#cmdoption-admin-password). Review sizing and networking. Follow the [credential preparation steps](../database-installation/README.md#step-1-prepare-database-credentials-and-secrets) after creation. |
 | [finops_security.json](infrastructure-config/finops_security.json) | Vault and encryption key in `cmp-lz-security`. | Keep the Vault/key in `CMP-LZ-SECURITY-KEY` and the `vlt-lz-finops` name expected by Python discovery. Reuse existing managed resources through their owner. |
 | [finops_observability.json](infrastructure-config/finops_observability.json) | Notifications topic and email subscriptions. | Replace `email.address@example.com` in `subscriptions[].values` with the operational recipients. |
 | [finops_bastion.json](infrastructure-config/finops_bastion.json) | Central Bastion in `cmp-lz-security`. | Replace `<YOUR_IP>/32` in `cidr_block_allow_list` with approved source IPs/CIDRs. Confirm the existing hub management subnet. Keep `default_compartment_id=CMP-LZ-SECURITY-KEY`; the compartment is not a deployment choice. |
@@ -102,8 +102,34 @@ Follow [Deploy and verify](#deploy-and-verify) for the deployment sequence and f
 
 1. **Prepare the One-OE dependency files.** Obtain the dependency outputs from the existing One-OE stack and make them available through the selected deployment method.
 2. **Deploy the initial FinOps configuration.** In the private `finops_iam.json` copy, temporarily omit `identity_domain_dynamic_groups_configuration` and only `PCY-LZ-FINOPS-ADB-RESOURCE-PRINCIPAL` from `supplied_policies`. Keep the other IAM entries and all other selected configuration files, including ADB. Validate, review the plan and apply using the selected deployment method.
-3. **Complete ADB Resource Principal IAM.** Restore those entries and replace `<FINOPS_COMPARTMENT_OCID>` and `<FINOPS_ADB_OCID>` with the created OCIDs; these placeholders are not substituted automatically. Review and apply a new plan to the **same FinOps stack/state**.
-4. **Verify readiness.** Confirm ADB and Vault availability, hub connectivity, Bastion access when used, and the intended IAM permissions. Check that Notifications subscriptions are `ACTIVE` and retain the topic OCID for the Core configuration.
+3. **Complete hub routing.** After the initial FinOps apply, retrieve the DRG attachment OCID from the FinOps stack’s `network_output.json`. Follow the [FinOps attachment import](one-oe-integration.md#finops-attachment-import) instructions to review and apply the route import in the One-OE hub stack.
+4. **Complete ADB Resource Principal IAM.** Restore the IAM entries omitted in step 2 and replace `<FINOPS_COMPARTMENT_OCID>` and `<FINOPS_ADB_OCID>` with the created OCIDs; these placeholders are not substituted automatically. Review and apply a new plan to the **same FinOps stack/state**.
+5. **Verify readiness.** Confirm ADB and Vault availability, hub connectivity, Bastion access when used, and the intended IAM permissions. Check that Notifications subscriptions are `ACTIVE` and retain the topic OCID for the Core configuration.
+
+## Troubleshooting
+
+### Initial Terraform CLI plan fails in `autonomous-database/tde.tf`
+
+If the first joint plan with Orchestrator `v2.4.1` reports `Invalid for_each argument` for `data.oci_kms_key.these`, Terraform may be unable to evaluate the ADB module's KMS lookup while the Vault and key are still pending creation.
+
+1. From the same FinOps `rms-facade` directory, with the same variables and state, plan the Vault module and its dependencies.
+
+   ```bash
+   terraform plan -target=module.oci_lz_orchestrator.module.oci_lz_vaults -out=finops-vault.tfplan
+   terraform show finops-vault.tfplan
+   ```
+
+2. Review the plan before applying it. In a fresh Frankfurt deployment, it creates the FinOps compartment, Vault and key.
+
+   ```bash
+   terraform apply finops-vault.tfplan
+   ```
+
+3. Run a fresh full plan in the same directory and resume step 2 of [Deploy and verify](#deploy-and-verify). Keep the ADB configuration included.
+
+   ```bash
+   terraform plan -out=finops.tfplan
+   ```
 
 ## Next steps
 
