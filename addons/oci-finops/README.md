@@ -17,7 +17,7 @@
 
 **What is FinOps?** FinOps is a practice that brings engineering, finance and business teams together to understand cloud spending and decide where it delivers the most value.
 
-**Why this solution?** Teams using One-OE can compare spending over time and use its six cost-governance tags to allocate costs for showback and chargeback. The add-on runs in the OCI parent tenancy, loads OCI FOCUS cost and usage reports into Oracle Autonomous Database (ADB) and presents the results in Oracle Analytics Cloud (OAC) dashboards.
+**Why this solution?** The add-on extends the One-OE blueprint of the OCI Operating Entities Landing Zone. It runs in the OCI parent tenancy, loads OCI FOCUS cost and usage reports into Oracle Autonomous Database (ADB), and presents them in Oracle Analytics Cloud (OAC) dashboards. Teams can compare spending over time and use the six One-OE cost-governance tags for showback and chargeback.
 
 ### Example dashboards
 
@@ -41,15 +41,13 @@ Select an image to view it at full size.
 
 ## Architecture
 
-The OCI FinOps add-on extends the Landing Zone foundation deployed using the [One-OE blueprint templates](../../blueprints/one-oe/runtime/one-stack/readme.md). Its architecture combines dedicated FinOps infrastructure, shared Landing Zone services and database modules that prepare cost and usage data for reporting.
-
-The One-OE foundation provides the six [cost-governance tags](#finops-tagging) that the FinOps add-on uses to allocate costs and report on spending.
+The add-on reuses the identity domain and six [cost-governance tags](#finops-tagging) from the [One-OE blueprint](../../blueprints/one-oe/runtime/one-stack/readme.md). It provisions Autonomous Database (ADB) for cost reporting. You can connect an existing Oracle Analytics Cloud (OAC) instance or provision one separately.
 
 ### Infrastructure and Landing Zone integration
 
-A dedicated FinOps VCN connects to the existing One-OE hub. Private subnets and network security groups separate database, OAC connectivity and infrastructure access. The add-on reuses One-OE's identity domain and governance tags.
+The FinOps VCN connects to the One-OE hub through a DRG attachment. Within the VCN, the OAC private access channel and the ADB private endpoint use separate private subnets. Network security groups control traffic between them.
 
-OAC is a separate presentation service. Its private access channel connects to the private ADB endpoint; dashboard access is controlled separately through OAC endpoint configuration and application roles.
+OAC reads the reporting views in ADB through the private access channel. Users reach the dashboards through the OAC endpoint, and OAC application roles determine which dashboards they can open.
 
 <p align="center">
   <a href="images/OCI_FinOps_Arch.png">
@@ -80,7 +78,7 @@ See the [Landing Zone extension deployment guide](deployment/landing-zone-extens
 The database solution combines three layers:
 
 1. **Ingestion:** ADB uses `DBMS_CLOUD_PIPELINE` to load OCI FOCUS 1.0 cost reports into landing tables. During setup, select the [49- or 53-column format](design/02-oci-ingestion.md#supported-source-structures) that matches your reports. Database routines reconcile rejected files and rows.
-2. **Data preparation:** makes existing tag data available for analysis, incorporates account and contract context, and provides optional budgets, recommendations, anomalies and forecasts.
+2. **Data preparation:** Combines cost and usage data with tags, account details and contract information. Optional modules add reporting on existing OCI budgets and alert rules, recommendations, cost anomalies and forecasts.
 3. **Reporting:** publishes database views and materialized views that OAC consumes as datasets for dashboards.
 
 A shared Core coordinates provider processing, records execution status and sends operational notifications. Pipelines, processing routines and reporting objects run inside ADB.
@@ -127,15 +125,7 @@ Set up the FinOps add-on in four stages. The FinOps add-on extends an existing L
 
 3. **Configure the database modules.** Follow the [database configuration and installation guide](deployment/database-installation/README.md) to prepare credentials and Secrets, then install the FinOps schemas and modules using Python.
 
-4. **[Deploy and configure Oracle Analytics Cloud](deployment/oac-configuration/README.md).**
-
-   **4.1** [Create the OAC instance manually and prepare ADB connectivity](deployment/oac-configuration/oac-service-setup.md), or reuse an existing service.
-
-   **4.2** [Import the workbook and configure its database connection](deployment/oac-configuration/oac-workbook-import.md).
-
-   **4.3** [Configure consumer access](deployment/oac-configuration/oac-user-onboarding.md).
-
-   **4.4 (optional)** [Index datasets and enable AI Assistant](deployment/oac-configuration/oac-ai-assistant-consumers.md).
+4. **[Deploy and configure Oracle Analytics Cloud](deployment/oac-configuration/README.md).** Connect a new or existing OAC instance to ADB, import the FinOps workbook and grant users access to the dashboards. AI Assistant is optional.
 
 ## License
 
