@@ -30,7 +30,7 @@ Use a custom image when every desktop in the pool needs your organization’s ap
 
 Store your custom image in `cmp-landingzone:cmp-lz-platform:cmp-lz-platform-sd`. When creating the pool, select **Custom Images** and choose that compartment.
 
-Set the required tag on the custom image so that Secure Desktops lists it when you create a desktop pool. See [Secure Desktops Tags](https://docs.oracle.com/en-us/iaas/secure-desktops/tags.htm).
+During import, under **Tags**, apply the six [FinOps defined tags](./readme.md#finops-tags) using the values in your deployment files. Set the required free-form tag on the custom image so that Secure Desktops lists it when you create a desktop pool. See [Secure Desktops Tags](https://docs.oracle.com/en-us/iaas/secure-desktops/tags.htm).
 
 | Image tag | Requirement | Value |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ For either scenario, use **Device access policy** to choose which features users
 
 <img src="./content/desktop_device_access.png" alt="Device access policy with clipboard, audio, drive mapping and camera access disabled" width="1000">
 
-Under **Desktop management policy**, choose what happens when a desktop is inactive or its user disconnects. The example selects **None** for both actions and leaves the schedules empty. Add any pool tags your organization uses.
+Under **Desktop management policy**, choose what happens when a desktop is inactive or its user disconnects. The example selects **None** for both actions and leaves the schedules empty. Under **Tags**, apply the same six [FinOps defined tags](./readme.md#finops-tags) to the pool for either image source. When using a Marketplace image, apply them here on the pool.
 
 <img src="./content/desktop_management_policy.png" alt="Desktop management policy with both actions set to None, empty schedules and the Tags section" width="1000">
 

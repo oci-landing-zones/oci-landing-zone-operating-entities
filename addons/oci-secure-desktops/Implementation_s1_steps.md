@@ -8,7 +8,7 @@ Follow the [One-OE one-stack deployment guide](../../blueprints/one-oe/runtime/o
 
 ## Deploy the Secure Desktops add-on
 
-Prepare these files before creating the add-on stack.
+Set the [FinOps tag values](./readme.md#finops-tags) in your copies of the IAM and network files before creating the add-on stack.
 
 | Resource Manager field | Files | Where to get them |
 | --- | --- | --- |
