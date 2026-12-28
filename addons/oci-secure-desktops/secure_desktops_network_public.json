@@ -2,6 +2,14 @@
     "network_configuration": {
         "default_enable_cis_checks"                            : false,
 
+        "default_defined_tags": {
+            "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-environment": "shared",
+            "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
+            "tagns-lz-cost-governance.tag-lz-platform": "apps",
+            "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
+        },
         "network_configuration_categories": {
             "sd_drgattach": {
                 "category_compartment_id"                      : "CMP-LZ-NETWORK-KEY",
@@ -14,7 +22,14 @@
                             "drg_attachments": {
                                 "DRGATT-FRA-LZP-SD-VCN-KEY": {
                                     "display_name"             : "drgatt-fra-lzp-sd-vcn",
-                                    "defined_tags"             : null,
+                                    "defined_tags"             : {
+                                        "tagns-lz-cost-governance.tag-lz-business-unit": "tobedefined",
+                                        "tagns-lz-cost-governance.tag-lz-cost-center": "tobedefined",
+                                        "tagns-lz-cost-governance.tag-lz-environment": "shared",
+                                        "tagns-lz-cost-governance.tag-lz-owner": "tobedefined",
+                                        "tagns-lz-cost-governance.tag-lz-platform": "apps",
+                                        "tagns-lz-cost-governance.tag-lz-project": "notapplicable"
+                                    },
                                     "drg_route_table_key"      : "DRGRT-FRA-LZ-SPOKES-KEY",
                                     "freeform_tags"            : null,
 
