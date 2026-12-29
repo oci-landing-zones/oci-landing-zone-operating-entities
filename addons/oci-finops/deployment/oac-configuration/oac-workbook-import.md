@@ -13,7 +13,7 @@ Import the supplied workbook, configure its destination database connection and 
 
 ## Package contents and prerequisites
 
-Download [FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva](export/FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva). It includes one workbook, `FOCUSPLATFORM_FINOPS_DASHBOARD_2.0`, seven canvases and twelve datasets. It contains no exported dataset rows or connection credentials and requires no import password. Its connection definition, `conn_focus_prd_adb`, must be configured for the destination.
+Download [FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva](https://raw.githubusercontent.com/oci-landing-zones/oci-landing-zone-operating-entities/content/addons/oci-finops/content/FOCUSPLATFORM_OAC_FINOPS_DASHBOARDS.dva). It includes one workbook, `FOCUSPLATFORM_FINOPS_DASHBOARD_2.0`, seven canvases and twelve datasets. It contains no exported dataset rows or connection credentials and requires no import password. Its connection definition, `conn_focus_prd_adb`, must be configured for the destination.
 
 Before importing, confirm:
 
