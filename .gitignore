@@ -10,3 +10,5 @@ __pycache__/
 **/*.old
 **/*.backup
 __pycache__
+
+/tests/finops/

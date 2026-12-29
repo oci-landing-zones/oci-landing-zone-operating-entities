@@ -153,17 +153,13 @@ using either `T` or a single space between the date and time. Offsets are
 normalized to UTC; date-only values become midnight. Existing formats remain
 supported when the pipeline configuration changes. Time-bearing values without
 a zone and ambiguous locale-specific dates are not inferred. These conversions
-do not change the file-qualified primary-key remediation logic. Read-only SQL
-regression checks are in `tests/finops/test_remediation_timestamp.sql` and
-`tests/finops/test_remediation_classify.sql` at the repository root.
+do not change the file-qualified primary-key remediation logic.
 
 `OCI_FOCUS_REMED_NUMBER` converts dot-decimal numeric text, including signed
 values and scientific notation, independently of session numeric separators.
 Only empty source values become NULL; malformed numeric text raises a data
-error. `tests/finops/test_remediation_number.sql` checks conversion and locale
-independence. Source-name validation permits double dots inside identifiers
-such as tenancy OCIDs while rejecting a complete `..` path segment; read-only
-regression checks are in `tests/finops/test_remediation_source_names.sql`.
+error. Source-name validation permits double dots inside identifiers
+such as tenancy OCIDs while rejecting a complete `..` path segment.
 
 The existing combined report includes `EXCLUDED`, `DIAGNOSE`, `DEFERRED` and `PIPELINE_LOADED` counts and a bounded list of outstanding files with their last check and cause. `PIPELINE_LOADED` means Oracle completed the file; it is distinct from remediation `FULL`. Every failed file remains tracked, including access and unknown failures. Later coordinator runs recheck outstanding cases; do not reset a pipeline or edit Oracle-owned status tables to retry them.
 
