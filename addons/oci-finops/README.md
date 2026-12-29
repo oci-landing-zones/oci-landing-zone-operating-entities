@@ -1,0 +1,136 @@
+# OCI FinOps add-on
+
+## An OCI Open LZ add-on for cloud cost reporting and allocation
+
+**Contents**
+
+- [Overview](#overview)
+  - [Example dashboards](#example-dashboards)
+- [Architecture](#architecture)
+  - [Infrastructure and Landing Zone integration](#infrastructure-and-landing-zone-integration)
+  - [Database processing and reporting](#database-processing-and-reporting)
+- [FinOps Tagging](#finops-tagging)
+- [Installation](#installation)
+- [License](#license)
+
+## Overview
+
+**What is FinOps?** FinOps is a practice that brings engineering, finance and business teams together to understand cloud spending and decide where it delivers the most value.
+
+**Why this solution?** The add-on extends the One-OE blueprint of the OCI Operating Entities Landing Zone. It runs in the OCI parent tenancy, loads OCI FOCUS cost and usage reports into Oracle Autonomous Database (ADB), and presents them in Oracle Analytics Cloud (OAC) dashboards. Teams can compare spending over time and use the six One-OE cost-governance tags for showback and chargeback.
+
+### Example dashboards
+
+<p align="center">
+  <a href="images/oac-overview.png">
+    <img src="images/oac-overview.png" width="650" alt="OAC Overview dashboard showing cloud costs, commitment, monthly consumption, services, compartments and regions">
+  </a>
+  <br>
+  <em>Overview — spending by tenancy, region and service.</em>
+</p>
+
+<p align="center">
+  <a href="images/oac-monthly-comparison.png">
+    <img src="images/oac-monthly-comparison.png" width="650" alt="OAC Monthly Comparison dashboard showing monthly costs, daily comparison and cost changes by service, tag, compartment and resource">
+  </a>
+  <br>
+  <em>Monthly comparison — cost changes between periods.</em>
+</p>
+
+Select an image to view it at full size.
+
+## Architecture
+
+The add-on reuses the identity domain and six [cost-governance tags](#finops-tagging) from the [One-OE blueprint](../../blueprints/one-oe/runtime/one-stack/readme.md). It provisions Autonomous Database (ADB) for cost reporting. You can connect an existing Oracle Analytics Cloud (OAC) instance or provision one separately.
+
+### Infrastructure and Landing Zone integration
+
+The FinOps VCN connects to the One-OE hub through a DRG attachment. Within the VCN, the OAC private access channel and the ADB private endpoint use separate private subnets. Network security groups control traffic between them.
+
+OAC reads the reporting views in ADB through the private access channel. Users reach the dashboards through the OAC endpoint, and OAC application roles determine which dashboards they can open.
+
+<p align="center">
+  <a href="images/OCI_FinOps_Arch.png">
+    <img src="images/OCI_FinOps_Arch.png" width="900" alt="One-OE Hub A connected to the FinOps VCN, with separate private subnets for the Oracle Analytics Cloud private access channel and Autonomous Database.">
+  </a>
+</p>
+
+| Resource | Purpose | Provisioning |
+| --- | --- | --- |
+| **FinOps compartment** | Dedicated compartment for the FinOps database and platform services. | Created by the add-on IaC. |
+| **Identity domain** | Hosts the FinOps administration groups and ADB dynamic group. | Reused from One-OE. |
+| **IAM groups** | Separate database and OAC administration groups. | Created by the add-on IaC in the existing identity domain. |
+| **IAM policies and ADB dynamic group** | Provide administrator access and resource-principal permissions for ADB to read FOCUS reports, query module APIs and publish operational notifications. See the [IAM policy reference](deployment/landing-zone-extension/iam-policies.md). | Created by the add-on IaC. |
+| **Autonomous Database (ADB)** | Private data store where pipelines ingest FOCUS reports and database modules prepare reporting data. | Created by the add-on IaC; database modules are installed separately. |
+| **Oracle Analytics Cloud (OAC)** | Presents dashboards and reports, using a private access channel to connect to ADB. | Created or reused separately; connectivity, datasets and dashboards are configured after infrastructure provisioning. |
+| **VCN and subnets** | Private networking for ADB, OAC connectivity and infrastructure access, with network security groups, a service gateway and a DRG attachment to the One-OE hub. | Created by the add-on IaC, using existing hub dependencies. |
+| **Tags** | Financial ownership and cost-allocation metadata in `tagns-lz-cost-governance`. See [FinOps Tagging](#finops-tagging). | Namespace, definitions and defaults reused from One-OE. |
+| **Object Storage bucket (optional)** | Customer-managed source for FOCUS reports, as an alternative to Oracle-managed report storage. | Supplied separately from the add-on IaC. |
+| **Vault and encryption key** | The Vault stores the password Secrets; the key encrypts them. | Created by the add-on IaC in the shared security compartment. |
+| **Password Secrets** | Store the ADMIN, FinOps schema-owner and OAC-reader passwords. | Prepared separately after infrastructure provisioning. |
+| **Notifications** | Topic and email subscriptions for platform operational notifications. | Created by the add-on IaC; recipients confirm their subscriptions. |
+| **Bastion (optional)** | Administrative access to private endpoints through a central Bastion in shared security. | Created by the add-on IaC when needed, or an existing managed central Bastion is reused. |
+
+See the [Landing Zone extension deployment guide](deployment/landing-zone-extension/README.md) for infrastructure provisioning, resource ownership and dependencies. Follow the [FinOps configuration guide](deployment/database-installation/README.md) for database credentials, Secrets and database module installation.
+
+### Database processing and reporting
+
+The database solution combines three layers:
+
+1. **Ingestion:** ADB uses `DBMS_CLOUD_PIPELINE` to load OCI FOCUS 1.0 cost reports into landing tables. During setup, select the [49- or 53-column format](design/02-oci-ingestion.md#supported-source-structures) that matches your reports. Database routines reconcile rejected files and rows.
+2. **Data preparation:** Combines cost and usage data with tags, account details and contract information. Optional modules add reporting on existing OCI budgets and alert rules, recommendations, cost anomalies and forecasts.
+3. **Reporting:** publishes database views and materialized views that OAC consumes as datasets for dashboards.
+
+A shared Core coordinates provider processing, records execution status and sends operational notifications. Pipelines, processing routines and reporting objects run inside ADB.
+
+The platform separates a provider-neutral shared Core, cloud-provider modules and visualization modules, allowing them to evolve independently while respecting their dependencies. OAC is the default visualization tool.
+
+See [Design](design/README.md) for the solution's internal operation: component boundaries, data models, database objects and processing flows.
+
+## FinOps Tagging
+
+The FinOps tagging strategy complements the One-OE compartment hierarchy with consistent financial ownership and cost-allocation metadata. The add-on uses the `tagns-lz-cost-governance` namespace provided and managed by One-OE.
+
+All six tags are **mandatory** and use **controlled lists of values defined in advance by the organization**. With user-required tag defaults, supply a value for each tag when creating a taggable resource in the landing zone.
+
+| Tag | Purpose |
+| --- | --- |
+| `tag-lz-business-unit` | Business unit responsible for the resource and its costs. |
+| `tag-lz-cost-center` | Financial allocation code used to assign costs to a cost center. |
+| `tag-lz-platform` | Platform or service to which the resource belongs. |
+| `tag-lz-environment` | Environment associated with the resource. |
+| `tag-lz-owner` | Email address of the responsible owner. |
+| `tag-lz-project` | Project to which the resource and its costs are assigned. |
+
+<p align="center">
+  <a href="images/FinOps_tags.png">
+    <img src="images/FinOps_tags_preview.png" width="900" alt="Illustrative One-OE compartment hierarchy showing six financial ownership tags across shared services, platforms and projects, with compartment-based and tag-based budget examples">
+  </a>
+  <br>
+  <em>Illustrative One-OE tag allocation and budget scopes. Labels and values are examples.</em>
+</p>
+
+The namespace, tag definitions, controlled values and defaults belong to One-OE and must be prepared before deploying the add-on. FinOps consumes these existing tags for cost allocation and reporting. See the [tag catalog and reporting-profile design](design/02-oci-tags.md) for their use inside the platform.
+
+## Installation
+
+Set up the FinOps add-on in four stages. The FinOps add-on extends an existing Landing Zone; it does not deploy the One-OE foundation.
+
+1. **Prepare One-OE with the six required cost-governance tags.** If One-OE is already deployed in the OCI parent tenancy, verify that all six cost tag defaults on `cmp-landingzone` have `is_user_required` set to `true` and that the allowed values match your organization’s tagging policy. Once verified, continue to step 2. For a new deployment, choose one of the options below.
+
+   - **Blueprint Factory (recommended).** Set `cost_governance.tags_enabled` to `true` in your [Blueprint Factory configuration](../oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md#cost-tags-and-budgets), configure your organization's tag values, then generate and deploy One-OE. Factory sets `is_user_required` to `true` on all six cost tag defaults.
+   - **Published blueprint JSON files.** Select the [One-OE blueprint files for your hub](../../blueprints/one-oe/runtime/one-stack/readme.md) and work on a private copy. In `oneoe_governance.json`, check all six cost tag defaults for `CMP-LANDINGZONE-KEY`. Set `is_user_required` to `true` wherever needed, review the [tag values](../../blueprints/one-oe/runtime/one-stack/cost-governance.md#tag-values), and deploy One-OE using the reviewed files.
+
+2. **Deploy the FinOps add-on — extend the Landing Zone.** Follow the [FinOps infrastructure deployment steps](deployment/landing-zone-extension/README.md) to provision the FinOps compartment, IAM, private networking, ADB, Vault/key and notifications, integrating with the existing One-OE services. Provision central Bastion access when needed, or reuse an existing managed central Bastion.
+
+3. **Configure the database modules.** Follow the [database configuration and installation guide](deployment/database-installation/README.md) to prepare credentials and Secrets, then install the FinOps schemas and modules using Python.
+
+4. **[Deploy and configure Oracle Analytics Cloud](deployment/oac-configuration/README.md).** Connect a new or existing OAC instance to ADB, import the FinOps workbook and grant users access to the dashboards. AI Assistant is optional.
+
+## License
+
+Copyright (c) 2026 Oracle and/or its affiliates.
+
+Licensed under the Universal Permissive License (UPL), Version 1.0.
+
+See [LICENSE](/LICENSE.txt) for more details.

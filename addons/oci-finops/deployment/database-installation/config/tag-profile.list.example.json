@@ -1,0 +1,16 @@
+{
+    "mode"             : "TAG_LIST",
+    "profile_name"     : "CUSTOM_COST_REPORTING",
+    "schema_version"   : 1,
+
+    "tags": [
+        {
+            "namespace": "Finance",
+            "tag"      : "CostCenter"
+        },
+        {
+            "namespace": "Operations",
+            "tag"      : "Environment"
+        }
+    ]
+}

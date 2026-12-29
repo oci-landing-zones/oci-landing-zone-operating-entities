@@ -1,0 +1,6 @@
+{
+    "mode"          : "NAMESPACE",
+    "namespace"     : "Finance",
+    "profile_name"  : "CUSTOM_COST_REPORTING",
+    "schema_version": 1
+}
