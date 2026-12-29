@@ -283,6 +283,8 @@ Source `worker_image` defaults to the numeric version string `'9'`; OL8/OL9 majo
 
 Source CNI settings remain `cni_type: 'native'` with `cni: 'vcn_native'`, or `cni_type: 'overlay'` with `cni: 'flannel'`. Native mode rejects `pods_cidr` and uses the OCI pod subnet. Overlay defaults `pods_cidr` to `10.244.0.0/16` and emits no OCI pod subnet or worker pod references.
 
+<a id="operational-and-security-notes"></a>
+
 ### Additional operational notes
 
 - OCI Load Balancer can terminate TLS with an approved certificate in the owning OKE platform compartment. OKE can read and associate the certificate but cannot renew it. TCP pass-through to an in-cluster TLS endpoint is also supported.

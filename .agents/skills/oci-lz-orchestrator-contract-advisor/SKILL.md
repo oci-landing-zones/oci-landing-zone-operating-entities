@@ -1,39 +1,24 @@
 ---
 name: oci-lz-orchestrator-contract-advisor
-description: Use only when verifying or troubleshooting OCI Landing Zone Orchestrator contract/runtime behavior such as rms-facade source settings, dependency and output files, stack sequencing, duplicate top-level configuration collisions, provider or Resource Manager failures, supported root variables, or version drift. Do not use for customer discovery, landing-zone design, config authoring, blueprint selection, or workload-extension generation.
+description: Diagnose OCI Landing Zone deployment failures and verify Orchestrator inputs, Resource Manager source fields, stack dependencies, output files and version compatibility.
 ---
 
-# OCI LZ Orchestrator Contract Advisor
+# Diagnose a deployment
 
-## Overview
+Apply the [customer disclaimer](../../../AGENTS.md#customer-requests) first. For customer, mixed or unclear requests, stop until the customer explicitly accepts it in this conversation.
 
-Use this skill for contract/runtime troubleshooting around `terraform-oci-modules-orchestrator` and OCI Resource Manager `rms-facade`. It is a verifier, not a builder.
+Start with the failing operation, sanitized error, stack, Terraform entrypoint and exact [Orchestrator](https://github.com/oci-landing-zones/terraform-oci-modules-orchestrator) tag or commit. For a local run inspect the source it used. For a deployed stack check its actual pin against the selected deployment guide. If the ref is unknown, qualify any version-dependent finding.
 
-Use the existing repo workflows first when the request is about design or generation:
+## Trace the failing input
 
-- Customer discovery and deployment recommendations: use `landing-zone-customer-guidance`.
-- Config-mode authoring or review: use `landing-zone-config`.
-- Extension-specific Blueprint Factory semantics: use the relevant guide under `gen/workload-extensions/<extension>/`.
+Read the relevant files at that ref. Paths below are relative to the Orchestrator repository.
 
-Do not use this skill for customer discovery, landing-zone design, config generation, ExaDB-C@C / ExaCC generation, or blueprint selection.
+| Symptom | Evidence to check |
+| --- | --- |
+| Unsupported field or missing resource | Verify root variables in `variables.tf`, then trace the module call to the pinned downstream module. A generated key alone does not establish support. |
+| Resource Manager cannot load files | Compare `rms-facade/schema.yml`, `variables.tf` in that directory and `get_configurations.tf`. Verify the selected source mode, object names or file paths and read permissions. `object_storage_configuration` provisions buckets and does not select a configuration source. |
+| Missing dependency | Trace the producing stack's `outputs.tf` and `rms-facade/outputs.tf` through persistence and prefix settings to the consumer's `rms-facade/get_dependencies.tf` and module wiring. Verify an accepted input exists for that output. |
+| Duplicate configuration or unexpected replacement | Group files by operation and state. Find repeated top-level keys, especially network variants. Later Terraform CLI `-var-file` values replace earlier values for the same variable. Check the facade loader separately. Never assume a deep merge. |
+| Plan, provider or apply error | Trace the first failing resource through its module and provider versions. Compare resolved dependencies, region, permissions and prerequisites with the failing operation. |
 
-## Workflow
-
-1. Classify the issue as one of: supported root family, dependency input, output file, `rms-facade` source setting, stack boundary, duplicate top-level config collision, provider/RMS failure, or version drift.
-2. Inspect the active source before answering. Prefer the pinned Orchestrator ref selected by the deployment; use a local checkout only for local configs, local changes, or failing local runs.
-3. Verify exact names from code, not memory: `variables.tf`, `outputs.tf`, `rms-facade/variables.tf`, `rms-facade/get_configurations.tf`, `rms-facade/get_dependencies.tf`, and `rms-facade/schema.yml`.
-4. Keep configuration files, dependency files, output files, and Resource Manager source fields separate in the answer.
-5. Report evidence by level: design coherence, JSON syntax, Orchestrator contract, Terraform validate, Terraform plan, apply/runtime.
-
-## References
-
-- Read `references/orchestrator.md` for root contract checks, output/dependency names, and version-drift handling.
-- Read `references/rms-ui-and-sources.md` for Resource Manager source settings and output persistence.
-- Read `references/multistack-and-config-collisions.md` for multi-stack boundaries and duplicate root-key behavior.
-
-## Guardrails
-
-- Do not invent root families such as native ExaCC or ExaCS families unless the active `variables.tf` proves they exist.
-- Do not imply duplicate top-level families across config files are deep-merged; verify CLI or `rms-facade` behavior.
-- Do not present custom manifest/profile files as Orchestrator inputs.
-- Do not recommend public raw URLs as a default deployment source for customer artifacts.
+Keep configuration objects, dependency files, published outputs and stack settings distinct. Give the smallest correction, cite the source path and ref, and name the next check. State which evidence exists for JSON syntax, contract compatibility, Terraform validation, plan and runtime separately.

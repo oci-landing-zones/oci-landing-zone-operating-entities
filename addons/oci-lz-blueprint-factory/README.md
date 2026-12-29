@@ -204,7 +204,6 @@ Deployment follows the standard [Terraform deployment guide](/commons/content/te
 | [OCI LZ AI Agent](/addons/oci-lz-ai-agent/README.md) | AI-assisted discovery and config drafting guidance. |
 | [Blueprint Factory Configuration Reference](./blueprint-factory-configuration-reference.md) | Blueprint Factory configuration elements and supported shapes. |
 | [Generator README](/gen/README.md) | Local setup and generator commands. |
-| [Generator Architecture](/gen/AGENTS.md) | Advanced generator reference for repository contributors. |
 | [Jsonnet Composition Guide](/gen/JSONNET_COMPOSITION.md) | Advanced composition reference for repository contributors. |
 | [One-OE Runtime Documentation](/blueprints/one-oe/runtime/one-stack/readme.md) | Published blueprint runtime reference. |
 | [OCI Network Hubs](/addons/oci-hub-models/readme.md) | Published hub model add-ons. |

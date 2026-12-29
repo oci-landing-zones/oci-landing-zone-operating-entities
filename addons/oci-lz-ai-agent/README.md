@@ -53,7 +53,7 @@ Before using this addon:
 1. Install and configure the selected AI coding agent with official documentation, such as the [Codex App documentation](https://developers.openai.com/codex/app) or [Claude Code setup](https://code.claude.com/docs/en/setup).
 1. Install Jsonnet which is required for LZ generation. Make sure the `jsonnet` command is available on `$PATH`. For installation instruction use the [Google go-jsonnet repository](https://github.com/google/go-jsonnet).
 1. Clone the OCI Landing Zone Operating Entities repository locally.
-1. Always make sure to launch your agent in the Operating Entities folder you've cloned.
+1. Launch your agent in the cloned repository. If it does not load repository instructions automatically, ask it to read [AGENTS.md](../../AGENTS.md) and open the skill for your task.
 
 Keep source files and deployment artifacts in private, secure location controlled by your organization.
 
@@ -80,7 +80,7 @@ The AI Agent works within the [Blueprint Factory](../oci-lz-blueprint-factory/RE
 
 This approach keeps AI assistance anchored in the repository landing zone patterns and best practices while enabling customization.
 
-### Example of complete OKE one-shot prompt to Generate Landing Zone
+### Example OKE design request
 
 ```text
 Create a reviewed OCI Landing Zone Operating Entities draft with these inputs:
@@ -103,7 +103,7 @@ Prepare the draft and return blockers, warnings, assumptions and review items.
 I want a landing zone with OKE.
 ```
 
-### Example of complete cross-tenancy RPC prompt
+### Example cross-tenancy RPC request
 
 ```text
 Create two reviewed One-OE Landing Zone drafts for a cross-tenancy RPC:
