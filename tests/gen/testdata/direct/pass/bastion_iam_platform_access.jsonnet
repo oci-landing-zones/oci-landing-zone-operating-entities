@@ -59,7 +59,7 @@ local results = [
     statement
     for statement in access
     if has(statement, "'id_lz_common'/'%s'" % group)
-       && has(statement, 'to %s in compartment cmp-landingzone:cmp-lz-security' % verb)
+       && has(statement, 'to %s in compartment cmp-lz-security' % verb)
   ]) > 0;
   assert disabled == [] : 'Platform defaults must not grant Bastion access';
   assert std.foldl(function(ok, group) ok && allows(group, 'use bastion') && allows(group, 'manage bastion-session'), case.users, true) :

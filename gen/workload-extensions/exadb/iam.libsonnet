@@ -1,5 +1,6 @@
 // render(inputs) returns ExaDB administrator groups and policies for one platform.
 // Shared policies target role tags. Environment and project policies target compartment paths.
+local collections = import '../../lib/collections.libsonnet';
 local cost_tags = import '../../lib/cost_tags.libsonnet';
 local identity_domain = import '../../lib/identity_domain.libsonnet';
 local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
@@ -25,6 +26,7 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
     local is_shared_scope = scope.scope_type == 'shared';
     local has_infra_admin = components.infrastructure || components.database;
     local product_upper = std.asciiUpper(product.code);
+    local has_platform_peers = product.code == 'exacs' && std.get(inputs, 'has_platform_peers', false);
     local domain_display = identity_domain.common_name(inputs.config);
     local domain_grp(grp_name) = identity_domain.group(domain_display, grp_name);
 
@@ -208,6 +210,23 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
       },
     } else {};
 
+    local admin_policies = infrastructure_policy + database_policy + generic_policy;
+    local admin_policies_with_peers = if has_platform_peers && !is_shared_scope then {
+      [key]:
+        local policy = admin_policies[key];
+        if key in super then
+          local previous = super[key];
+          assert previous.compartment_id == policy.compartment_id :
+                 'Cannot combine policy %s across attachment compartments' % key;
+          policy { statements: collections.unique(previous.statements + policy.statements) }
+        else policy
+      for key in std.objectFields(admin_policies)
+    } else admin_policies;
+
+    local shared_exacs_hosts = std.get(shared_components, 'infrastructure_platforms', []);
+    local single_shared_host =
+      if has_platform_peers && std.length(shared_exacs_hosts) == 1 then shared_exacs_hosts[0]
+      else null;
     local shared_infrastructure_use_policy =
       if !is_shared_scope && has_infra_admin && components.database && shared_components.infrastructure then {
         [n.key_global('PCY', scope.key_segments + [product_upper, 'SHARED', 'INFRA', 'USE'])]: tags(scope.scope_name) + {
@@ -218,12 +237,13 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
               scope.scope_long_title,
               product.display,
             ],
-          compartment_id: n.key_global('CMP', ['SHARED', scope.platform_name]),
+          compartment_id: n.key_global('CMP', ['SHARED', if single_shared_host != null then single_shared_host else scope.platform_name]),
           local groups = std.join(',', [
             domain_grp(platform_group_name('INFRA')),
             domain_grp(platform_group_name('DB')),
           ]),
-          local grant = in_compartment(groups, 'cmp-lz-shared-%s-infra' % product.code),
+          local host = if single_shared_host != null then std.asciiLower(single_shared_host) else product.code,
+          local grant = in_compartment(groups, 'cmp-lz-shared-%s-infra' % host),
           statements: [use_infrastructure(grant), grant('use', 'dbservers')],
         },
       } else {};
@@ -241,9 +261,12 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
       for spec in model.specs
     };
 
+    local acd_platform_segments =
+      if has_platform_peers && scope.platform_name != product.code then ['PLATFORM', scope.platform_name]
+      else [];
     local platform_acd_read_policy = if std.length(model.specs) > 0 then {
-      [n.key_global('PCY', scope.key_segments + [product_upper, 'PROJECT', 'ACD', 'READ'])]: tags(scope.scope_name) + {
-        name: 'pcy-lz-%s-%s-project-acd-read' % [environment_name, product.code],
+      [n.key_global('PCY', scope.key_segments + [product_upper] + acd_platform_segments + ['PROJECT', 'ACD', 'READ'])]: tags(scope.scope_name) + {
+        name: n.display_global('pcy', scope.name_segments + [product.code] + acd_platform_segments + ['project', 'acd', 'read']),
         description: 'Grants %s Project DBA groups read access to the hosting Autonomous Container Databases.' % product.display,
         compartment_id: inputs.platform_db_key,
         statements: [
@@ -260,9 +283,7 @@ local bastion_policies = import '../../builders/iam/bastion_policies.libsonnet';
     {
       groups: groups,
       policies:
-        infrastructure_policy
-        + database_policy
-        + generic_policy
+        admin_policies_with_peers
         + shared_infrastructure_use_policy
         + project_policies
         + platform_acd_read_policy

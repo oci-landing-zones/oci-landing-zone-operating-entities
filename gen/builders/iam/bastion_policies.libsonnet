@@ -6,8 +6,8 @@ function(bastion, n, group_names, key_segments=[], environment='shared', config=
     local domain = identity_domain.common_name(config);
     local groups = std.join(', ', [identity_domain.group(domain, name) for name in std.set(group_names)]);
     local allow = 'allow group %s' % groups;
-    local security = n.compartment_path(['security']);
-    local network = n.compartment_path(['network']);
+    local security = n.display_global('cmp', ['security']);
+    local network = n.display_global('cmp', ['network']);
     {
       [n.key_global('PCY', key_segments + ['BASTION', 'ACCESS'])]: {
         name: n.display_global('pcy', key_segments + ['bastion', 'access']),

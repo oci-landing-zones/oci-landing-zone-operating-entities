@@ -195,7 +195,7 @@ local exadb_events = import './events.libsonnet';
         else {};
 
     local alarm(scope_segments, key_segments, display_segments, topic_key, namespace, query, severity='CRITICAL') = {
-      [n.key_global('AL', scope_segments + (if product.code == 'exacs' then [product_upper] else []) + key_segments)]: tags(scope.scope_name) + {
+      [n.key_global('AL', scope_segments + key_segments)]: tags(scope.scope_name) + {
         display_name: n.display_global('al', display_segments),
         compartment_id: inputs.db_key,
         destination_topic_ids: [topic_key],
@@ -211,8 +211,16 @@ local exadb_events = import './events.libsonnet';
     };
     local alarms =
       if components.database && (scope.scope_type == 'shared' || has_environment_platform_topic) then
-        local scope_segments = if scope.scope_type == 'shared' then [] else scope.key_segments;
-        local display_prefix = if scope.scope_type == 'shared' then [] else scope.name_segments;
+        local platform_segments =
+          if product.code == 'exacs' && scope.platform_name != product.code &&
+             std.get(scope_config, 'extension_has_platform_peers', false) then
+            ['platform', scope.platform_name]
+          else [];
+        local scope_segments =
+          (if scope.scope_type == 'shared' then [] else scope.key_segments) +
+          (if product.code == 'exacs' then [product_upper] else []) + platform_segments;
+        local display_prefix =
+          (if scope.scope_type == 'shared' then [] else scope.name_segments) + platform_segments;
         local db_alarm_topic =
           if scope.scope_type == 'shared' then db_topic_key
           else if split_environment_topics then env_workload_topic_key(model.scope_key, 'DB')

@@ -64,7 +64,13 @@ local has_match(entries, matches) = std.length([entry for entry in entries if ma
         for kind in types
       },
       extension_shared_components: {
-        [kind]: rollup(kind, shared_only=true)
+        [kind]: rollup(kind, shared_only=true) {
+          infrastructure_platforms:: [
+            extension_entries[i].scope.platform_name
+            for i in entries_by_type[kind]
+            if is_shared(i) && entries[i].components.infrastructure
+          ],
+        }
         for kind in types
       },
     };
@@ -74,7 +80,13 @@ local has_match(entries, matches) = std.length([entry for entry in entries if ma
       entry_uses_publication_components(entry):: publication_components(entry) != null,
       scope_fields(index)::
         local entry = entries[index];
+        local scope = extension_entries[index].scope;
         type_fields + {
+          extension_has_platform_peers: std.any([
+            extension_entries[i].scope.platform_name != scope.platform_name &&
+            extension_entries[i].scope.parent_compartment_key == scope.parent_compartment_key
+            for i in entries_by_type[entry.type]
+          ]),
           extension_entry_components: entry.components,
           extension_entry_uses_publication_components: entry.publication_components != null,
         },
