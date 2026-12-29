@@ -1,265 +1,73 @@
-# Jsonnet Composition Guide
+# Jsonnet composition guide
 
-This guide complements `AGENTS.md`. Read it when you want to understand how the generator composes files and functions in practice; switch to `AGENTS.md` when you need the broader architecture, schema, naming rules, or builder contracts.
+## Follow a generated artifact
 
-## Why This File Exists
-
-`AGENTS.md` explains what lives in `gen/` and what each major part is responsible for. This file answers a narrower onboarding question: when you follow a real generation path, which files compose into which functions and objects?
-
-The important mental model is:
-
-- most `.jsonnet` entrypoints are thin selectors
-- `landing_zone.libsonnet` is the assembler
-- helpers build shared context once
-- builders and extensions contribute fragments
-- wrappers choose which fragments become output files
-
-## Read The System In This Order
-
-1. `generate.sh`
-2. a thin default-mode entrypoint in `blueprints/.../*.jsonnet` or `landing_zone_multi.jsonnet`
-3. `landing_zone.libsonnet`
-4. `config.libsonnet`, `topology.libsonnet`, `naming.libsonnet`, `constants.libsonnet`
-5. `hub/*.libsonnet`, `builders/*.libsonnet`, `workload-extensions/*`
-
-That order reflects composition ownership, not importance. Read the small selector files first so you know what they hand into `landing_zone.libsonnet`, then read the orchestrator, then read the helpers and contributors it depends on.
-
-## Composition Graph
+The config-mode CLI and Landing Zone Studio evaluate `landing_zone_multi.jsonnet(config)`. A published entrypoint imports its local profile and selects one domain, a scoped file, or a family-specific projection. For example, the One-OE Hub A network selector calls `lz(profiles.hub_a.config).network`.
 
 ```mermaid
 flowchart TD
-    A["gen/generate.sh"] --> B{Mode}
-
-    B -->|default| C["thin .jsonnet entrypoint"]
-    B -->|--config| D["landing_zone_multi.jsonnet"]
-
-    C --> E["import profile/config<br/>usually profiles.libsonnet"]
-    E --> F["profile wraps defaults.libsonnet"]
-    C --> G["import landing_zone.libsonnet"]
-    F --> H["call lz(profile.config)"]
-    G --> H
-
-    D --> I["receive config via TLA"]
-    I --> J["call lz(config)"]
-
-    H --> K["landing_zone.libsonnet"]
-    J --> K
-
-    K --> L["normalize once<br/>config.normalize(raw_config)"]
-    L --> M["build shared context<br/>naming, topology, constants"]
-    M --> N["collect semantic entries<br/>spokes, platforms, VCNs"]
-    N --> O["hub builders"]
-    N --> P["domain builders"]
-    N --> Q["registered extensions"]
-
-    O --> R["partial network fragments"]
-    P --> S["partial IAM / security / observability / governance fragments"]
-    Q --> T["partial standard fragments<br/>network/IAM/security/observability<br/>+ optional extra fragments"]
-
-    R --> U["assemble result object"]
-    S --> U
-    T --> U
-
-    U --> V["default mode selects one field<br/>.network, .iam, ..."]
-    U --> W["config mode maps fields to filenames"]
-
-    V --> X["single JSON document"]
-    W --> Y["multi-file output set"]
-
-    X --> Z["format_json.py"]
-    Y --> Z
+    R["Raw config"] --> C["config.prepare"]
+    W["config/workload_scopes"] -->|validated workload records| C
+    P["Add-on config contracts"] -->|normalized connectivity| C
+    C --> T["render_context.from_raw_config"]
+    T -->|ordered local VCNs| N["builders/network"]
+    N -->|local and remote destinations| X["extensions.resolve"]
+    T -->|platform entries| X
+    X -->|extension networks| M["network.assemble"]
+    N --> M
+    M --> A["assemble: domain documents"]
+    X -->|other contributions| A
+    A --> D["Direct domain selector"]
+    A --> S["stack_outputs: scoped files"]
 ```
 
-Read the graph from the middle out, not just from top to bottom. The stable center is `landing_zone.libsonnet`; the entrypoints and wrappers around it are mostly ways to feed config in and choose outputs out.
+`landing_zone.libsonnet(raw_config)` prepares a context and calls `assemble.libsonnet(ctx)`. An adapter that already has that context can pass it directly to assembly. ExaCS multi-stack uses the same context for its selected extension entries and for the integrated network used by its hub publication.
 
-## The Main Jsonnet Patterns In This Repo
+## Inputs and topology
 
-### Thin Selector Entrypoints
+`config.libsonnet` is the input entrypoint. It delegates workload and add-on validation, applies deployment defaults, and checks constraints across domains. For example, the RPC add-on owns valid connection names and peer references. Core config checks whether those connections can belong to a regional stack and whether their CIDRs overlap local or hybrid networks. Public `normalize(raw)` returns the normalized config. Internal `prepare(raw)` also returns the workload records needed by renderers.
 
-Most entrypoints under `blueprints/` are intentionally tiny:
+`config/workload_scopes.libsonnet` normalizes environments, projects, and platforms. It uses `lib/scope_inventory.libsonnet` to record subnet membership, source paths, and stable indexes. The workload normalizer owns the distinction between an omitted shared subnet map, an empty map, and an explicit map. Generic CIDR and allocation functions live in `lib/cidrs.libsonnet` and `lib/subnets.libsonnet`.
 
-```jsonnet
-local profiles = import './profiles.libsonnet';
-local lz = import '../../../../landing_zone.libsonnet';
-lz(profiles.hub_a.config).network
-```
+`render_context.libsonnet` composes three views of those records. `topology.libsonnet` orders environments and assigns compartment paths. `platforms.libsonnet` collects platform entries with their scopes, including networkless platforms. `lib/routed_vcns.libsonnet` derives local VCN identities, attachment keys and priorities from the networked entries. It also projects destinations for workload renderers. `builders/workload_network.libsonnet` turns those destinations into route rules and renders private platform VCN resources.
 
-This file does not own hub logic, subnet logic, or output assembly. It picks a config object, calls the shared orchestrator, and projects one field from the result.
+## Network and extension assembly
 
-That is the first pattern to look for in this repository: many `.jsonnet` files are selectors, not the place where the real composition happens.
+1. `builders/network.libsonnet(ctx)` collects contributions from the RPC and hybrid builders. Local VCNs supply attachments and LB return rules. The combined local and remote destinations supply routes and the routing context for extensions.
+2. `assemble.libsonnet` resolves the registered extensions against that context. `extensions.libsonnet` checks network requirements, renders each entry, aggregates contributions by extension type, and collects extra outputs. `lib/extension_components.libsonnet` computes per-entry and per-type component selections. Family-specific defaults live in `workload-extensions/component_defaults.libsonnet`.
+3. The network builder's `assemble(extension_network)` merges the selected hub, hub integration and remote connectivity, extension networks, and local spoke and platform categories. It then applies the hub and integration routing overlays when applicable. Hub C can additionally produce a network document containing backend placeholders.
+4. Domain assembly merges the IAM, governance, security and observability contributions. Policy limits apply to the assembled IAM document. Flow logs use the keys of VCNs and subnets in the final network.
 
-### Normalize Once, Then Compose
+The hub definitions supply ordered subnet defaults, option validation, DRG transit and spoke internet egress. Each hub renderer selects subnet access, firewall resources and route rules. `hub/hub_network.libsonnet` applies those choices to the shared VCN and DRG structure. RPC owns remote peering, and the hybrid builder owns VPN and FastConnect resources and their connection-level route-table assignments.
 
-`landing_zone.libsonnet` starts by stabilizing the input shape:
+## Observability
 
-```jsonnet
-local config = cfg_lib.normalize(raw_config);
-```
+`builders/observability.libsonnet` selects the shared and environment scopes and composes the CIS variants. In its `observability/` directory, `alarms.libsonnet` owns metric thresholds and monitored compartments, `notifications.libsonnet` pairs event rules with topics and recipients, and `audit.libsonnet` builds the audit bucket and service connector for the selected region scope and CIS level.
 
-After that line, the rest of the file can assume required fields exist, defaults are filled in, and auto-subnet behavior has already been resolved where normalization owns it.
+Flow logging has two steps. First, `builders/observability/flow_logs.libsonnet` builds log groups and declares which network compartments to monitor. The base builder supplies environment and shared scopes. For each networked platform, the ExaCS multi-stack publisher also supplies the category keys from that platform's rendered network. Then `lib/explicit_flow_logs.libsonnet` matches each declaration to VCNs and subnets in the final network. The category restriction gives each ExaCS platform its own logs even when several platforms share a network compartment.
 
-If you are changing what the config is allowed to look like, start in `config.libsonnet` before touching builders.
+## Stack and publication ownership
 
-### Build Shared Semantic Context Once
+`stack_outputs.libsonnet(domains)` selects filenames and produces deployable views according to CIS level and stack scope. Regional projection keeps local Vaults and keys and removes home-owned grant fields after extension security contributions merge. Regional base observability selects its buckets, alarms and topics before extensions merge. Selecting regional output leaves IAM and governance unevaluated.
 
-The orchestrator creates helper objects once near the top and reuses them everywhere:
+The DR network entrypoints select the assembled network. DR security and observability entrypoints select scoped files. ExaCS and ExaCC multi-stack use `workload-extensions/exadb/publication.libsonnet` for flat IAM and observability. In the shared `exadb/` directory, `project_db.libsonnet` resolves component and project placement, `compartments.libsonnet` renders nested or flat compartment resources, and `iam.libsonnet` builds groups and grants for the resulting scopes. The ExaCS adapter owns its staged network outputs. Shared publication-only network transformations live in `lib/publication_network.libsonnet`.
 
-```jsonnet
-local n = naming(config.region_short_name);
-local topo = topology(config, n);
-local realm = constants[config.realm];
-```
+## Where to edit
 
-Read these as semantic context, not as incidental locals:
-
-- `n` owns key, display-name, DNS-label, and compartment-path patterns
-- `topo` owns environment and platform semantics
-- `realm` owns realm-specific constants
-
-When several later expressions look dense, check whether they are really just using `n` or `topo` rather than inventing new behavior locally.
-
-That shared setup now lives behind `render_context.libsonnet`, which exposes one stable entrypoint:
-
-```jsonnet
-local render_context = import 'render_context.libsonnet';
-local ctx = render_context.from_raw_config(raw_config);
-```
-
-Use that helper when a renderer or publication adapter needs normalized config plus derived semantic lists such as ordered spoke environments, platform entries, VCN metadata, example LB backends, or the shared-only config view. Keep final document assembly in the caller. `render_context.libsonnet` is the input-preparation layer, not the merge owner.
-
-`topology.libsonnet` exposes structured environment entries for builders that need more than a raw environment name. Use those entries for resource keys, display segments, DNS segments, project lookups, and compartment paths so builders do not each reconstruct naming assumptions locally.
-
-IAM follows the same facade pattern at the domain-builder level:
-
-```jsonnet
-local iam_builder = import 'builders/iam.libsonnet';
-iam_builder(config, n, realm, topo)
-```
-
-The facade owns the public IAM builder contract, while `builders/iam/` owns compartments, identity domain objects, project policies, and tenancy/shared policies. Keep policy statement text in the owning policy module rather than hiding it behind generic string builders unless that removes real duplication.
-
-### Collect Semantic Entries Before Building Objects
-
-`landing_zone.libsonnet` often builds arrays of semantic entries first, then turns them into objects later:
-
-```jsonnet
-local extension_entries = [
-  pe for pe in all_platform_entries
-  if std.objectHas(pe.platform_config, 'extension')
-];
-```
-
-The same pattern shows up for spoke environments, VCN entries, route entries, and extension results. The file does not jump straight to one giant object literal. It first decides what the meaningful units are, then uses comprehensions, `std.mapWithIndex`, and `std.foldl` to turn those units into merged objects.
-
-That is a useful reading rule for this codebase:
-
-- first find the semantic lists
-- then find the comprehensions or folds that turn them into output fragments
-
-### Builders Return Fragments; The Orchestrator Decides The Merge Site
-
-This repository relies heavily on object composition with `+` and `+:`.
-
-For example, `network_base` is assembled from hub output, hub integration, extension network fragments, and generated spoke/platform categories:
-
-```jsonnet
-local network_base = hub.pre + hub_integration_pre + extension_network + {
-  network_configuration+: {
-    network_configuration_categories+: spoke_categories + network_only_categories,
-  },
-};
-```
-
-The canonical final `assembled_network` is then built by layering routing overlays when present. Hub `pre`/`post` and extension `contributions.network` are internal composition fragments:
-
-```jsonnet
-local assembled_network =
-  if hub.post != null then network_base + hub.post + hub_integration_post
-  else network_base;
-
-{
-  network: assembled_network,
-}
-```
-
-The pattern is consistent:
-
-- a builder contributes a partial structure (for example, `gen/builders/network_spokes.libsonnet` and `gen/builders/hub_integration.libsonnet`)
-- `landing_zone.libsonnet` decides where that structure plugs into the final result
-
-Read `landing_zone.libsonnet` as the merge owner.
-
-### Standard Outputs And Extension `extra` Outputs Are Different Channels
-
-Standard result fields have fixed names such as `network`, `iam`, `security_cis1`, `security_cis2`, `observability_cis1`, `observability_cis2`, and `governance`.
-Config-mode filename fan-out still maps from those standard fields, but `landing_zone_multi.jsonnet` emits only the `security_cis*` and `observability_cis*` files selected by normalized `config.cis_level`.
-
-Extensions can contribute standard fragments into those same domains. Extensions declare network behavior with `metadata.network_mode`:
-
-- `required`: `platform.network` must exist; the resolver validates or auto-allocates extension subnets and requires a `network` contribution.
-- `forbidden`: `platform.network` must be omitted; the extension skips network routing/subnet inputs while still contributing domains such as IAM or observability.
-- `optional`: `platform.network` may exist or be omitted; when present it behaves like `required`, and when absent it behaves like `forbidden`.
-
-Generic extension outputs that belong in config mode stay under `result.extra`, then `landing_zone_multi.jsonnet` turns them into files dynamically:
-
-```jsonnet
-+ (if std.objectHas(result, 'extra') then {
-  [key + '.json']: result.extra[key]
-  for key in std.objectFields(result.extra)
-} else {})
-```
-
-Published family entrypoints are a separate concern. If a published snapshot needs a projection that is not part of the generic config result contract, build it in a dedicated published adapter near the entrypoints instead of leaking publication mode through extension params.
-
-That separation matters. It keeps the main result contract stable, keeps config mode predictable, and makes publication-only behavior explicit in repo-owned selector code instead of extension configuration.
-
-When workload-extension publication adapters, such as OKE or Exa multi-stack artifacts, need to strip local NAT routes or reshape network categories, use `gen/lib/publication_network.libsonnet`. Do not put publication-only helpers in `gen/platforms.libsonnet`; that file owns platform entries, routed VCN metadata, and generic platform network categories.
-
-## Traced Example: From Entrypoint To `network`
-
-Start with `gen/blueprints/one-oe/runtime/one-stack/oneoe_network_hub_a.jsonnet`:
-
-```jsonnet
-local profiles = import './profiles.libsonnet';
-local lz = import '../../../../landing_zone.libsonnet';
-lz(profiles.hub_a.config).network
-```
-
-Read it in five moves:
-
-1. `profiles.libsonnet` wraps `defaults.libsonnet`, so `profiles.hub_a.config` is one complete config object.
-2. `lz(...)` hands that config to `landing_zone.libsonnet`.
-3. `landing_zone.libsonnet` normalizes the config and creates shared helper context with naming, topology, and realm constants.
-4. The orchestrator builds the selected hub, derives spoke/platform integration overlays, and merges builder and extension contributions into one result object.
-5. The entrypoint projects only `.network`, so this file emits one view of the shared result object instead of assembling its own network JSON.
-
-The key assembly lines inside `landing_zone.libsonnet` build the internal `network_base`, then `assembled_network`, then publish the canonical network output:
-
-```jsonnet
-local network_base = ...;
-local assembled_network =
-  if hub.post != null then network_base + hub.post + hub_integration_post
-  else network_base;
-
-{
-  network: assembled_network,
-}
-```
-
-That is the recurring pattern in this repository. Entry points do not build outputs directly; they select a field that the orchestrator already assembled from reusable fragments.
-
-## Where To Edit
-
-If you know the kind of change you need, start here:
-
-- Change config defaults, required fields, or auto-subnet behavior: `gen/config.libsonnet`
-- Change naming templates, key formats, display names, or DNS-label composition: `gen/naming.libsonnet`
-- Change environment labels, platform scope semantics, or security-target rules: `gen/topology.libsonnet`
-- Change how fragments are collected and merged into final result fields: `gen/landing_zone.libsonnet`
-- Change hub-specific network behavior: `gen/hub/*.libsonnet`
-- Change IAM, security, observability, or governance outputs: `gen/builders/*.libsonnet`
-- Change extension-specific generated outputs or platform contracts: `gen/workload-extensions/*`
-- Change config-mode filename fan-out: `gen/landing_zone_multi.jsonnet`
-- Change which field a default-mode entrypoint emits: `gen/blueprints/.../*.jsonnet`
-
-If you are unsure, start with `landing_zone.libsonnet` and read outward. In this repository, it is usually easier to understand the contributors after you know where their fragments are merged.
+| Change | Owner |
+|---|---|
+| Deployment settings and cross-domain constraints | `config.libsonnet` |
+| Workload input shape and membership | `config/workload_scopes.libsonnet`, `lib/scope_inventory.libsonnet` |
+| RPC connection fields and identity | `addons/oci-x-rpc/config.libsonnet` |
+| Local VCN identity, route priority and peer selection | `lib/routed_vcns.libsonnet` |
+| Environment order, naming and placement | `topology.libsonnet`, `naming.libsonnet`, `platforms.libsonnet` |
+| Hub policy and renderer registration | `hub/definitions.libsonnet`, `hub/models.libsonnet` |
+| Shared hub VCN and DRG resources, model-specific routes | `hub/hub_network.libsonnet` and the corresponding `hub/hub_a.libsonnet` through `hub/hub_e.libsonnet` renderer |
+| Private platform VCNs and shared spoke route rules | `builders/workload_network.libsonnet` |
+| Network merge order, attachment and spoke rendering | `builders/network.libsonnet`, `builders/hub_integration.libsonnet`, `builders/network_spokes.libsonnet` |
+| Domain merge order and extension registration | `assemble.libsonnet` |
+| IAM, security or governance resources | The corresponding module in `builders/`. IAM subdomains live in `builders/iam/` |
+| Alarm thresholds, event rules and recipients, audit collection | `builders/observability/alarms.libsonnet`, `notifications.libsonnet` and `audit.libsonnet`, respectively |
+| Flow log declarations and resolution against deployed networks | `builders/observability/flow_logs.libsonnet` and `lib/explicit_flow_logs.libsonnet` |
+| Complete/regional filename selection and post-merge projection | `stack_outputs.libsonnet` |
+| Published artifact shape | The family's entrypoint or output adapter |

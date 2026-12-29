@@ -26,10 +26,7 @@ function(ctx)
   local obj_deny = ctx.obj_deny;
   local fs_deny = ctx.fs_deny;
   local tags = ctx.tags();
-  local bastion_users = [grp_network] + std.flattenArrays([
-    [ctx.proj_grp_name(entry, project) for project in ctx.topo.project_names(entry)]
-    for entry in ctx.env_entries
-  ]);
+  local bastion_users = [grp_network] + [project.admin_group_name for project in ctx.project_entries];
 
   // Combined group list for generic admin policy statement
   local generic_admin_groups = [

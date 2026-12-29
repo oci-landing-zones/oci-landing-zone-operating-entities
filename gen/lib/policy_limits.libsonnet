@@ -87,8 +87,7 @@ local compartment_chains(iam) =
   if std.length(root_chains) == 0 then [['TENANCY-ROOT']]
   else root_chains;
 
-local chain_statement_count(iam, chain) =
-  local counts = statement_counts_by_compartment(iam);
+local chain_statement_count(counts, chain) =
   std.foldl(
     function(total, compartment_id)
       total + if std.objectHas(counts, compartment_id) then counts[compartment_id] else 0,
@@ -96,13 +95,15 @@ local chain_statement_count(iam, chain) =
     0
   );
 
-local chain_statement_counts(iam) = [
-  {
-    chain: chain,
-    count: chain_statement_count(iam, chain),
-  }
-  for chain in compartment_chains(iam)
-];
+local chain_statement_counts(iam) =
+  local counts = statement_counts_by_compartment(iam);
+  [
+    {
+      chain: chain,
+      count: chain_statement_count(counts, chain),
+    }
+    for chain in compartment_chains(iam)
+  ];
 
 local max_chain_statement_count(iam) =
   local counts = chain_statement_counts(iam);
@@ -140,7 +141,7 @@ local validate(iam, max_statements=400) =
   known_compartment_ids(iam):: known_compartment_ids(iam),
   unknown_policy_compartment_refs(iam):: unknown_policy_compartment_refs(iam),
   compartment_chains(iam):: compartment_chains(iam),
-  chain_statement_count(iam, chain):: chain_statement_count(iam, chain),
+  chain_statement_count(iam, chain):: chain_statement_count(statement_counts_by_compartment(iam), chain),
   chain_statement_counts(iam):: chain_statement_counts(iam),
   max_chain_statement_count(iam):: max_chain_statement_count(iam),
   validate(iam, max_statements=400):: validate(iam, max_statements),

@@ -46,15 +46,12 @@ function(ctx)
     local env_name = entry.env_name;
     local platform_kids = platform_children(entry);
 
-    // Per-project compartments inside PROJECTS
-    local project_names = topo.project_names(entry);
-
     local proj_children = {
-      [topo.env_project_compartment_key(entry, proj_name)]: {
-        name: topo.env_project_compartment_name(entry, proj_name),
-        description: '%s environment, %s compartment' % [ctx.env_desc(env_name), ctx.proj_display(proj_name)],
-      } + tags('iam', env_name, proj_name)
-      for proj_name in project_names
+      [topo.env_project_compartment_key(entry, project.name)]: {
+        name: topo.env_project_compartment_name(entry, project.name),
+        description: '%s environment, %s compartment' % [ctx.env_desc(env_name), ctx.proj_display(project.name)],
+      } + tags('iam', env_name, project.name)
+      for project in ctx.projects(entry)
     };
 
     {

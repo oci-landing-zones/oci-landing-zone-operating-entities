@@ -134,4 +134,26 @@ assert std.all([
   platform_log_groups(deployment.observability)
   for profile in [exacs_profiles.uc1, exacs_profiles.uc2, exacs_profiles.uc3]
 ]);
+
+local exacs_prod = exacs_profiles.uc3.config.environments.prod;
+local two_exacs = exacs_multi.render(exacs_profiles.uc3.config + {
+  environments: {
+    prod: exacs_prod + {
+      platforms+: {
+        db2: exacs_prod.platforms.exacs + { network: { vcn: '10.0.216.0/21' } },
+      },
+    },
+  },
+});
+local two_exacs_groups = {
+  'prod-platform-exacs': exacs_groups['prod-platform-exacs'],
+  'prod-platform-db2': 'LGRP-LZ-PROD-PLATFORM-DB2-VCN-FLOW-KEY',
+};
+local two_exacs_categories = two_exacs.network.network_configuration.network_configuration_categories;
+assert std.objectFields(two_exacs_categories) == std.objectFields(two_exacs_groups);
+assert std.set([category.category_compartment_id for category in std.objectValues(two_exacs_categories)]) == ['CMP-LZ-PROD-NETWORK-KEY'];
+assert std.length(flow_logs(two_exacs.observability)) == 6 : 'Each ExaCS VCN and subnet must have one flow log';
+assert verify(two_exacs.network, two_exacs.observability, two_exacs_groups);
+assert platform_log_groups(two_exacs.observability);
+
 { passed: true }

@@ -1,4 +1,11 @@
 {
+  optional_non_empty_string(parent, key, label)::
+    if std.objectHas(parent, key) && parent[key] != null then
+      assert std.type(parent[key]) == 'string' && parent[key] != '' :
+             '%s must be a non-empty string' % label;
+      parent[key]
+    else null,
+
   required(parent, key, label)::
     assert std.objectHas(parent, key) && parent[key] != null :
            '%s is required' % label;

@@ -7,7 +7,7 @@ Root `AGENTS.md` owns classification, customer acceptance, discovery order, arti
 - `config.libsonnet` owns the `hybrid_connectivity` input contract and address validation.
 - `ipsec-options.json` defines the phase-specific algorithm and DH-group choices shared by Blueprint Factory validation and Studio.
 - `gen/builders/hybrid_connectivity.libsonnet` owns resource names, the shared `hc` ingress table, imports and route entries.
-- `gen/landing_zone.libsonnet` composes hybrid and RPC routing without replacing the hub DRG.
+- `gen/builders/network.libsonnet` merges hybrid and RPC routes into the hub DRG.
 - New CPE input accepts only `ip_address`. The builder emits `cpe_device_shape_vendor_name: 'Other'`; Studio and Blueprint Factory do not expose device-vendor or shape selectors.
 - FastConnect provider connections require `provider_service_id`, an OCID for the target realm and region. Name-based `provider_service` input is not supported. Keep the provider activation reference `provider_service_key_name` separate. Catalog review, source evidence and realm/region coverage follow [Studio's data maintenance guide](../../../addons/oci-landingzone-studio/src/data/AGENTS.md). Studio offers only verified regional provider-service OCIDs in its dropdown, with manual identifier entry elsewhere.
 - Keep canonical networking in `network.json`; never add another simultaneous root `network_configuration` fragment.
