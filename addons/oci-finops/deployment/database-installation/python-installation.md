@@ -120,7 +120,7 @@ The configurator uses one editable form for both Oracle-managed reports and your
 
 Enter prefixes as plain text, not URL-encoded text. The installer encodes them when building URLs. The OCI SDK resolves the domain for the authenticated tenancy's realm and checks that the chosen region belongs to it; no realm question is required. The same non-secret domain is passed to all source preflights and persisted by Common Core for recurring module calls. No module substitutes a public-realm domain when resolution is missing. The operator needs access to list the tenancy's region subscriptions to discover its home region. Existing configurations using empty Oracle-managed defaults are resolved before execution.
 
-The `bling` namespace selects the Oracle-managed year/month/day layout. Oracle documents the default namespace, bucket and [FOCUS report structure](https://docs.oracle.com/en-us/iaas/Content/Billing/Tasks/list-cost-usage-report.htm). Confirm the selected prefix actually contains FOCUS reports; a successful empty listing does not establish report availability.
+The `bling` namespace selects the Oracle-managed year/month/day layout. Oracle documents the default namespace, bucket and [FOCUS report structure](https://docs.oracle.com/en-us/iaas/Content/Billing/Tasks/list-cost-usage-report.htm). After you select the source, the configurator lists the available FOCUS years and proposes the first supported year. You can choose a later year to load less history.
 
 #### Required layout for your own bucket
 
@@ -140,13 +140,13 @@ One pipeline is created per selected year, preventing different yearly pipelines
 
 ### Bucket access for the installation operator
 
-Python checks the location with the operator's identity. For Oracle-managed reports it calls `ListObjects`; no `GetBucket` permission is required. For your own bucket it calls `GetBucket` to verify metadata access. For a user-group identity, an example scoped to that bucket is:
+Python lists year prefixes with `ListObjects` using the operator's identity. For your own bucket, an example scoped to that bucket is:
 
 ```text
-Allow group <INSTALLER_USER_GROUP> to read buckets in compartment id <BUCKET_COMPARTMENT_OCID> where target.bucket.name = '<BUCKET_NAME>'
+Allow group <INSTALLER_USER_GROUP> to inspect objects in compartment id <BUCKET_COMPARTMENT_OCID> where target.bucket.name = '<BUCKET_NAME>'
 ```
 
-For Instance Principal, use the installation Compute instance's authorized dynamic group instead. Reuse existing equivalent permissions. These checks do not establish ADB report access: installation separately checks listing with the ADB Resource Principal and discovers year folders. See Oracle's [Object Storage API permission mapping](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/objectstoragepolicyreference.htm).
+For Instance Principal, use the installation Compute instance's authorized dynamic group instead. Reuse existing equivalent permissions. These checks do not establish ADB report access: before module DDL, installation lists year prefixes again using the ADB Resource Principal and validates the configured starting year. If that check fails, run `configure` again, then retry `install`; the verified empty schema can be reused. See Oracle's [Object Storage API permission mapping](https://docs.oracle.com/en-us/iaas/Content/Identity/Reference/objectstoragepolicyreference.htm).
 
 ## Installation
 

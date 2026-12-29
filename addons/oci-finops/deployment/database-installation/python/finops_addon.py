@@ -62,6 +62,10 @@ OPTIONAL_MODULE_PREFLIGHTS = {
 }
 
 RESOURCE_PREFLIGHT_SQL = {
+    "focus_object_storage": (
+        "02_providers/OCI/00_ingestion/internal/00_preflight_focus_source.sql",
+        "FOCUS Object Storage preflight passed",
+    ),
     "tag_catalog_api": (
         "02_providers/OCI/01_tags/00_catalog_profile/internal/00_preflight_tag_source.sql",
         "OCI tag source preflight passed",
@@ -168,30 +172,6 @@ def validate_bucket_prefix(value: str) -> str:
     return prefix
 
 
-def verify_customer_bucket(oci_module, sdk_config: dict, signer, source: dict) -> None:
-    bucket_config = dict(sdk_config)
-    bucket_config["region"] = source["region"]
-    try:
-        client = (
-            oci_module.object_storage.ObjectStorageClient(bucket_config, signer=signer)
-            if signer
-            else oci_module.object_storage.ObjectStorageClient(bucket_config)
-        )
-        client.get_bucket(namespace_name=source["namespace"], bucket_name=source["bucket"])
-    except Exception as exc:
-        status = getattr(exc, "status", None)
-        if status in (401, 403):
-            detail = "the selected OCI identity is not allowed to inspect it; check Object Storage permissions"
-        elif status == 404:
-            detail = "it was not found or is not visible to the selected OCI identity"
-        else:
-            detail = "OCI could not verify it; check the region, network connection, and OCI identity"
-        raise DeploymentError(
-            f"Could not verify customer bucket '{source['bucket']}' in namespace '{source['namespace']}': {detail}."
-        ) from exc
-
-
-
 def tenancy_identity(sdk_config: dict, signer) -> tuple[str, str]:
     tenancy = sdk_config.get("tenancy") or getattr(signer, "tenancy_id", None)
     match = re.fullmatch(r"ocid1[.]tenancy[.](oc[0-9]+)[.][A-Za-z0-9._-]+", str(tenancy or ""))
@@ -226,23 +206,44 @@ def discover_focus_bucket_defaults(oci_module, sdk_config: dict, signer) -> dict
             "prefix": "FOCUS Reports", "realm_domain": domain}
 
 
-def verify_focus_bucket(oci_module, sdk_config: dict, signer, source: dict) -> None:
-    if source["namespace"] != "bling":
-        verify_customer_bucket(oci_module, sdk_config, signer, source)
-        return
+def discover_focus_source_years(oci_module, sdk_config: dict, signer, source: dict) -> list[int]:
     bucket_config = dict(sdk_config, region=source["region"])
+    prefix = source["prefix"].strip("/")
+    if prefix:
+        prefix += "/"
+    year_prefix = re.compile(re.escape(prefix) + r"([0-9]{4})/")
+    years = set()
+    request = {"prefix": prefix, "delimiter": "/", "limit": 1000}
+    seen_starts = set()
     try:
         client = (oci_module.object_storage.ObjectStorageClient(bucket_config, signer=signer)
                   if signer else oci_module.object_storage.ObjectStorageClient(bucket_config))
-        # Oracle reporting access grants object reads, not bucket metadata reads.
-        client.list_objects(source["namespace"], source["bucket"],
-                            prefix=source["prefix"].strip("/") + "/" if source["prefix"] else "",
-                            limit=1)
+        while True:
+            page = client.list_objects(source["namespace"], source["bucket"], **request).data
+            for name in page.prefixes or ():
+                match = year_prefix.fullmatch(name)
+                if match:
+                    years.add(int(match.group(1)))
+            start = page.next_start_with
+            if not start:
+                break
+            if start in seen_starts:
+                raise DeploymentError("Object Storage repeated a pagination marker while listing FOCUS years.")
+            seen_starts.add(start)
+            request["start"] = start
+    except DeploymentError:
+        raise
     except Exception as exc:
-        raise DeploymentError("Could not list the report bucket; check its location and operator object-read permission.") from exc
+        raise DeploymentError(
+            "Could not list FOCUS years. Check the bucket region, namespace, name, prefix, "
+            "and the selected OCI identity's object-listing permission."
+        ) from exc
+    if not years:
+        raise DeploymentError("No four-digit year folders were found under the selected FOCUS prefix.")
+    return sorted(years)
 
 
-def configure_focus_source(oci_module, sdk_config: dict, signer) -> dict:
+def configure_focus_source(oci_module, sdk_config: dict, signer) -> tuple[dict, list[int]]:
     defaults = discover_focus_bucket_defaults(oci_module, sdk_config, signer)
     _, realm = tenancy_identity(sdk_config, signer)
     print("\n3. FOCUS report bucket")
@@ -268,9 +269,12 @@ def configure_focus_source(oci_module, sdk_config: dict, signer) -> dict:
         }
         source["mode"] = "ORACLE_MANAGED" if source["namespace"] == "bling" else "CUSTOM_BUCKET"
         try:
-            verify_focus_bucket(oci_module, sdk_config, signer, source)
-            print("Bucket access verified. ADB access is checked during installation.")
-            return source
+            years = discover_focus_source_years(oci_module, sdk_config, signer, source)
+            print("Available FOCUS years: " + ", ".join(map(str, years)))
+            if years[0] > datetime.now(timezone.utc).year:
+                raise DeploymentError("The selected prefix contains only future FOCUS years.")
+            print("ADB access and the selected year are checked again during installation.")
+            return source, years
         except DeploymentError as exc:
             print(exc)
             if not prompt_yes_no("Re-enter bucket settings?", True):
@@ -454,9 +458,12 @@ def configure_interactive(path: Path) -> dict:
         "The installer does not change the descriptor or test database connectivity."
     )
 
-    config["focus_source"] = configure_focus_source(oci_module, sdk_config, signer)
+    config["focus_source"], available_years = configure_focus_source(oci_module, sdk_config, signer)
+    current_year = datetime.now(timezone.utc).year
+    minimum_year = max(2024, available_years[0])
+    default_year = next((year for year in available_years if minimum_year <= year <= current_year), minimum_year)
     settings["first_focus_year"] = prompt_integer(
-        "First FOCUS year to load", settings["first_focus_year"], 2024, datetime.now(timezone.utc).year
+        "First FOCUS year to load", default_year, minimum_year, current_year
     )
 
     print("\n4. Mandatory database foundation settings")
@@ -1043,7 +1050,6 @@ def build_resource_preflight_plan(
     runtime: dict, requested_modules: list[str] | None = None
 ) -> list[dict]:
     modules = runtime["modules"]
-    source = runtime["deployment"]["oci_focus_source"]
     if requested_modules is not None:
         plan = [{
             "key": "resource_principal_grant",
@@ -1088,10 +1094,9 @@ def build_resource_preflight_plan(
         },
         {
             "key": "focus_object_storage",
-            "label": "FOCUS Object Storage listing",
-            "kind": "object_storage",
+            "label": "FOCUS Object Storage access and starting year",
+            "kind": "sql_file",
             "enabled": True,
-            "source": source,
         },
         {
             "key": "tag_catalog_api",
@@ -1144,48 +1149,6 @@ def render_resource_preflight_summary(results: list[dict]) -> str:
     limited = sum(result["status"] == "LIMITED" for result in results)
     lines.append(f"Result: {passed} passed, {failed} failed, {limited} limited/unverified, {skipped} skipped/not required")
     return "\n".join(lines)
-
-
-def build_focus_object_storage_probe_sql(source: dict) -> str:
-    def sql_literal(value: str) -> str:
-        return "'" + str(value).replace("'", "''") + "'"
-
-    for key in ("region", "namespace", "bucket", "realm_domain"):
-        if not source.get(key):
-            raise DeploymentError(f"Missing resolved FOCUS bucket field: {key}.")
-    if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", source["realm_domain"]):
-        raise DeploymentError("Invalid Object Storage realm domain.")
-    return f"""SET ECHO OFF VERIFY OFF DEFINE OFF FEEDBACK ON SERVEROUTPUT ON SIZE UNLIMITED
-WHENEVER OSERROR EXIT FAILURE
-WHENEVER SQLERROR EXIT SQL.SQLCODE ROLLBACK
-DECLARE
-  L_REGION VARCHAR2(64) := {sql_literal(source["region"])};
-  L_NAMESPACE VARCHAR2(255) := {sql_literal(source["namespace"])};
-  L_BUCKET VARCHAR2(256) := {sql_literal(source["bucket"])};
-  L_DOMAIN VARCHAR2(255) := {sql_literal(source["realm_domain"])};
-  L_PREFIX VARCHAR2(1000) := {sql_literal(source.get("prefix", "").strip("/"))};
-  L_URI VARCHAR2(4000);
-  L_RESPONSE DBMS_CLOUD_TYPES.RESP;
-BEGIN
-  L_URI := 'https://objectstorage.' || L_REGION || '.' || L_DOMAIN ||
-    '/n/' || L_NAMESPACE || '/b/' || L_BUCKET || '/o?';
-  IF L_PREFIX IS NOT NULL THEN
-    L_URI := L_URI || 'prefix=' ||
-      UTL_URL.ESCAPE(L_PREFIX || '/', TRUE, 'AL32UTF8') || CHR(38);
-  END IF;
-  L_URI := L_URI || 'delimiter=%2F' || CHR(38) || 'limit=1';
-  L_RESPONSE := DBMS_CLOUD.SEND_REQUEST(
-    CREDENTIAL_NAME=>'OCI$RESOURCE_PRINCIPAL', URI=>L_URI,
-    METHOD=>DBMS_CLOUD.METHOD_GET, TIMEOUT=>120);
-  IF DBMS_CLOUD.GET_RESPONSE_STATUS_CODE(L_RESPONSE)<>200 THEN
-    RAISE_APPLICATION_ERROR(-20884, 'FOCUS Object Storage ListObjects HTTP ' ||
-      DBMS_CLOUD.GET_RESPONSE_STATUS_CODE(L_RESPONSE));
-  END IF;
-  DBMS_OUTPUT.PUT_LINE('FOCUS Object Storage preflight passed (HTTP 200)');
-END;
-/
-EXIT SUCCESS
-"""
 
 
 def extract_preflight_error(output: str, password: str) -> str:
@@ -1361,10 +1324,7 @@ EXIT SUCCESS
                 label,
             ))
             continue
-        if item["kind"] == "object_storage":
-            sql_text = build_focus_object_storage_probe_sql(item["source"])
-            marker = "FOCUS Object Storage preflight passed"
-        elif item["kind"] == "sql_file":
+        if item["kind"] == "sql_file":
             relative_path, marker = RESOURCE_PREFLIGHT_SQL[item["key"]]
             sql_text = "@" + relative_path + "\nEXIT SUCCESS"
         else:
@@ -1796,8 +1756,8 @@ def install_database(config: dict, child_demo_skip_commercial: bool = False) -> 
         raise DeploymentError(
             "Resource Principal preflight is incomplete (ERROR or LIMITED). No FOCUSPLATFORM module SQL was run. "
             "LIMITED commercial checks require validation in the target parent tenancy. "
-            "Correct the listed API access issue, wait for OCI policy changes to propagate if needed, "
-            "then run install again; the verified empty schema will be reused."
+            "Correct the reported preflight issue and run install again; "
+            "the verified empty schema will be reused. Allow any OCI policy changes to propagate first."
         )
     steps = selected_database_scripts(runtime)
     if omit_commercial:
