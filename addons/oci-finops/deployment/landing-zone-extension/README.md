@@ -83,27 +83,40 @@ Use this alternative for local Terraform or organization-controlled CI/CD, with 
 
 2. **Prepare the configuration files.** Keep the reviewed FinOps JSONs and One-OE dependency outputs in a private workspace. In `rms-facade`, create a private `finops.auto.tfvars.json` with `tenancy_ocid`, `region`, `configuration_source: "file"`, `local_config_file_paths` and `local_dependency_file_paths`. Use `local_config_file_paths` for the FinOps JSON files and `local_dependency_file_paths` for the local paths to the three [One-OE dependency files](#one-oe-dependency-files). See the [Terraform guidance](../../../../commons/content/terraform.md) for environment setup.
 
-3. **Initialize and deploy.**
-
-   ```bash
-   terraform init
-   terraform plan -out=finops.tfplan
-   ```
-
-   Review the plan, then apply it:
-
-   ```bash
-   terraform apply finops.tfplan
-   ```
-
-Follow [Deploy and verify](#deploy-and-verify) for the deployment sequence and final checks.
+3. **Initialize Terraform.** In `rms-facade`, run `terraform init`, then follow [Deploy and verify](#deploy-and-verify) for both phases.
 
 ### Deploy and verify
 
 1. **Prepare the One-OE dependency files.** Obtain the dependency outputs from the existing One-OE stack and make them available through the selected deployment method.
-2. **Deploy the initial FinOps configuration.** In the private `finops_iam.json` copy, temporarily omit `identity_domain_dynamic_groups_configuration` and only `PCY-LZ-FINOPS-ADB-RESOURCE-PRINCIPAL` from `supplied_policies`. Keep the other IAM entries and all other selected configuration files, including ADB. Validate, review the plan and apply using the selected deployment method.
+
+2. **Phase 1 — deploy the initial FinOps configuration.** In your private `finops_iam.json`, temporarily remove the `identity_domain_dynamic_groups_configuration` block and the `PCY-LZ-FINOPS-ADB-RESOURCE-PRINCIPAL` entry in `supplied_policies`. Keep the remaining policies and all other selected configurations, including ADB.
+
+   **ORM:** Upload the phase 1 JSON to the configured bucket, run Plan in the FinOps stack, review the changes, then run Apply.
+
+   **Terraform CLI:** From `rms-facade`, validate the configuration and create the phase 1 plan.
+
+   ```bash
+   terraform validate
+   terraform plan -out=finops-phase1.tfplan
+   ```
+
+   Review the plan output, then run `terraform apply finops-phase1.tfplan`.
+
 3. **Complete hub routing.** After the initial FinOps apply, retrieve the DRG attachment OCID from the FinOps stack’s `network_output.json`. Follow the [FinOps attachment import](one-oe-integration.md#finops-attachment-import) instructions to review and apply the route import in the One-OE hub stack.
-4. **Complete ADB Resource Principal IAM.** Restore the IAM entries omitted in step 2 and replace `<FINOPS_COMPARTMENT_OCID>` and `<FINOPS_ADB_OCID>` with the created OCIDs; these placeholders are not substituted automatically. Review and apply a new plan to the **same FinOps stack/state**.
+
+4. **Phase 2 — complete ADB Resource Principal IAM.** In the same private `finops_iam.json`, restore both entries from step 2. Replace `<FINOPS_COMPARTMENT_OCID>` and `<FINOPS_ADB_OCID>` with the OCIDs of the compartment and ADB created in phase 1.
+
+   **ORM:** Upload the revised JSON to the same bucket object. Return to the **FinOps stack**, run a new Plan, review the IAM changes, then run Apply.
+
+   **Terraform CLI:** Return to the **FinOps** `rms-facade` directory and state used for phase 1. Create a fresh plan.
+
+   ```bash
+   terraform validate
+   terraform plan -out=finops-phase2.tfplan
+   ```
+
+   Review the IAM changes, then run `terraform apply finops-phase2.tfplan`.
+
 5. **Verify readiness.** Confirm ADB and Vault availability, hub connectivity, Bastion access when used, and the intended IAM permissions. Check that Notifications subscriptions are `ACTIVE` and retain the topic OCID for the Core configuration.
 
 ## Troubleshooting
@@ -125,11 +138,7 @@ If the first joint plan with Orchestrator `v2.4.1` reports `Invalid for_each arg
    terraform apply finops-vault.tfplan
    ```
 
-3. Run a fresh full plan in the same directory and resume step 2 of [Deploy and verify](#deploy-and-verify). Keep the ADB configuration included.
-
-   ```bash
-   terraform plan -out=finops.tfplan
-   ```
+3. Resume phase 1 in [Deploy and verify](#deploy-and-verify). Keep ADB in the configuration and run the full phase 1 plan in the same FinOps directory and state.
 
 ## Next steps
 
