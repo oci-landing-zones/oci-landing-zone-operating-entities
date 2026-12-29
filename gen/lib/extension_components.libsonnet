@@ -86,13 +86,14 @@ local collections = import 'collections.libsonnet';
 
     extension_shared_components: {
       [ext_type]: {
-        infrastructure: std.length([
-          entry
+        infrastructure_platforms:: [
+          entry.scope.platform_name
           for entry in extension_entries
           if entry.platform_config.extension.type == ext_type &&
              entry.scope.scope_type == 'shared' &&
              entry_components(entry).infrastructure
-        ]) > 0,
+        ],
+        infrastructure: std.length(self.infrastructure_platforms) > 0,
         database: std.length([
           entry
           for entry in extension_entries
