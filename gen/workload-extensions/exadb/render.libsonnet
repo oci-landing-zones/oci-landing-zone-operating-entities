@@ -60,6 +60,7 @@ local notification_emails = import '../../lib/notification_emails.libsonnet';
       project_db_key: project_db_key,
       project_db_name: project_db_name,
       components: components,
+      has_platform_peers: std.get(scope_config, 'extension_has_platform_peers', false),
       aggregate_components: aggregate_components,
       shared_components: shared_components,
     });

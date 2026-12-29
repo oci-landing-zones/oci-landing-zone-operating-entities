@@ -277,6 +277,12 @@ local extension_components = import 'lib/extension_components.libsonnet';
         local entry_with_summary = entry {
           scope_config+: {
             extension_components: component_summary.extension_components,
+            extension_has_platform_peers: std.any([
+              other.platform_config.extension.type == entry.platform_config.extension.type &&
+              other.scope.platform_name != entry.scope.platform_name &&
+              other.scope.parent_compartment_key == entry.scope.parent_compartment_key
+              for other in extension_entries
+            ]),
             extension_shared_components: component_summary.extension_shared_components,
             extension_entry_components: component_summary.entry_components(entry),
             extension_entry_uses_publication_components:
