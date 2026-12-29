@@ -6,6 +6,7 @@
 - [**4. Native OKE Example**](#4-native-oke-example)
 - [**5. Overlay OKE Example**](#5-overlay-oke-example)
 - [**6. OKE VCN Sizing**](#6-oke-vcn-sizing)
+  - [Worker and pod connectivity](#worker-and-pod-connectivity)
 - [**7. Manual OKE Subnet CIDRs**](#7-manual-oke-subnet-cidrs)
 - [**8. File Storage Support**](#8-file-storage-support)
 - [**9. Generate the JSON Files**](#9-generate-the-json-files)
@@ -40,7 +41,9 @@ Before generating the files:
 
 ## **3. What `oke_simple` Means**
 
-`oke_simple` is the OKE workload extension type selected through either supported add-on. When a platform uses `extension.type: 'oke_simple'`, generation adds the OKE network, IAM, cluster, worker, security, and observability JSON needed for that platform.
+Place `oke_simple` under `environments.<environment>.platforms`. The Factory rejects OKE under `shared_platforms`. Each platform creates one cluster with a managed worker pool by default. Set `extension.params.create_node_pools` to `false` to omit the pool while keeping the cluster and its prerequisites.
+
+Adding OKE removes the example Hub Layer 7 load balancer from the generated network. Before updating an existing stack, check whether it serves traffic and review the plan for deletion. Setting `public_load_balancer: true` prepares access for [Kubernetes-managed load balancers](readme.md#public-oci-load-balancer). It does not retain the example load balancer.
 
 This is different from the committed quickstart folders:
 
@@ -194,6 +197,8 @@ Overlay mode omits the OCI pod subnet, pod route table, pod security list, pod N
 
 ## **6. OKE VCN Sizing**
 
+Before choosing CIDRs, allow for the number of clusters, expected nodes and pods per cluster, and growth. Keep Kubernetes service and overlay pod ranges separate from OCI VCN and subnet ranges, and check for overlap with routed on-premises and other cloud networks.
+
 Auto-subnet profiles are the default way to define OKE subnetting. The user provides the OKE VCN CIDR, and may optionally provide `cluster_size`; when `cluster_size` is omitted, the Blueprint Factory uses the `small` profile. The factory then creates the required OKE subnets.
 
 The OKE VCN CIDR prefix must match the selected or defaulted size exactly:
@@ -223,6 +228,12 @@ With overlay networking, the Blueprint Factory creates these subnet sizes:
 The FSS subnet is generated only when `create_fss: true`.
 
 If `cluster_size` is set, do not also define OKE platform subnets in the configuration. To use the default `small` profile, omit both `cluster_size` and manual OKE platform subnets.
+
+### Worker and pod connectivity
+
+Set `worker_spoke_access` or `pod_spoke_access` under `extension.params` to opt in to access to the CIDRs in `peer_vcn_cidrs`. Both switches default to `false` and the list defaults to empty. Supply canonical CIDRs that do not overlap the OKE VCN and exclude `0.0.0.0/0`. The Factory adds component NSG rules and subnet routes where needed. Verify DRG and remote-peering connectivity separately.
+
+`worker_internet_access` and `pod_internet_access` default to `true`. Setting either to `false` removes the corresponding internet default route and broad internet egress rule. The peer access switch alone does not isolate outbound traffic when internet access remains enabled. With Flannel, pods share worker connectivity. See the [OKE deployment guide](readme.md#common-features-both-approaches) for the generated routes.
 
 ## **7. Manual OKE Subnet CIDRs**
 
@@ -342,7 +353,7 @@ The generated file set commonly includes:
 
 Public frontend NSGs scale as one Hub network resource per opted-in OKE platform. Each NSG permits public TCP 80/443 and TCP egress only to its owning OKE VCN. The shared Hub IAM policy remains one seven-statement policy as platforms are added; a generated allowlist selects enabled source platforms and source-to-target platform tag comparison isolates public LB reconciliation and post-create NSG attachment. The network team owns NSG rules, tags, movement, deletion, and lifecycle. OKE receives only matching-tag membership permission in the Hub network compartment. Approval is cluster-to-NSG rather than Service-to-NSG, so the cluster may reuse an approved NSG on its other public LBs even if Kubernetes admission or RBAC is bypassed.
 
-`oke.json` contains an `oke_configuration` map keyed by cluster configuration key. Each entry contains `cluster_configuration` and `workers_configuration.worker_pools`, whose entries are keyed by node-pool configuration key. Both published single-stack and multi-stack packages use this same consolidated file and retain a sample managed worker pool; the legacy split output files are removed.
+`oke.json` contains an `oke_configuration` map keyed by cluster configuration key. Each entry contains `cluster_configuration`. When managed pools are enabled, `workers_configuration.worker_pools` maps each node-pool key to its settings. Both published single-stack and multi-stack packages include a sample managed worker pool in this consolidated file. The legacy split output files are removed.
 
 Clusters are enhanced with private API endpoints in the supported contract; do not emit `is_enhanced`, public-endpoint flags, or `add_ons`. Cluster service load-balancer placement uses `cluster_configuration.networking.service_lb_subnet_ids`, a list of subnet references, instead of `services_subnet_id`.
 

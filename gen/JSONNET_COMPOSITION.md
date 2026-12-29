@@ -1,18 +1,6 @@
 # Jsonnet Composition Guide
 
-This guide complements `AGENTS.md`. Read it when you want to understand how the generator composes files and functions in practice; switch to `AGENTS.md` when you need the broader architecture, schema, naming rules, or builder contracts.
-
-## Why This File Exists
-
-`AGENTS.md` explains what lives in `gen/` and what each major part is responsible for. This file answers a narrower onboarding question: when you follow a real generation path, which files compose into which functions and objects?
-
-The important mental model is:
-
-- most `.jsonnet` entrypoints are thin selectors
-- `landing_zone.libsonnet` is the assembler
-- helpers build shared context once
-- builders and extensions contribute fragments
-- wrappers choose which fragments become output files
+Follow a Blueprint Factory input from normalization through the builders to the generated files. For generation commands, tests and [snapshot publication](README.md#publishing-snapshots), see the [generator guide](README.md).
 
 ## Read The System In This Order
 
@@ -90,44 +78,20 @@ That is the first pattern to look for in this repository: many `.jsonnet` files 
 
 ### Normalize Once, Then Compose
 
-`landing_zone.libsonnet` starts by stabilizing the input shape:
+`landing_zone.libsonnet` uses [render_context.libsonnet](render_context.libsonnet) to normalize the input once.
 
 ```jsonnet
-local config = cfg_lib.normalize(raw_config);
+local ctx = render_context.from_raw_config(raw_config);
+local config = ctx.config;
 ```
 
-After that line, the rest of the file can assume required fields exist, defaults are filled in, and auto-subnet behavior has already been resolved where normalization owns it.
-
-If you are changing what the config is allowed to look like, start in `config.libsonnet` before touching builders.
+Validate customer inputs in [config.libsonnet](config.libsonnet) and extension parameters at their boundary. Reuse [shape checks](lib/validation.libsonnet) and keep [CIDR](lib/cidrs.libsonnet) and [subnet](lib/subnets.libsonnet) errors specific. Inside trusted helpers, rely on Jsonnet errors unless a clearer message protects a deployment or security requirement.
 
 ### Build Shared Semantic Context Once
 
-The orchestrator creates helper objects once near the top and reuses them everywhere:
+Builders and publication adapters share `ctx.n` for [naming](naming.libsonnet), `ctx.topo` for [topology](topology.libsonnet) and `ctx.realm_constants` for realm-specific values. Pass topology entries to builders for environment names, DNS segments, projects and compartment paths. Tenancy-wide groups and policies omit the `LZ` segment. Landing zone groups and policies include it.
 
-```jsonnet
-local n = naming(config.region_short_name);
-local topo = topology(config, n);
-local realm = constants[config.realm];
-```
-
-Read these as semantic context, not as incidental locals:
-
-- `n` owns key, display-name, DNS-label, and compartment-path patterns
-- `topo` owns environment and platform semantics
-- `realm` owns realm-specific constants
-
-When several later expressions look dense, check whether they are really just using `n` or `topo` rather than inventing new behavior locally.
-
-That shared setup now lives behind `render_context.libsonnet`, which exposes one stable entrypoint:
-
-```jsonnet
-local render_context = import 'render_context.libsonnet';
-local ctx = render_context.from_raw_config(raw_config);
-```
-
-Use that helper when a renderer or publication adapter needs normalized config plus derived semantic lists such as ordered spoke environments, platform entries, VCN metadata, example LB backends, or the shared-only config view. Keep final document assembly in the caller. `render_context.libsonnet` is the input-preparation layer, not the merge owner.
-
-`topology.libsonnet` exposes structured environment entries for builders that need more than a raw environment name. Use those entries for resource keys, display segments, DNS segments, project lookups, and compartment paths so builders do not each reconstruct naming assumptions locally.
+Use the context's ordered environments, platforms and routed VCNs when building network routes. Keep networkless platforms out of the route and attachment sets. The [peering](builders/remote_peering.libsonnet) and [hybrid connectivity](builders/hybrid_connectivity.libsonnet) builders extend the existing hub DRG and contribute to one network configuration.
 
 IAM follows the same facade pattern at the domain-builder level:
 
@@ -209,9 +173,9 @@ Generic extension outputs that belong in config mode stay under `result.extra`, 
 } else {})
 ```
 
-Published family entrypoints are a separate concern. If a published snapshot needs a projection that is not part of the generic config result contract, build it in a dedicated published adapter near the entrypoints instead of leaking publication mode through extension params.
+Register extensions in [landing_zone.libsonnet](landing_zone.libsonnet). The [extension resolver](extensions.libsonnet) checks `metadata(params)` and `render(params)`. Use `aggregate(results)` for shared contributions across instances of one type. Document sizing inputs for any networked placement. Keep extra filenames clear of the resolver's reserved keys.
 
-That separation matters. It keeps the main result contract stable, keeps config mode predictable, and makes publication-only behavior explicit in repo-owned selector code instead of extension configuration.
+Keep transformations specific to a published family in its own `output_builder.libsonnet` or `published.libsonnet`. Do not pass publication flags to extensions or import another family's adapter.
 
 When workload-extension publication adapters, such as OKE or Exa multi-stack artifacts, need to strip local NAT routes or reshape network categories, use `gen/lib/publication_network.libsonnet`. Do not put publication-only helpers in `gen/platforms.libsonnet`; that file owns platform entries, routed VCN metadata, and generic platform network categories.
 
@@ -249,6 +213,8 @@ local assembled_network =
 That is the recurring pattern in this repository. Entry points do not build outputs directly; they select a field that the orchestrator already assembled from reusable fragments.
 
 ## Where To Edit
+
+For Jsonnet changes, merge objects with `+`, use `null` for omitted optional arguments and pass them by name. Use `//` for function signatures and parameter notes.
 
 If you know the kind of change you need, start here:
 

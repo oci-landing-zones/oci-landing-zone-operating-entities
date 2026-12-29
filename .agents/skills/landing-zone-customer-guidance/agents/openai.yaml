@@ -1,4 +1,4 @@
 interface:
-  display_name: "Landing Zone Customer Guidance"
-  short_description: "Guide customers through landing zone choices in plain language"
-  default_prompt: "Use $landing-zone-customer-guidance to guide customer-facing OCI landing zone discovery one decision at a time before recommending repo paths, blueprints, or config files."
+  display_name: "OCI Landing Zone Guidance"
+  short_description: "Choose a landing zone design and plan its deployment"
+  default_prompt: "Use $landing-zone-customer-guidance to help me choose a landing zone for my workloads."

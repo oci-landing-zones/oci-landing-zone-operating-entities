@@ -8,10 +8,8 @@ Regular clones, submodules, and linked Git worktrees are supported. Hook paths a
 
 ## Documentation Map
 
-- [`../AGENTS.md`](../AGENTS.md): repo-specific workflow rules and generator guardrails.
 - [`../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md`](../addons/oci-lz-blueprint-factory/blueprint-factory-configuration-reference.md): customer-facing supported configuration shapes and field behavior.
-- [`AGENTS.md`](AGENTS.md): architecture, schema, naming rules, publication rules, and stable generator contracts.
-- [`JSONNET_COMPOSITION.md`](JSONNET_COMPOSITION.md): how the Jsonnet files compose and where to edit for common change types.
+- [Jsonnet composition](JSONNET_COMPOSITION.md) explains how the generator assembles files, [where to edit](JSONNET_COMPOSITION.md#where-to-edit) and how to publish snapshots.
 - [`../tests/gen/`](../tests/gen/): generator test modules and fixtures.
 - [OCI Bastion setup](../addons/oci-bastion/README.md#setup): optional hub Bastion configuration and operator prerequisites.
 
@@ -63,9 +61,11 @@ Config mode accepts top-level `bastion: { client_cidr_block_allow_list: ['203.0.
 
 The security output includes Bastion for either CIS level and stack scope. Complete IAM grants existing administrator groups access to shared-security sessions when enabled; regional scope relies on Home IAM. Extensions receive the normalized optional object as `params.bastion`; standalone wrappers default it to `null`. The resource enables FQDN/SOCKS5, while operators own session creation and target-access validation. The add-on directory is documentation-only and has no published runtime family.
 
-Change the Jsonnet sources under `gen/` first. Checked-in JSON under `blueprints/` and `workload-extensions/` are generated snapshots, not hand-maintained source files.
+### Publishing snapshots
 
-Use `jsonnet --multi` only for config-mode output fan-out and debugging. Do not use it to regenerate committed snapshot families.
+Edit the corresponding Jsonnet source under `gen/` for generated files in `blueprints/`, `addons/` and `workload-extensions/`. Keep each family's inputs in its own `profiles.libsonnet` and reusable hub defaults in `defaults.libsonnet`. Each published entrypoint selects a single result from one profile. Never compose snapshots or wrap another published entrypoint.
+
+Run `bash gen/generate.sh` and review the diff for unexpected changes in other families. Reserve `jsonnet --multi` for config mode and debugging. Give `--config` an empty output directory because it deletes existing top-level JSON files.
 
 ## Generator Tests
 
@@ -76,6 +76,8 @@ python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
 These tests require `jsonnet` on `PATH`.
+
+When changing a contract, update the corresponding guides and [pass and fail fixtures](../tests/gen/testdata/). Cover both customer inputs and published output parity. Use `// error_contains:` for stable input errors when the Jsonnet stack trace varies.
 
 # Jsonnet Quick Reference
 

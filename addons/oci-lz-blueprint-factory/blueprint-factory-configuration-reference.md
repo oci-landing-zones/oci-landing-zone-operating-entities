@@ -399,13 +399,37 @@ platforms: {
 | Type | Network behavior | Reference |
 |---|---|---|
 | `oke_simple` | Required | [OKE Blueprint Factory guide](/workload-extensions/oke/simple/oke-blueprint-factory.md) |
-| `ocvs` | Required | [OCVS generator guide](/gen/workload-extensions/ocvs/AGENTS.md) |
-| `exacs` | Depends on placement | [ExaCS generator guide](/gen/workload-extensions/exacs/AGENTS.md) |
-| `exacc` | Forbidden | [ExaDB-C@C generator guide](/gen/workload-extensions/exacc/AGENTS.md) |
+| `ocvs` | Required | [OCVS network sizing](#81-oracle-cloud-vmware-solution) |
+| `exacs` | Depends on placement | [Exadata placement](#82-exadata-placement) |
+| `exacc` | Omit `network` | [Exadata placement](#82-exadata-placement) |
 
 `params` is required whenever `extension` is present. Extension-specific validation applies after the general configuration is normalized. Do not add unregistered extension types or use a network where the extension contract forbids one.
 
 The Factory emits `network.json`, the security files and one complete observability file for the selected CIS level. Complete stacks also include `iam.json` and `governance.json`. The configuration determines whether the Factory emits `network_backends.json` and workload-extension files.
+
+### 8.1 Oracle Cloud VMware Solution
+
+Define one `ocvs` platform per SDDC management cluster. Set `platform.network.vcn` to the SDDC network CIDR with a `/21`, `/22`, `/23`, or `/24` prefix. With automatic subnet allocation, the Factory uses the first block of the VCN for the provisioning subnet, adding four bits to the prefix. For example, a `/24` VCN gets its first `/28` as the provisioning subnet. The downstream module allocates VLANs from the same SDDC network. See the [OCVS deployment guide](../../workload-extensions/ocvs/README.md).
+
+### 8.2 Exadata placement
+
+For `exacs`, decide whether infrastructure and database VM clusters are shared or dedicated to each environment before allocating CIDRs. Use AVMCs for Autonomous Database Dedicated and VMCs for Exadata Database Service.
+
+| Placement | Platform configuration |
+|---|---|
+| Shared infrastructure and shared AVMC/VMC | Define the extension under `shared_platforms` with `network`. |
+| Shared infrastructure and environment-specific AVMC/VMCs | Define the infrastructure under `shared_platforms` without `network`. Add a platform with `network` under each environment that hosts an AVMC/VMC. |
+| Environment-specific infrastructure and AVMC/VMCs | Define a platform with `network` under each participating environment. |
+
+Supply a platform VCN for each ExaCS AVMC/VMC placement. The Factory creates `db` and `backup` subnets there. Omit the VCN for infrastructure-only scopes.
+
+Use `extension.params.project_db_compartments` only for Autonomous Database Dedicated project tiers. List project names for an environment platform or map environment names to project lists for a shared platform. ExaCS requires a networked AVMC platform for these tiers. The selected projects can omit `project_network`. See the [shared ExaCS example](examples/04-shared-exacs-autonomous.json) and the [ExaDB-D deployment guide](../../workload-extensions/exacs/readme.md).
+
+For `exacc`, omit `platform.network`. The extension adds IAM and observability for the chosen placement. See the [ExaDB-C@C deployment guide](../../workload-extensions/exacc/readme.md) for the published use cases and stack options.
+
+### 8.3 Exadata notifications
+
+Both Exadata extensions require `extension.params.notification_emails.default`, a non-empty list of recipient strings. Use `db_workloads`, `infra_workloads`, or `projects` to override the corresponding topic recipients. Use `projects_by_environment` to override `projects` in selected environments. Set `split_environment_topics: true` to separate infrastructure and database topics per environment, and use `environment_infra` and `environment_db` for their recipient overrides. Each environment map uses environment names as keys and non-empty recipient lists as values.
 
 ## 9. VPN and FastConnect
 
